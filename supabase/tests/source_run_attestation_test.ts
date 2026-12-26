@@ -33,7 +33,7 @@ Deno.test("canonical manifest uses the fixed domain and UTF-8 byte lengths", () 
   if (!text.startsWith("VELORA-SOURCE-RUN-ATTESTATION-V1\n")) {
     throw new Error("Missing domain separation prefix");
   }
-  if (!text.includes("20:TED — procurement")) {
+  if (!text.includes("19:TED — procurement")) {
     throw new Error("Field length must count UTF-8 bytes, including non-ASCII characters");
   }
 });
