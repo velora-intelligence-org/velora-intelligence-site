@@ -112,8 +112,8 @@ begin
     raise exception 'Verified routine application was not released from per-application approval';
   end if;
   if (select count(*) from public.automation_jobs where task_family='submission_execution'
-      and status='queued' and requires_human_approval=true) <> 1 then
-    raise exception 'Higher-risk submission case lost its explicit approval gate';
+      and status='waiting_human' and requires_human_approval=true) <> 1 then
+    raise exception 'Higher-risk submission case lost its explicit approval checkpoint';
   end if;
   perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0001',1);
