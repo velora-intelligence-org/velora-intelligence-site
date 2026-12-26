@@ -41,10 +41,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/public_schema_permission_boundaries_setup.sql
-      - name: Apply permission boundary migration in disposable database
+      - name: Apply permission boundary migration as production-equivalent postgres
         env:
           PGPASSWORD: postgres
-        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261226220000_harden_public_schema_privileges_and_funding_authorizations.sql
+        run: psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261226220000_harden_public_schema_privileges_and_funding_authorizations.sql
       - name: Verify existing grants, future defaults, and cross-organization isolation
         env:
           PGPASSWORD: postgres
