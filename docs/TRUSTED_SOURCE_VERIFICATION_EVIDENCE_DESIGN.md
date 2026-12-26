@@ -118,7 +118,7 @@ The database must compare every identity field to the locked, currently-running 
 
 ### Canonical signing format
 
-Avoid signing arbitrary JSON serialization. Define a versioned, fixed-order, UTF-8 canonical message with a domain-separation prefix such as `VELORA-SOURCE-RUN-ATTESTATION-V1\n`. Encode every field in a documented fixed order as a decimal UTF-8 byte-length, colon, then its UTF-8 bytes, followed by a newline. Integers use base-10 without leading zeroes (zero is `0`); UUIDs and SHA-256 digests use lowercase canonical text; endpoint and source strings use exact registry values; timestamps are integer Unix milliseconds. The TypeScript and SQL implementations must share golden test vectors, including non-ASCII source text, empty optional values (represented as zero-length fields), and boundary counts. Sign the resulting bytes with HMAC-SHA-256 and compare signatures in constant time where the runtime supports it. Reject unknown protocol versions and key IDs.
+Avoid signing arbitrary JSON serialization. Define a versioned, fixed-order, UTF-8 canonical message with a domain-separation prefix such as `VELORA-SOURCE-RUN-ATTESTATION-V1\n`. Encode every field in a documented fixed order as a decimal UTF-8 byte-length, colon, then its UTF-8 bytes, followed by a newline. Integers use base-10 without leading zeroes (zero is `0`); UUIDs and SHA-256 digests use lowercase canonical text; endpoint and source strings use exact registry values; timestamps are integer Unix milliseconds. The TypeScript and SQL implementations must share golden test vectors, including non-ASCII source text, empty optional values (represented as zero-length fields), and boundary counts. The V1 field order after `httpStatus` is fixed as `fetchedCount`, `parsedCount`, `candidateCount`, `insertedCount`, `duplicateCount`, `rejectedCount`, and `errorCount`, followed by `nonce`. Each count is a non-negative safe integer measured by the trusted importer; do not substitute a caller-supplied aggregate `recordCount`. Sign the resulting bytes with HMAC-SHA-256 and compare signatures in constant time where the runtime supports it. Reject unknown protocol versions and key IDs.
 
 ### Database verification and evidence write
 
@@ -161,10 +161,10 @@ The executable TypeScript canonical encoder and its tests must use an actual LF 
 
 ### Initial independent V1 golden vector
 
-The Deno test suite now pins one independent HMAC-SHA-256 vector using the test-only 32-byte key `11` repeated 32 times and the manifest fixture in `supabase/tests/source_run_attestation_test.ts`, with `sourceName = "TED — procurement"`. The expected canonical message is 410 bytes and the expected lowercase signature is:
+The Deno test suite now pins one independent HMAC-SHA-256 vector using the test-only 32-byte key `11` repeated 32 times and the manifest fixture in `supabase/tests/source_run_attestation_test.ts`, with `sourceName = "TED — procurement"` and the seven measured counters set to `21, 20, 18, 12, 3, 2, 1`. The expected canonical message is 437 bytes and the expected lowercase signature is:
 
 ```text
-ca24a2b81099a9ce9e93c0d9f917f75f39e46a7ab9bb61caf25098b993e0d994
+d70ced72a57a5acd7abfd24357b81b7d26391545147c8e32ea2eee80d8e01b20
 ```
 
 This is a TypeScript-versus-independent-reference regression vector, not a SQL parity test and not a production credential. The SQL verifier must consume the same fixture and expected signature before the database implementation can be accepted.
