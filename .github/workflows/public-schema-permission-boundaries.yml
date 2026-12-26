@@ -1,0 +1,51 @@
+name: Public schema permission boundary tests
+on:
+  pull_request:
+    branches:
+      - main
+      - reconcile/source-inventory-on-global-coverage
+    paths:
+      - "supabase/migrations/20261226180000_harden_public_schema_privileges_and_funding_authorizations.sql"
+      - "supabase/tests/public_schema_permission_boundaries_setup.sql"
+      - "supabase/tests/public_schema_permission_boundaries_test.sql"
+      - ".github/workflows/public-schema-permission-boundaries.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  permission-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.013
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+          POSTGRES_USER: supabase_admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Create disposable production-shaped permission fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/public_schema_permission_boundaries_setup.sql
+      - name: Apply permission boundary migration in disposable database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261226180000_harden_public_schema_privileges_and_funding_authorizations.sql
+      - name: Verify existing grants, future defaults, and cross-organization isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/public_schema_permission_boundaries_test.sql
