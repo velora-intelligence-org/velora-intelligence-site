@@ -30,10 +30,10 @@ Deno.test("canonical manifest uses the fixed domain and UTF-8 byte lengths", () 
   const value = { ...manifest, sourceName: "TED — procurement" };
   const bytes = canonicalSourceRunManifest(value);
   const text = new TextDecoder().decode(bytes);
-  if (!text.startsWith("VELORA-SOURCE-RUN-ATTESTATION-V1\\n")) {
+  if (!text.startsWith("VELORA-SOURCE-RUN-ATTESTATION-V1\n")) {
     throw new Error("Missing domain separation prefix");
   }
-  if (!text.includes("19:TED — procurement")) {
+  if (!text.includes("19:TED — procurement\n")) {
     throw new Error("Field length must count UTF-8 bytes, including non-ASCII characters");
   }
   if (!text.includes("13:1798286400000")) {

@@ -26,7 +26,7 @@ export interface SourceRunManifest {
   nonce: string;
 }
 
-const DOMAIN = "VELORA-SOURCE-RUN-ATTESTATION-V1\\n";
+const DOMAIN = "VELORA-SOURCE-RUN-ATTESTATION-V1\n";
 const HEX_32 = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NONCE = /^[A-Za-z0-9_-]{22,128}$/;
@@ -74,7 +74,7 @@ export function canonicalSourceRunManifest(m: SourceRunManifest): Uint8Array {
   const chunks = [encoder.encode(DOMAIN)];
   for (const field of fields) {
     const bytes = encoder.encode(field);
-    chunks.push(encoder.encode(`${bytes.byteLength}:`), bytes);
+    chunks.push(encoder.encode(`${bytes.byteLength}:`), bytes, encoder.encode("\n"));
   }
   const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
   const output = new Uint8Array(size);
