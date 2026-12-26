@@ -9,9 +9,9 @@ end $roles$;
 create schema if not exists auth;
 create schema if not exists private;
 create table if not exists auth.users(id uuid primary key);
-create or replace function auth.uid() returns uuid language sql stable as $
+create or replace function auth.uid() returns uuid language sql stable as $uid$
   select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
-$$;
+$uid$;
 grant usage on schema auth to authenticated;
 grant execute on function auth.uid() to authenticated;
 
@@ -24,11 +24,11 @@ create table public.organization_members(
 );
 create function private.is_org_member(p_org_id uuid,p_roles text[] default null)
 returns boolean language sql stable security definer set search_path=''
-as $$
+as $member_check$
   select exists(select 1 from public.organization_members m
     where m.organization_id=p_org_id and m.user_id=(select auth.uid())
     and (p_roles is null or m.role=any(p_roles)))
-$$;
+$member_check$;
 grant usage on schema private to authenticated;
 grant execute on function private.is_org_member(uuid,text[]) to authenticated;
 
