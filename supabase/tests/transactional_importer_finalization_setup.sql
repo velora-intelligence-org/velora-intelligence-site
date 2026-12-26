@@ -36,7 +36,10 @@ create table public.ted_iteration_state(
  notices_fetched bigint not null default 0, first_total_notice_count bigint,
  updated_at timestamptz not null, completed_at timestamptz, last_error text
 );
+\ir ../migrations/20261226120000_extend_global_source_inventory_metadata.sql
+\ir ../migrations/20261226130000_revoke_unsafe_source_registry_grants.sql
 \ir ../migrations/20261226140000_worldbank_source_provenance_rpc.sql
+\ir ../migrations/20261226150000_server_only_source_evidence_writer.sql
 \ir ../migrations/20261226160000_transactional_importer_finalization.sql
 \ir transactional_importer_finalization_test.sql
 \ir ../migrations/20261226170000_fail_closed_importer_finalization_gate.sql
