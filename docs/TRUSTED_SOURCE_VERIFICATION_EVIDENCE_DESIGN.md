@@ -169,3 +169,18 @@ d70ced72a57a5acd7abfd24357b81b7d26391545147c8e32ea2eee80d8e01b20
 
 This is a TypeScript-versus-independent-reference regression vector, not a SQL parity test and not a production credential. The SQL verifier must consume the same fixture and expected signature before the database implementation can be accepted.
 
+
+
+### Exact HTTP response-byte digest contract (26 December 2026)
+
+Before signing a source-run manifest, hash the response bytes actually received, not parsed objects or JSON re-serialization. A single-page response uses SHA-256 directly over the Uint8Array obtained from Response.arrayBuffer(). For multi-page importers such as TED, use the ordered framing below and SHA-256 the complete framed byte stream:
+
+```text
+VELORA-SOURCE-RESPONSE-PAGES-V1 LF
+<page-count>: LF
+<byte-length>:<raw page bytes> LF
+<byte-length>:<raw page bytes> LF
+...
+```
+
+The page count and each byte length are canonical base-10 integers without leading zeroes. Pages are included in request order. This framing is not JSON and must not be decoded/re-encoded before hashing. The shared TypeScript helper and independent golden tests define this byte-level primitive. It is not yet wired into either importer; both still use reconstructed JSON digests until a separately reviewed integration change replaces those call sites. HTTP statuses, registry/run binding, measured counters, signing-key verification, and finalizer enforcement remain separate required gates.

@@ -125,3 +125,36 @@ export async function verifySourceRunManifestSignature(
   const signature = Uint8Array.from(signatureHex.match(/.{2}/g)!, (byte) => Number.parseInt(byte, 16));
   return await crypto.subtle.verify("HMAC", key, signature, canonicalSourceRunManifest(manifest));
 }
+
+
+/** Hash exact HTTP response bytes obtained from Response.arrayBuffer(). */
+export async function sha256ResponseBytes(responseBytes: Uint8Array): Promise<string> {
+  if (!(responseBytes instanceof Uint8Array)) throw new Error("Response body must be raw Uint8Array bytes");
+  const digest = await crypto.subtle.digest("SHA-256", responseBytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Hash multi-page responses as an ordered, unambiguous byte stream:
+ * domain LF, page-count ":" LF, then each byte-length ":" raw-bytes LF.
+ * No JSON parsing or re-serialization is involved.
+ */
+export async function sha256ResponsePages(pages: readonly Uint8Array[]): Promise<string> {
+  if (!Array.isArray(pages) || pages.length < 1 || pages.some((page) => !(page instanceof Uint8Array))) {
+    throw new Error("At least one raw response page is required");
+  }
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [encoder.encode("VELORA-SOURCE-RESPONSE-PAGES-V1\\n")];
+  chunks.push(encoder.encode(String(pages.length) + ":\\n"));
+  for (const page of pages) {
+    chunks.push(encoder.encode(String(page.byteLength) + ":"), page, encoder.encode("\\n"));
+  }
+  const totalBytes = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+  const framed = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    framed.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return await sha256ResponseBytes(framed);
+}

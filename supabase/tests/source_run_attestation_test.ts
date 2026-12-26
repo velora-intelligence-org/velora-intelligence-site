@@ -1,5 +1,7 @@
 import {
   canonicalSourceRunManifest,
+  sha256ResponseBytes,
+  sha256ResponsePages,
   signSourceRunManifest,
   verifySourceRunManifestSignature,
   type SourceRunManifest,
@@ -94,4 +96,34 @@ Deno.test("manifest rejects invalid timestamps, malformed digest and negative co
     }
     if (!rejected) throw new Error("Invalid manifest was accepted");
   }
+});
+
+
+Deno.test("single-response digest hashes exact HTTP body bytes", async () => {
+  const bytes = new TextEncoder().encode('{"a":1,"b":"☃"}');
+  const digest = await sha256ResponseBytes(bytes);
+  if (digest !== "e9cb1bb71c6d504600fe07c8b1a04bb202068399aad366e51fdb53337e964467") {
+    throw new Error("Raw response-byte SHA-256 differs from the independent vector");
+  }
+  const reserialized = new TextEncoder().encode(JSON.stringify(JSON.parse(new TextDecoder().decode(bytes))));
+  if (await sha256ResponseBytes(reserialized) === digest) {
+    throw new Error("Fixture must distinguish raw bytes from JSON re-serialization");
+  }
+});
+
+Deno.test("multi-page digest uses ordered, length-prefixed raw response bytes", async () => {
+  const pages = [
+    new TextEncoder().encode('{"a":1}'),
+    new TextEncoder().encode('{"b":"☃"}'),
+  ];
+  const digest = await sha256ResponsePages(pages);
+  if (digest !== "312efc433545a6028deba1f6c266243d28c3bed089725e1515ca7e1e964a54b1") {
+    throw new Error("Multi-page raw-byte digest differs from the independent vector");
+  }
+  if (await sha256ResponsePages([...pages].reverse()) === digest) {
+    throw new Error("Page ordering must affect the aggregate response digest");
+  }
+  let rejected = false;
+  try { await sha256ResponsePages([]); } catch { rejected = true; }
+  if (!rejected) throw new Error("Empty page list unexpectedly accepted");
 });
