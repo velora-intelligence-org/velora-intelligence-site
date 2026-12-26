@@ -30,6 +30,9 @@ verify_jwt = false
 [functions.velora-email-auto-sender]
 verify_jwt = false
 
+[functions.velora-business-outreach-enqueue]
+verify_jwt = false
+
 [functions.velora-google-oauth-disconnect]
 verify_jwt = true
 
