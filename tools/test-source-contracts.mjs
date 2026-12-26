@@ -10,6 +10,7 @@ function check(name, fn) {
 }
 
 const deploy = read(".github/workflows/deploy-pages.yml");
+const siteHealth = read(".github/workflows/site-health.yml");
 const legacy = read(".github/workflows/static.yml");
 const oauthStart = read("supabase/functions/velora-google-oauth-start/index.ts");
 const oauthCallback = read("supabase/functions/velora-google-oauth-callback/index.ts");
@@ -55,6 +56,11 @@ check("one automatic Pages deployment workflow", () => {
   assert.match(deploy, /cancel-in-progress:\s*false/);
   assert.match(legacy, /workflow_dispatch:/);
   assert.doesNotMatch(legacy, /push:\s*\n\s*branches:/);
+});
+
+check("Pages health check uses the configured repository organization URL", () => {
+  assert.match(siteHealth, /base="https:\/\/velora-intelligence-org\.github\.io\/velora-intelligence-site"/);
+  assert.doesNotMatch(siteHealth, /base="https:\/\/odorhenry002\.github\.io\/velora-intelligence-site"/);
 });
 
 check("Gmail OAuth start authenticates and enforces workspace ownership", () => {
