@@ -54,7 +54,7 @@ test("unmatched Gmail delivery notices enter a review queue without suppressing 
   assert.match(scanner, /users\/me\/messages\?q=/);
   assert.match(scanner, /velora_email_delivery_review/);
   assert.match(scanner, /automatic_suppression:\s*false/);
-  assert.match(scanner, /more_available = Boolean\(listing\.nextPageToken\)/);
+  assert.match(scanner, /result\.more_available = Boolean\(pageToken\)/);
   assert.doesNotMatch(scanner, /velora_record_email_suppression/);
   assert.match(migration, /create table if not exists public\.velora_email_delivery_review/i);
   assert.match(migration, /revoke all on table public\.velora_email_delivery_review from public, anon, authenticated/i);

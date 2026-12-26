@@ -40,6 +40,14 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: velora_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-outbound-email-migration.sql
+      - name: Test genuine concurrent inbound email-event claims
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: velora_test
+        run: psql -v ON_ERROR_STOP=1 -f tools/test-email-event-claim-concurrency.sql
       - name: Test concurrent atomic email-action claims
         env:
           PGHOST: localhost
