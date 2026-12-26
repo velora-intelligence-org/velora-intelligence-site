@@ -19,7 +19,13 @@ const manifest: SourceRunManifest = {
   fetchedAtMs: 1798286400000,
   completedAtMs: 1798286403000,
   httpStatus: 200,
-  recordCount: 17,
+  fetchedCount: 21,
+  parsedCount: 20,
+  candidateCount: 18,
+  insertedCount: 12,
+  duplicateCount: 3,
+  rejectedCount: 2,
+  errorCount: 1,
   nonce: "abcdefghijklmnopqrstuv",
 };
 
@@ -46,11 +52,11 @@ Deno.test("V1 canonical manifest matches the independent golden HMAC vector", as
   // The Unicode source name ensures byte lengths are UTF-8 lengths, not JS character counts.
   const vector = { ...manifest, sourceName: "TED — procurement" };
   const canonical = canonicalSourceRunManifest(vector);
-  if (canonical.byteLength !== 410) {
+  if (canonical.byteLength !== 437) {
     throw new Error(`Golden canonical byte length mismatch: ${canonical.byteLength}`);
   }
   const signature = await signSourceRunManifest(vector, TEST_KEY_HEX);
-  if (signature !== "ca24a2b81099a9ce9e93c0d9f917f75f39e46a7ab9bb61caf25098b993e0d994") {
+  if (signature !== "d70ced72a57a5acd7abfd24357b81b7d26391545147c8e32ea2eee80d8e01b20") {
     throw new Error("V1 canonical message or HMAC differs from the independent golden vector");
   }
 });
@@ -61,7 +67,7 @@ Deno.test("HMAC signature verifies only the exact canonical manifest", async () 
     throw new Error("Valid signature did not verify");
   }
   if (await verifySourceRunManifestSignature(
-    { ...manifest, recordCount: manifest.recordCount + 1 }, signature, TEST_KEY_HEX,
+    { ...manifest, insertedCount: manifest.insertedCount + 1 }, signature, TEST_KEY_HEX,
   )) {
     throw new Error("Modified manifest unexpectedly verified");
   }
@@ -76,7 +82,8 @@ Deno.test("manifest rejects invalid timestamps, malformed digest and negative co
     { ...manifest, fetchedAtMs: -1 },
     { ...manifest, fetchedAtMs: 1798286400000.5 },
     { ...manifest, responseSha256: "A".repeat(64) },
-    { ...manifest, recordCount: -1 },
+    { ...manifest, fetchedCount: -1 },
+    { ...manifest, parsedCount: 1.5 },
     { ...manifest, completedAtMs: 1798286399000 },
   ]) {
     let rejected = false;
