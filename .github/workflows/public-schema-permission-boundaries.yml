@@ -4,11 +4,6 @@ on:
     branches:
       - main
       - integration/public-schema-permission-boundaries-main
-    paths:
-      - "supabase/migrations/20261226220000_harden_public_schema_privileges_and_funding_authorizations.sql"
-      - "supabase/tests/public_schema_permission_boundaries_setup.sql"
-      - "supabase/tests/public_schema_permission_boundaries_test.sql"
-      - ".github/workflows/public-schema-permission-boundaries.yml"
   workflow_dispatch:
 permissions:
   contents: read
