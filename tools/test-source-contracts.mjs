@@ -452,5 +452,18 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
 });
 
+
+const freelanceImporter = read("supabase/functions/velora-freelance-opportunity-import/index.ts");
+check("user-triggered remote-work imports cannot promote shared source health or activation", () => {
+  assert.match(freelanceImporter, /auth\\.getUser\\(\\)/);
+  assert.match(freelanceImporter, /organization_members/);
+  assert.match(freelanceImporter, /sector_opportunities/);
+  assert.doesNotMatch(freelanceImporter, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.doesNotMatch(freelanceImporter, /sector_source_registry/);
+  assert.doesNotMatch(freelanceImporter, /health_status|last_checked_at|last_success_at/);
+  assert.match(freelanceImporter, /current_status_verification:"unverified"/);
+  assert.match(freelanceImporter, /source_verified:false/);
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
