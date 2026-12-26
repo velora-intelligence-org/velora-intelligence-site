@@ -158,3 +158,14 @@ Assert with effective privilege checks that API roles cannot read or mutate the 
 ## Canonical V1 byte-format clarification (26 December 2026)
 
 The executable TypeScript canonical encoder and its tests must use an actual LF byte (0x0A), not the two literal characters backslash and `n`, after the domain label and after every length-prefixed field. Each field is encoded as decimal UTF-8 byte length, colon, UTF-8 bytes, then LF. The implementation review found the helper had encoded the domain suffix as literal backslash-`n` and omitted the per-field LF required by this design. The follow-up patch corrects both and updates the test assertion. SQL verification must reproduce this exact byte sequence; cross-language golden vectors remain a required gate before any DB verifier is enabled.
+
+### Initial independent V1 golden vector
+
+The Deno test suite now pins one independent HMAC-SHA-256 vector using the test-only 32-byte key `11` repeated 32 times and the manifest fixture in `supabase/tests/source_run_attestation_test.ts`, with `sourceName = "TED — procurement"`. The expected canonical message is 410 bytes and the expected lowercase signature is:
+
+```text
+ca24a2b81099a9ce9e93c0d9f917f75f39e46a7ab9bb61caf25098b993e0d994
+```
+
+This is a TypeScript-versus-independent-reference regression vector, not a SQL parity test and not a production credential. The SQL verifier must consume the same fixture and expected signature before the database implementation can be accepted.
+
