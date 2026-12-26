@@ -90,3 +90,67 @@ These must be resolved from the repository and deployed Edge Function source bef
 - No database writes, migration application, edge-function deployment, or production configuration changes were performed.
 
 **Decision:** Do not label any source `live_verified` until the evidence writer, database guard, and negative/positive security tests are implemented and passed.
+
+## Run-bound cryptographic attestation contract (PR #106 follow-up)
+
+**Status:** implementation requirement; not yet implemented. The current digest-only writer and both current finalizers do not satisfy this contract.
+
+### Threat model and trust boundaries
+
+The Supabase `service_role` JWT is a shared database credential, not an importer identity. A function wrapper that authenticates an Edge Function invocation does not change the identity presented by a database call made with the shared service-role client. Therefore, a database check for `request.jwt.claim.role = 'service_role'` is necessary for API-role restriction but is not proof that TED or World Bank importer code produced the evidence.
+
+The signing key must be independent of the Supabase service-role key, scheduler secret, user credentials, and every value committed to source control. It must be provisioned independently into (a) the approved importer Edge Function secret configuration and (b) a private database verification-key store through a privileged out-of-band administrative path. Neither value may be readable by `anon`, `authenticated`, or `service_role`. Do not put the database verification key in Supabase Vault while the live privilege audit shows `service_role` can read `vault.decrypted_secrets`.
+
+### Signed manifest fields
+
+One immutable manifest is created for each successful fetch. It must bind:
+
+- protocol version and key ID;
+- organization UUID, source registry UUID, and exact `sector_source_runs.id`;
+- importer key and source name;
+- exact official request endpoint and immutable adapter revision;
+- response SHA-256 digest computed over the bytes actually received;
+- fetch start and completion Unix timestamps in milliseconds;
+- HTTP status and measured fetched, parsed, candidate, inserted, duplicate, rejected, and error counts;
+- a unique nonce / run-scoped idempotency value.
+
+The database must compare every identity field to the locked, currently-running run and trusted registry row. Counts and timestamps are evidence, not caller-authorized state changes: validate non-negative bounds, ordering, plausible duration, completion freshness, and consistency with the run's recorded values. The database must never accept a source ID, endpoint, adapter, or organization supplied by the caller without comparing it to the locked rows.
+
+### Canonical signing format
+
+Avoid signing arbitrary JSON serialization. Define a versioned, fixed-order, UTF-8 canonical message with a domain-separation prefix such as `VELORA-SOURCE-RUN-ATTESTATION-V1\n`. Encode every field in a documented fixed order as a decimal UTF-8 byte-length, colon, then its UTF-8 bytes, followed by a newline. Integers use base-10 without leading zeroes (zero is `0`); UUIDs and SHA-256 digests use lowercase canonical text; endpoint and source strings use exact registry values; timestamps are integer Unix milliseconds. The TypeScript and SQL implementations must share golden test vectors, including non-ASCII source text, empty optional values (represented as zero-length fields), and boundary counts. Sign the resulting bytes with HMAC-SHA-256 and compare signatures in constant time where the runtime supports it. Reject unknown protocol versions and key IDs.
+
+### Database verification and evidence write
+
+Use a dedicated private key table with a narrow schema (key ID, verification key bytes, enabled flag, creation/retirement timestamps). Revoke all table privileges from PUBLIC, `anon`, `authenticated`, and `service_role`; ensure the schema is not exposed through PostgREST. Only a tightly owned SECURITY DEFINER verifier may read key bytes. The verifier accepts the canonical manifest fields and signature and returns only a boolean / generic rejection; it must not return key material, create signatures, or act as a signing oracle.
+
+The evidence-writer RPC must:
+1. require the service-role API role as a coarse access gate;
+2. lock the exact run and registry rows and prove the run is still `running`;
+3. compare organization, source, importer, endpoint, adapter and source permission state to those rows;
+4. reconstruct the canonical message inside the database and verify HMAC using the private key table;
+5. validate response digest format, count bounds, timestamp ordering/freshness, nonce uniqueness and exact run binding;
+6. append one immutable evidence row linked by a non-null foreign key to that exact run; and
+7. return only the evidence row ID and a generic result.
+
+The evidence table must be append-only for application roles. Add a unique constraint preventing more than one accepted attestation per run and protocol/key identity as appropriate. Do not grant `service_role` direct INSERT/UPDATE/DELETE on the evidence table or direct access to key bytes.
+
+### Finalizer requirements
+
+Both TED and World Bank finalizers must, in the same transaction that changes health/cursor/provenance/run status:
+- lock and validate the exact running run;
+- require an accepted evidence row for that exact run, source registry row, organization, importer, endpoint and adapter revision;
+- re-check that the evidence is fresh and has not been consumed by a different run;
+- reject any caller-provided counts or World Bank notice tuples that conflict with the signed manifest;
+- derive provenance decisions from the signed manifest's verified record evidence, not an arbitrary caller-provided list of notice IDs; and
+- preserve idempotent retry behavior only for the exact same run and attestation.
+
+A finalizer must not set registry health to healthy, advance a TED cursor, mark World Bank opportunities source-verified, or mark a run succeeded if any attestation check fails. Rejection must roll back all side effects.
+
+### Required security tests and rollout gates
+
+Add shared TypeScript/SQL golden vectors and tests for: valid signature; one-byte tampering; unknown key ID; disabled/retired key; wrong organization, registry ID, run ID, importer, endpoint, adapter or protocol; invalid digest; negative/overflow counts; stale/future timestamps; duplicate nonce; replay to another run; evidence write after run leaves running state; duplicate attestation; fabricated World Bank notice tuple; caller-supplied count mismatch; and rollback of health, cursor, opportunity provenance and run status on rejection.
+
+Assert with effective privilege checks that API roles cannot read or mutate the key/evidence tables and cannot invoke any signing operation. Confirm that `service_role` cannot SELECT the private key table. Include migration ordering and all migrations in the isolated PostgreSQL fixture. Keep the existing fail-closed revocation in force until both importers, verifier, evidence writer, finalizers and tests are deployed as one compatible release.
+
+**Provisioning gate:** code and tests may be merged only after independent review. Before any runtime deployment, provision the same high-entropy key material independently through approved secret-management paths, record the key ID (never the secret) in the deployment checklist, verify both sides with a non-production golden-vector check, and document rotation/revocation. If either side is not provisioned, both importers must fail closed and no finalizer may promote source health or provenance. No production secret or migration is created by this documentation change.
