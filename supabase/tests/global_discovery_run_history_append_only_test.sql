@@ -23,6 +23,12 @@ begin
   end if;
 end $privileges$;
 
+-- Exercise the exact trigger pattern already installed in production. A
+-- second terminal update must not attempt to UPDATE immutable history.
+create trigger sector_source_runs_sync_global_history
+after insert or update on public.sector_source_runs
+for each row execute function public.sync_sector_source_run_to_global_history();
+
 set role authenticated;
 select set_config('request.jwt.claim.role','authenticated',false);
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
@@ -73,6 +79,28 @@ begin
  exception when insufficient_privilege then null;
  end;
 end $worker$;
+
+insert into public.sector_source_runs(
+ id,organization_id,status,importer_key,source_name,candidate_count,duplicate_count,created_at
+) values(
+ '22222222-2222-4222-8222-222222222222',
+ '11111111-1111-4111-8111-111111111111',
+ 'succeeded','fixture_importer','Fixture source',3,0,now()
+);
+update public.sector_source_runs
+set duplicate_count=1
+where id='22222222-2222-4222-8222-222222222222';
+do $trigger_check$
+begin
+ if (select count(*) from public.global_discovery_run_history
+     where id='22222222-2222-4222-8222-222222222222') <> 1 then
+   raise exception 'FAIL: repeated source-run update duplicated or lost immutable history';
+ end if;
+ if (select result_count from public.global_discovery_run_history
+     where id='22222222-2222-4222-8222-222222222222') <> 3 then
+   raise exception 'FAIL: first terminal snapshot was not preserved';
+ end if;
+end $trigger_check$;
 reset role;
 
-select 'PASS: global discovery run history is append-only for runtime roles' as result;
+select 'PASS: append-only history preserves manual writes and scheduled source-run trigger compatibility' as result;

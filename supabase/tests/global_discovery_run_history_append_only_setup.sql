@@ -60,6 +60,24 @@ create policy discovery_runs_update_member on public.global_discovery_run_histor
 create policy discovery_runs_delete_admin on public.global_discovery_run_history
   for delete to authenticated using(private.is_org_member(organization_id,array['owner','admin']));
 
+-- Production-shaped source-run table used by the existing history trigger.
+create table public.sector_source_runs(
+  id uuid primary key,
+  organization_id uuid not null,
+  created_by uuid,
+  status text not null,
+  importer_key text,
+  source_name text,
+  candidate_count integer,
+  fetched_count integer,
+  duplicate_count integer,
+  error_summary text,
+  started_at timestamptz,
+  completed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+grant select,insert,update on public.sector_source_runs to service_role;
+
 grant usage on schema public to authenticated,service_role;
 grant select,insert,update,delete on public.global_discovery_run_history to authenticated,service_role;
 grant truncate,references,trigger,maintain on public.global_discovery_run_history to authenticated,service_role;
