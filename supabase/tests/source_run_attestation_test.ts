@@ -16,8 +16,8 @@ const manifest: SourceRunManifest = {
   officialEndpoint: "https://api.ted.europa.eu/v3/notices/search",
   adapterVersion: "ted-notices-v1",
   responseSha256: "a".repeat(64),
-  fetchedAt: "2026-12-26T12:00:00.000Z",
-  completedAt: "2026-12-26T12:00:03.000Z",
+  fetchedAtMs: 1798286400000,
+  completedAtMs: 1798286403000,
   httpStatus: 200,
   recordCount: 17,
   nonce: "abcdefghijklmnopqrstuv",
@@ -30,11 +30,14 @@ Deno.test("canonical manifest uses the fixed domain and UTF-8 byte lengths", () 
   const value = { ...manifest, sourceName: "TED — procurement" };
   const bytes = canonicalSourceRunManifest(value);
   const text = new TextDecoder().decode(bytes);
-  if (!text.startsWith("VELORA-SOURCE-RUN-ATTESTATION-V1\n")) {
+  if (!text.startsWith("VELORA-SOURCE-RUN-ATTESTATION-V1\\n")) {
     throw new Error("Missing domain separation prefix");
   }
   if (!text.includes("19:TED — procurement")) {
     throw new Error("Field length must count UTF-8 bytes, including non-ASCII characters");
+  }
+  if (!text.includes("13:1798286400000")) {
+    throw new Error("Timestamp must be encoded as decimal Unix milliseconds");
   }
 });
 
@@ -53,12 +56,14 @@ Deno.test("HMAC signature verifies only the exact canonical manifest", async () 
   }
 });
 
-Deno.test("manifest rejects noncanonical timestamps, malformed digest and negative counts", () => {
+Deno.test("manifest rejects invalid timestamps, malformed digest and negative counts", () => {
   for (const invalid of [
-    { ...manifest, fetchedAt: "2026-12-26T12:00:00Z" },
+    { ...manifest, fetchedAtMs: 1798286400 },
+    { ...manifest, fetchedAtMs: -1 },
+    { ...manifest, fetchedAtMs: 1798286400000.5 },
     { ...manifest, responseSha256: "A".repeat(64) },
     { ...manifest, recordCount: -1 },
-    { ...manifest, completedAt: "2026-12-26T11:59:59.000Z" },
+    { ...manifest, completedAtMs: 1798286399000 },
   ]) {
     let rejected = false;
     try {
