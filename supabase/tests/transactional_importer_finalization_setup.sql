@@ -37,6 +37,11 @@ create table public.ted_iteration_state(
  updated_at timestamptz not null, completed_at timestamptz, last_error text
 );
 \ir ../migrations/20261226120000_extend_global_source_inventory_metadata.sql
+-- Seed the two trusted publisher identities before installing their immutability trigger.
+insert into public.sector_source_registry(organization_id,source_name,source_url,enabled,rights_status,health_status,adapter_version)
+values
+('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','TED Europe public procurement Search API','https://api.ted.europa.eu/v3/notices/search',true,'open_data','degraded','ted-notices-v1'),
+('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','World Bank Group Procurement Notice dataset','https://projects.worldbank.org/en/projects-operations/procurement?srce=both',true,'open_data','degraded','worldbank-procnotices-v1');
 \ir ../migrations/20261226130000_revoke_unsafe_source_registry_grants.sql
 \ir ../migrations/20261226140000_worldbank_source_provenance_rpc.sql
 \ir ../migrations/20261226150000_server_only_source_evidence_writer.sql
