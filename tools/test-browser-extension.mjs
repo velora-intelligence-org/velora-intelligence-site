@@ -156,7 +156,8 @@ test("unified submission cases normalize jobs, grants, tenders, freelance and su
 });
 
 test("routine applications bypass per-application approval only with standing opt-in and verified platform permission", () => {
-  assert.match(approvalGateMigration, /p\.auto_submit_enabled = true/);
+  assert.match(approvalGateMigration, /task_family = 'application_submission'/);
+  assert.doesNotMatch(approvalGateMigration, /task_family = 'submission_execution'/);
   assert.match(approvalGateMigration, /p\.require_approval_for_portal = false/);
   assert.match(approvalGateMigration, /a\.adapter_verified = true/);
   assert.match(approvalGateMigration, /adapter_test_result.*passed/);
