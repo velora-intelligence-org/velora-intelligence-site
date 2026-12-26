@@ -22,7 +22,13 @@ export interface SourceRunManifest {
   fetchedAtMs: number;
   completedAtMs: number;
   httpStatus: number;
-  recordCount: number;
+  fetchedCount: number;
+  parsedCount: number;
+  candidateCount: number;
+  insertedCount: number;
+  duplicateCount: number;
+  rejectedCount: number;
+  errorCount: number;
   nonce: string;
 }
 
@@ -52,8 +58,18 @@ function canonicalFields(m: SourceRunManifest): string[] {
   if (!Number.isSafeInteger(m.httpStatus) || m.httpStatus < 100 || m.httpStatus > 599) {
     throw new Error("httpStatus must be an integer HTTP status");
   }
-  if (!Number.isSafeInteger(m.recordCount) || m.recordCount < 0) {
-    throw new Error("recordCount must be a non-negative safe integer");
+  for (const [field, value] of Object.entries({
+    fetchedCount: m.fetchedCount,
+    parsedCount: m.parsedCount,
+    candidateCount: m.candidateCount,
+    insertedCount: m.insertedCount,
+    duplicateCount: m.duplicateCount,
+    rejectedCount: m.rejectedCount,
+    errorCount: m.errorCount,
+  })) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new Error(`${field} must be a non-negative safe integer`);
+    }
   }
   if (!NONCE.test(m.nonce)) throw new Error("nonce must be 22-128 URL-safe characters");
   const fetched = canonicalMilliseconds(m.fetchedAtMs, "fetchedAtMs");
@@ -64,7 +80,9 @@ function canonicalFields(m: SourceRunManifest): string[] {
     m.protocolVersion, m.keyId, m.organizationId.toLowerCase(),
     m.sourceRegistryId.toLowerCase(), m.runId.toLowerCase(), m.importerKey,
     m.sourceName, m.officialEndpoint, m.adapterVersion, m.responseSha256,
-    fetched, completed, String(m.httpStatus), String(m.recordCount), m.nonce,
+    fetched, completed, String(m.httpStatus), String(m.fetchedCount),
+    String(m.parsedCount), String(m.candidateCount), String(m.insertedCount),
+    String(m.duplicateCount), String(m.rejectedCount), String(m.errorCount), m.nonce,
   ];
 }
 
