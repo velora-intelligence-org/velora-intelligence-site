@@ -27,7 +27,8 @@ where j.task_family = 'application_submission'
   and a.verified_submission_url ~* '^https://'
   and a.adapter_verified = true
   and a.adapter_verification_evidence->>'adapter_test_result' = 'passed'
-  and a.adapter_verification_evidence ? 'adapter_tested_at'
+  and nullif(a.adapter_verification_evidence->>'adapter_tested_at', '') is not null
+  and nullif(a.adapter_verification_evidence #>> '{automation_permission,checked_at}', '') is not null
   and a.adapter_verification_evidence #>> '{automation_permission,status}' = 'permitted'
   and a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
   and length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}', '')) >= 30
@@ -60,8 +61,9 @@ where j.task_family = 'application_submission'
       and a.verified_submission_url ~* '^https://'
       and a.adapter_verified = true
       and a.adapter_verification_evidence->>'adapter_test_result' = 'passed'
-      and a.adapter_verification_evidence ? 'adapter_tested_at'
-      and a.adapter_verification_evidence #>> '{automation_permission,status}' = 'permitted'
+      and nullif(a.adapter_verification_evidence->>'adapter_tested_at', '') is not null
+      and nullif(a.adapter_verification_evidence #>> '{automation_permission,checked_at}', '') is not null
+  and a.adapter_verification_evidence #>> '{automation_permission,status}' = 'permitted'
       and a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
       and length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}', '')) >= 30
       and (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}' = 'true'
@@ -115,8 +117,9 @@ begin
       and p.auto_submit_enabled=true and p.require_approval_for_portal=false
       and a.adapter_verified=true
       and a.adapter_verification_evidence->>'adapter_test_result'='passed'
-      and a.adapter_verification_evidence ? 'adapter_tested_at'
-      and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
+      and nullif(a.adapter_verification_evidence->>'adapter_tested_at', '') is not null
+      and nullif(a.adapter_verification_evidence #>> '{automation_permission,checked_at}', '') is not null
+  and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
       and a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
       and length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
       and (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
@@ -139,8 +142,9 @@ begin
       and a.submission_route_verified=true and a.verified_submission_url ~* '^https://'
       and a.adapter_verified=true
       and a.adapter_verification_evidence->>'adapter_test_result'='passed'
-      and a.adapter_verification_evidence ? 'adapter_tested_at'
-      and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
+      and nullif(a.adapter_verification_evidence->>'adapter_tested_at', '') is not null
+      and nullif(a.adapter_verification_evidence #>> '{automation_permission,checked_at}', '') is not null
+  and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
       and a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
       and length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
       and (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
