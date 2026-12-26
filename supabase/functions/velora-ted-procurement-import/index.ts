@@ -8,7 +8,7 @@ const API="https://api.ted.europa.eu/v3/notices/search";
 const SOURCE="TED Europe public procurement Search API";
 const TERMS="https://docs.ted.europa.eu/api/latest/search.html";
 const fields=["publication-number","notice-type","notice-title","buyer-name","buyer-country","publication-date","deadline-receipt-tender-date-lot","estimated-value-proc","estimated-value-cur-proc","classification-cpv"];
-const sectors=[
+const sectors: [string,string[]][]=[
 ["real_estate",["real estate","property","housing","building","land development"]],
 ["aviation",["aviation","airport","aircraft","aerospace","air navigation"]],
 ["energy",["energy","oil","gas","power","electricity","solar","renewable","grid","pipeline"]],
@@ -27,11 +27,38 @@ const sectors=[
 ["hospitality",["hotel","hospitality","tourism","resort","travel"]],
 ["public_sector",["government","municipal","public sector","ministry","public works"]]
 ];
-function textFor(v){if(v==null)return "";if(typeof v==="string")return v;if(Array.isArray(v))return v.map(textFor).filter(Boolean).join("; ");if(typeof v==="object"){for(const k of ["eng","en","und"])if(v[k])return textFor(v[k]);return Object.values(v).map(textFor).filter(Boolean).join("; ")}return String(v)}
-function list(v){return Array.isArray(v)?v.map(textFor).filter(Boolean):v==null?[]:[textFor(v)].filter(Boolean)}
-function classify(s){const t=s.toLowerCase();let best={sector:"public_sector",hits:[]};for(const [sector,words] of sectors){const hits=words.filter(w=>t.includes(w));if(hits.length>best.hits.length)best={sector,hits}}return best}
-function dateIso(v){if(!v)return null;let s=String(v).trim();if(/^\\d{4}-\\d{2}-\\d{2}[+-]\\d{2}:\\d{2}$/.test(s))s=s.replace(/([+-]\\d{2}:\\d{2})$/,"T00:00:00$1");const d=new Date(s);return Number.isNaN(d.getTime())?null:d.toISOString()}
-function noticeLink(n){const links=n.links||{};const html=links.html||links.HTML||links;const candidate=textFor(html);if(/^https:\/\//i.test(candidate))return candidate;const id=encodeURIComponent(String(n["publication-number"]||""));return id?"https://ted.europa.eu/en/notice/-/detail/"+id:null}
+function textFor(v: unknown): string {
+ if(v==null)return "";
+ if(typeof v==="string")return v;
+ if(Array.isArray(v))return v.map(textFor).filter(Boolean).join("; ");
+ if(typeof v==="object"){
+  const obj=v as Record<string,unknown>;
+  for(const k of ["eng","en","und"])if(obj[k])return textFor(obj[k]);
+  return Object.values(obj).map(textFor).filter(Boolean).join("; ");
+ }
+ return String(v);
+}
+function list(v: unknown): string[] {
+ return Array.isArray(v)?v.map(textFor).filter(Boolean):v==null?[]:[textFor(v)].filter(Boolean);
+}
+function classify(s: string): {sector:string;hits:string[]} {
+ const t=s.toLowerCase();let best:{sector:string;hits:string[]}={sector:"public_sector",hits:[]};
+ for(const [sector,words] of sectors){const hits=words.filter(w=>t.includes(w));if(hits.length>best.hits.length)best={sector,hits};}
+ return best;
+}
+function dateIso(v: unknown): string|null {
+ if(!v)return null;let s=String(v).trim();
+ if(/^\d{4}-\d{2}-\d{2}[+-]\d{2}:\d{2}$/.test(s))s=s.replace(/([+-]\d{2}:\d{2})$/,"T00:00:00$1");
+ const d=new Date(s);return Number.isNaN(d.getTime())?null:d.toISOString();
+}
+function noticeLink(n: Record<string,unknown>): string|null {
+ const links=(n.links as Record<string,unknown>)||{};
+ const html=links.html||links.HTML||links;
+ const candidate=textFor(html);
+ if(/^https:\/\//i.test(candidate))return candidate;
+ const id=encodeURIComponent(String(n["publication-number"]||""));
+ return id?"https://ted.europa.eu/en/notice/-/detail/"+id:null;
+}
 
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -47,6 +74,9 @@ Deno.serve(async(req)=>{
   const {data:members,error:memberError}=await db.from("organization_members").select("organization_id,organizations(name)").eq("user_id",userData.user.id).order("created_at",{ascending:true});
   if(memberError)throw memberError;if(!members?.length)return Response.json({error:"No organisation membership found."},{status:403,headers:cors});
   const membership=members.find((m:any)=>String(m.organizations?.name??"").trim()==="VELORA INTELLIGENCE")??members[0];
+  const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if(!serviceRoleKey)return Response.json({error:"Trusted source-registry writer is unavailable."},{status:503,headers:cors});
+  const registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
   const body=await req.json().catch(()=>({}));
   const days=Math.max(1,Math.min(90,Number(body.days)||30));
   const since=new Date(Date.now()-days*86400000).toISOString().slice(0,10).replace(/-/g,"");
@@ -56,7 +86,7 @@ Deno.serve(async(req)=>{
   const payload=JSON.parse(raw);if(payload.timedOut)throw new Error("TED search timed out; retry with a shorter date window.");
   const notices=Array.isArray(payload.notices)?payload.notices:[];
   const now=new Date().toISOString();
-  const {error:sourceError}=await db.from("sector_source_registry").upsert({
+  const {error:sourceError}=await registryDb.from("sector_source_registry").upsert({
    organization_id:membership.organization_id,created_by:userData.user.id,sector:"public_sector",
    source_name:SOURCE,source_type:"official_api",source_url:API,access_mode:"public_no_key",terms_url:TERMS,
    enabled:true,health_status:"healthy",last_checked_at:now,last_success_at:now,last_error:null,

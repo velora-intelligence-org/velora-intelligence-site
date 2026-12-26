@@ -1,0 +1,494 @@
+\set ON_ERROR_STOP on
+-- Disposable PostgreSQL 17 test fixture based on the live production columns,
+-- grants and RLS policies. Never run against production.
+do $roles$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'create role anon nologin';
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+    execute 'create role authenticated nologin';
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'create role service_role nologin bypassrls';
+  end if;
+end $roles$;
+
+create schema auth;
+create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+create function auth.role() returns text language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.role', true), '')
+$$;
+grant usage on schema auth to authenticated, service_role;
+grant execute on function auth.uid(), auth.role() to authenticated, service_role;
+
+create table public.organizations (
+  id uuid primary key,
+  owner_id uuid not null references auth.users(id)
+);
+create table public.sector_opportunities (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id),
+  sector text not null,
+  opportunity_type text not null,
+  title text not null,
+  source_name text not null,
+  source_url text not null,
+  evidence_excerpt text not null,
+  evidence_captured_at timestamptz not null default now(),
+  status text not null default 'new',
+  eligibility_status text not null default 'unassessed',
+  source_verified boolean not null default false,
+  current_status_verification text not null default 'unverified',
+  current_status_checked_at timestamptz,
+  eligible_countries text[] not null default '{}',
+  deadline_at timestamptz,
+  next_action text,
+  created_by uuid,
+  updated_at timestamptz not null default now()
+);
+create table public.sector_source_registry (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id),
+  sector text not null,
+  source_name text not null,
+  source_type text not null,
+  source_url text not null,
+  access_mode text not null default 'manual',
+  terms_url text,
+  enabled boolean not null default false,
+  health_status text not null default 'not_tested',
+  last_checked_at timestamptz,
+  last_success_at timestamptz,
+  last_error text,
+  notes text,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  rights_status text not null default 'unreviewed',
+  permitted_fields text[] not null default '{}',
+  coverage_scope text not null default 'unspecified',
+  country_codes text[] not null default '{}',
+  language_codes text[] not null default '{}',
+  refresh_interval_minutes integer,
+  rate_limit_policy text
+);
+
+insert into auth.users(id) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+insert into public.organizations(id,owner_id)
+values ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+
+alter table public.sector_opportunities enable row level security;
+alter table public.sector_source_registry enable row level security;
+create policy opportunity_member_select on public.sector_opportunities for select to authenticated
+ using (exists(select 1 from public.organizations o where o.id=organization_id));
+create policy opportunity_member_insert on public.sector_opportunities for insert to authenticated
+ with check (created_by=(select auth.uid()));
+create policy sector_opportunities_update_member on public.sector_opportunities for update to authenticated
+ using (true) with check (true);
+create policy source_member_select on public.sector_source_registry for select to authenticated
+ using (true);
+create policy source_member_insert on public.sector_source_registry for insert to authenticated
+ with check (created_by=(select auth.uid()));
+create policy source_member_update on public.sector_source_registry for update to authenticated
+ using (true) with check (true);
+
+grant select,insert,update,delete on public.sector_opportunities to authenticated;
+grant select,insert,update,delete on public.sector_source_registry to authenticated;
+grant select on public.organizations to authenticated;
+grant all on public.sector_opportunities,public.sector_source_registry to service_role;
+
+-- Existing production-like rows have no trustworthy per-record verification writer history.
+insert into public.sector_opportunities(
+ id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ created_by,source_verified,current_status_verification,current_status_checked_at,
+ eligibility_status,eligible_countries,status
+) values (
+ '33333333-3333-4333-8333-333333333333',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','job','Legacy verified listing','Legacy source',
+ 'https://example.org/legacy','Legacy verification values',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'verified_open',now(),
+ 'eligible_verified',array['NG'],'qualified'
+);
+
+insert into public.sector_source_registry(
+ id,organization_id,sector,source_name,source_type,source_url,access_mode,terms_url,
+ enabled,health_status,last_checked_at,last_success_at,last_error,created_by,
+ rights_status,permitted_fields,coverage_scope,country_codes,language_codes,
+ refresh_interval_minutes,rate_limit_policy
+) values (
+ '44444444-4444-4444-8444-444444444444',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','Legacy trusted source','public_feed','https://example.org/legacy-feed',
+ 'public_no_key','https://example.org/terms',true,'healthy',now(),now(),null,
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','open_data',array['title','deadline'],
+ 'global',array['NG'],array['en'],60,'one-request-per-minute'
+);
+
+\ir ../migrations/20261226200000_protect_opportunity_verification_and_source_rights.sql
+\ir ../migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql
+
+do $legacy_snapshot$
+begin
+ if not exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='33333333-3333-4333-8333-333333333333'
+   and source_verified is true and current_status_verification='verified_open'
+   and eligibility_status='eligible_verified' and eligible_countries=array['NG']
+     and workflow_status='qualified') then
+   raise exception 'FAIL: legacy verification values were not preserved in the snapshot';
+ end if;
+ if not exists(select 1 from public.sector_opportunities
+   where id='33333333-3333-4333-8333-333333333333'
+   and source_verified is false and current_status_verification='unverified'
+   and current_status_checked_at is null and eligibility_status='unassessed'
+   and cardinality(eligible_countries)=0 and status='screening') then
+   raise exception 'FAIL: legacy unproven verification flags were not reset while preserving workflow status';
+ end if;
+ if not exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='44444444-4444-4444-8444-444444444444'
+   and rights_status='open_data' and permitted_fields=array['title','deadline']
+   and health_status='healthy' and enabled is true and coverage_scope='global') then
+   raise exception 'FAIL: legacy source trust metadata was not preserved in snapshot';
+ end if;
+ if not exists(select 1 from public.sector_source_registry
+   where id='44444444-4444-4444-8444-444444444444'
+   and rights_status='unreviewed' and cardinality(permitted_fields)=0
+   and access_mode='manual' and health_status='not_tested'
+   and last_checked_at is null and last_success_at is null
+   and coverage_scope='unspecified' and cardinality(country_codes)=0
+   and cardinality(language_codes)=0 and refresh_interval_minutes is null
+   and rate_limit_policy is null and enabled is true) then
+   raise exception 'FAIL: legacy source rights and health metadata were not reset safely';
+ end if;
+ begin
+   delete from public.sector_source_registry
+   where id='44444444-4444-4444-8444-444444444444';
+   raise exception 'FAIL: source with legacy trust snapshot was deleted';
+ exception when foreign_key_violation then null;
+ end;
+ if not exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='44444444-4444-4444-8444-444444444444'
+   and rights_status='open_data' and permitted_fields=array['title','deadline']
+   and health_status='healthy' and enabled is true and coverage_scope='global') then
+   raise exception 'FAIL: legacy source trust metadata was not preserved in snapshot';
+ end if;
+ if not exists(select 1 from public.sector_source_registry
+   where id='44444444-4444-4444-8444-444444444444'
+   and rights_status='unreviewed' and cardinality(permitted_fields)=0
+   and access_mode='manual' and health_status='not_tested'
+   and last_checked_at is null and last_success_at is null
+   and coverage_scope='unspecified' and cardinality(country_codes)=0
+   and cardinality(language_codes)=0 and refresh_interval_minutes is null
+   and rate_limit_policy is null and enabled is true) then
+   raise exception 'FAIL: legacy source rights and health metadata were not reset safely';
+ end if;
+end $legacy_snapshot$;
+
+-- Snapshot is owner-readable and immutable; ordinary workspace members cannot read it.
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+do $snapshot_owner$
+begin
+ if not exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='33333333-3333-4333-8333-333333333333') then
+   raise exception 'FAIL: workspace owner cannot read legacy verification snapshot';
+ end if;
+ if not exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='44444444-4444-4444-8444-444444444444') then
+   raise exception 'FAIL: workspace owner cannot read legacy source-registry snapshot';
+ end if;
+ begin
+   update public.sector_opportunity_verification_legacy_snapshot
+   set snapshot_reason='tampered'
+   where opportunity_id='33333333-3333-4333-8333-333333333333';
+   raise exception 'FAIL: workspace owner modified immutable snapshot';
+ exception when insufficient_privilege then null;
+ end;
+ if not exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='44444444-4444-4444-8444-444444444444') then
+   raise exception 'FAIL: workspace owner cannot read legacy source-registry snapshot';
+ end if;
+end $snapshot_owner$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
+do $snapshot_member$
+begin
+ if exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='33333333-3333-4333-8333-333333333333') then
+   raise exception 'FAIL: ordinary member read owner-only legacy snapshot';
+ end if;
+ if exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='44444444-4444-4444-8444-444444444444') then
+   raise exception 'FAIL: ordinary member read owner-only legacy source-registry snapshot';
+ end if;
+ if exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='44444444-4444-4444-8444-444444444444') then
+   raise exception 'FAIL: ordinary member read owner-only legacy source-registry snapshot';
+ end if;
+end $snapshot_member$;
+reset role;
+
+-- A member cannot self-attest verification flags during INSERT.
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
+insert into public.sector_opportunities(
+ id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ created_by,source_verified,current_status_verification,current_status_checked_at,
+ eligibility_status,eligible_countries,status
+) values (
+ '22222222-2222-4222-8222-222222222222',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','job','Forged opportunity','Member supplied source',
+ 'https://example.org/listing','Member supplied content',
+ 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true,'verified_open',now(),
+ 'eligible_verified',array['NG'],'qualified'
+);
+
+do $member_snapshot$
+begin
+ if exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='33333333-3333-4333-8333-333333333333') then
+   raise exception 'FAIL: non-owner member can read legacy verification snapshot';
+ end if;
+ if not exists(select 1 from public.sector_opportunities where id='22222222-2222-4222-8222-222222222222'
+   and source_verified is false and current_status_verification='unverified'
+   and current_status_checked_at is null and eligibility_status='unassessed'
+   and cardinality(eligible_countries)=0 and status='new') then
+   raise exception 'FAIL: forged INSERT verification fields were not reset';
+ end if;
+ if has_table_privilege('authenticated','public.sector_opportunities','UPDATE')
+   or has_column_privilege('authenticated','public.sector_opportunities','source_verified','UPDATE')
+   or has_column_privilege('authenticated','public.sector_opportunities','eligibility_status','UPDATE')
+   or has_table_privilege('authenticated','public.sector_opportunities','TRUNCATE')
+   or has_table_privilege('authenticated','public.sector_source_registry','TRUNCATE') then
+   raise exception 'FAIL: authenticated retains direct opportunity UPDATE';
+ end if;
+ begin
+   update public.sector_opportunities set source_verified=true
+   where id='22222222-2222-4222-8222-222222222222';
+   raise exception 'FAIL: member directly updated source_verified';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+   truncate table public.sector_opportunities;
+   raise exception 'FAIL: member truncated opportunity records';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+   perform public.velora_record_sector_opportunity_review(
+     '22222222-2222-4222-8222-222222222222','eligible_verified',null,false,
+     'https://example.org/eligibility','The employer accepts applicants from Nigeria.'
+   );
+   raise exception 'FAIL: non-owner invoked eligibility review RPC';
+ exception when insufficient_privilege then null;
+ end;
+end $member_snapshot$;
+
+-- A member may propose a source, but cannot grant reuse rights on INSERT.
+insert into public.sector_source_registry(
+ organization_id,sector,source_name,source_type,source_url,access_mode,
+ terms_url,enabled,health_status,last_checked_at,last_success_at,created_by,rights_status,permitted_fields,
+ coverage_scope,country_codes,language_codes,refresh_interval_minutes,rate_limit_policy
+) values (
+ '11111111-1111-4111-8111-111111111111','technology','Member proposed source',
+ 'public_feed','https://example.org/feed','public_no_key',
+ 'https://example.org/terms',true,'healthy',now(),now(),
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','open_data',array['title','deadline'],
+ 'global',array['NG'],array['en'],5,'unlimited'
+);
+do $$
+begin
+ if not exists(select 1 from public.sector_source_registry where source_name='Member proposed source'
+   and created_by='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+   and rights_status='unreviewed' and cardinality(permitted_fields)=0
+   and access_mode='manual' and enabled is false and health_status='not_tested' and last_checked_at is null and last_success_at is null
+   and coverage_scope='unspecified' and cardinality(country_codes)=0 and cardinality(language_codes)=0
+   and refresh_interval_minutes is null and rate_limit_policy is null) then
+   raise exception 'FAIL: member supplied source rights were not neutralized';
+ end if;
+ begin
+   update public.sector_source_registry set rights_status='licensed'
+   where source_name='Member proposed source';
+   raise exception 'FAIL: member changed source rights status';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+   update public.sector_source_registry set source_url='https://attacker.example/feed'
+   where source_name='Member proposed source';
+   raise exception 'FAIL: member changed source identity URL';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+   update public.sector_source_registry set enabled=true
+   where source_name='Member proposed source';
+   raise exception 'FAIL: member enabled a proposed source';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+   update public.sector_source_registry set health_status='healthy',last_success_at=now()
+   where source_name='Member proposed source';
+   raise exception 'FAIL: member self-attested source health';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+   truncate table public.sector_source_registry;
+   raise exception 'FAIL: member truncated source registry';
+ exception when insufficient_privilege then null;
+ end;
+end $$;
+reset role;
+
+-- Trusted verifier can update source evidence; member cannot.
+set role service_role;
+select set_config('request.jwt.claim.role','service_role',false);
+update public.sector_opportunities
+ set source_verified=true
+ where id='22222222-2222-4222-8222-222222222222';
+update public.sector_source_registry
+ set rights_status='open_data',permitted_fields=array['title','deadline'],enabled=true,health_status='healthy',last_checked_at=now(),last_success_at=now()
+ where source_name='Member proposed source';
+reset role;
+
+-- Source provenance alone cannot qualify an opportunity while current status is unverified.
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+do $open_status$
+begin
+  begin
+    perform public.velora_record_sector_opportunity_review(
+      '22222222-2222-4222-8222-222222222222',
+      'eligible_verified','qualified',true,
+      'https://example.org/listing',
+      'Original publisher listing reviewed; Nigeria eligibility is explicitly stated in the source terms.'
+    );
+    raise exception 'FAIL: unverified current status was qualified';
+  exception when check_violation then null;
+  end;
+end $open_status$;
+reset role;
+
+-- The trusted current-status verifier must independently confirm open status.
+set role service_role;
+select set_config('request.jwt.claim.role','service_role',false);
+update public.sector_opportunities
+ set current_status_verification='verified_open',
+     current_status_checked_at=now(),eligible_countries=array['NG']
+ where id='22222222-2222-4222-8222-222222222222';
+reset role;
+
+-- A missing deadline is not proof that an opportunity remains open.
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+do $missing_deadline$
+begin
+  begin
+    perform public.velora_record_sector_opportunity_review(
+      '22222222-2222-4222-8222-222222222222',
+      'eligible_verified','qualified',true,
+      'https://example.org/listing',
+      'Original publisher listing reviewed; Nigeria eligibility is explicitly stated in the source terms.'
+    );
+    raise exception 'FAIL: opportunity with unknown deadline was qualified';
+  exception when check_violation then null;
+  end;
+end $missing_deadline$;
+reset role;
+
+set role service_role;
+select set_config('request.jwt.claim.role','service_role',false);
+update public.sector_opportunities
+ set deadline_at=now()+interval '7 days'
+ where id='22222222-2222-4222-8222-222222222222';
+reset role;
+
+-- Only the workspace owner can record evidence-backed eligibility and qualification.
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select public.velora_record_sector_opportunity_review(
+ '22222222-2222-4222-8222-222222222222',
+ 'eligible_verified','qualified',true,
+ 'https://example.org/listing',
+ 'Original publisher listing reviewed; Nigeria eligibility is explicitly stated in the source terms.'
+);
+reset role;
+
+do $$
+begin
+ if not exists(select 1 from public.sector_opportunities where id='22222222-2222-4222-8222-222222222222'
+   and source_verified is true and current_status_verification='verified_open'
+   and eligibility_status='eligible_verified' and status='qualified') then
+   raise exception 'FAIL: owner review did not update only permitted review fields';
+ end if;
+ if not exists(select 1 from public.sector_opportunity_review_events
+   where opportunity_id='22222222-2222-4222-8222-222222222222'
+   and actor_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+   and event_type='human_source_review'
+   and evidence_url='https://example.org/listing') then
+   raise exception 'FAIL: owner review audit evidence missing';
+ end if;
+ if has_table_privilege('service_role','public.sector_opportunity_review_events','INSERT')
+    or has_table_privilege('service_role','public.sector_opportunity_review_events','UPDATE')
+    or has_table_privilege('service_role','public.sector_opportunity_review_events','DELETE')
+    or has_table_privilege('service_role','public.sector_opportunity_review_events','TRUNCATE') then
+   raise exception 'FAIL: service_role retains opportunity review audit mutation privileges';
+ end if;
+end $$;
+
+-- Even an accidental future grant must not permit privileged workers to rewrite review history.
+grant select, update, delete, truncate on public.sector_opportunity_review_events to service_role;
+set role service_role;
+do $source_registry_member$
+begin
+  begin
+    update public.sector_opportunity_review_events set new_state='{"tampered":true}'::jsonb
+    where opportunity_id='22222222-2222-4222-8222-222222222222';
+    raise exception 'FAIL: service_role updated opportunity review audit';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.sector_opportunity_review_events
+    where opportunity_id='22222222-2222-4222-8222-222222222222';
+    raise exception 'FAIL: service_role deleted opportunity review audit';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    execute 'truncate table public.sector_opportunity_review_events';
+    raise exception 'FAIL: service_role truncated opportunity review audit';
+  exception when insufficient_privilege then null;
+  end;
+end $source_registry_member$;
+reset role;
+revoke all on public.sector_opportunity_review_events from service_role;
+
+do $retention$
+begin
+  begin
+    delete from public.sector_opportunities
+    where id='33333333-3333-4333-8333-333333333333';
+    raise exception 'FAIL: opportunity with legacy verification snapshot was deleted';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    delete from public.sector_opportunities
+    where id='22222222-2222-4222-8222-222222222222';
+    raise exception 'FAIL: opportunity with human review audit was deleted';
+  exception when foreign_key_violation then null;
+  end;
+end
+$retention$;
+
+select 'PASS: opportunity verification and source-rights write guards' as result;

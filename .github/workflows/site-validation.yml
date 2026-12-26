@@ -56,6 +56,15 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: velora_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-outbound-email-claim-concurrency.sql
+      - name: Test opportunity verification and source-rights write guards
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres opportunity_verification_test
+          psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
 
   validate-source:
     runs-on: ubuntu-latest
@@ -75,6 +84,8 @@ jobs:
         run: node --check tools/validate-site.mjs
       - name: Type-check production Edge Function sources
         run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts
+      - name: Type-check trusted source-registry importer writers
+        run: deno check --no-lock supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check Shopify OAuth callback
         run: deno check --no-lock supabase/functions/commerce-connection-callback/index.ts
       - name: Type-check Shopify connection-start authorization
@@ -99,6 +110,8 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/email-reconciliation-review-handler.test.ts
       - name: Test outbound email no-send and migration safety contracts
         run: node --test tools/test-outbound-email-safety.mjs
+      - name: Test opportunity verification and source-rights write contracts
+        run: node --test tools/test-opportunity-verification-write-guards.mjs
       - name: Test browser assistant permissions and submission safety
         run: node --test tools/test-browser-extension.mjs
       - name: Test safe application message extraction
