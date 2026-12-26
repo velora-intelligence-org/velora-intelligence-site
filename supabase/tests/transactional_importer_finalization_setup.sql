@@ -39,3 +39,5 @@ create table public.ted_iteration_state(
 \ir ../migrations/20261226140000_worldbank_source_provenance_rpc.sql
 \ir ../migrations/20261226160000_transactional_importer_finalization.sql
 \ir transactional_importer_finalization_test.sql
+\ir ../migrations/20261226170000_fail_closed_importer_finalization_gate.sql
+\ir importer_finalization_fail_closed_gate_test.sql
