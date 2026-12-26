@@ -12,10 +12,6 @@ select ok((select proconfig @> array['search_path=""'] from pg_proc where pronam
 select throws_ok($query$select public.finalize_ted_import_run(null,null,null,null,0,0,0,'running',null,0,0,0,0,0,'{}'::jsonb)$query$,'42501','service_role is required','TED finalizer rejects non-service invocation');
 select throws_ok($query$select public.finalize_worldbank_import_run(null,'[]'::jsonb,0,0,0,0,0,'{}'::jsonb)$query$,'42501','service_role is required','World Bank finalizer rejects non-service invocation');
 select pg_catalog.set_config('request.jwt.claim.role','service_role',true);
-insert into public.sector_source_registry(organization_id,source_name,source_url,enabled,rights_status,health_status)
-values('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','TED Europe public procurement Search API','https://api.ted.europa.eu/v3/notices/search',true,'open_data','degraded');
-insert into public.sector_source_registry(organization_id,source_name,source_url,enabled,rights_status,health_status)
-values('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','World Bank Group Procurement Notice dataset','https://search.worldbank.org/api/v2/procnotices',true,'open_data','degraded');
 insert into public.sector_source_runs(id,organization_id,source_name,importer_key,status)
 values('10000000-0000-0000-0000-000000000001','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','TED Europe public procurement Search API','ted','running');
 insert into public.ted_iteration_state(id,organization_id,source_name,status,updated_at)
@@ -41,6 +37,9 @@ select is((select status from public.sector_source_runs where id='30000000-0000-
 select is((select health_status from public.sector_source_registry where source_name='World Bank Group Procurement Notice dataset'),'healthy','World Bank successful finalization recovers degraded source health atomically');
 select is((select source_verified from public.sector_opportunities where source_record_id='WB-ATOMIC-1'),true,'World Bank provenance is committed');
 select is((select eligibility_status from public.sector_opportunities where source_record_id='WB-ATOMIC-1'),'unassessed','World Bank finalization does not assert eligibility');
+-- Temporarily disable only this fixture trigger to model pre-existing registry gate states.
+-- The production trigger is re-enabled before the rollback/atomicity assertions.
+alter table public.sector_source_registry disable trigger sector_source_registry_trusted_publisher_guard;
 update public.sector_source_registry set enabled=false where source_name='World Bank Group Procurement Notice dataset';
 insert into public.sector_source_runs(id,organization_id,source_name,importer_key,status)
 values('30000000-0000-0000-0000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','World Bank Group Procurement Notice dataset','worldbank','running');
@@ -73,6 +72,7 @@ select is((public.finalize_worldbank_import_run(
 update public.sector_source_registry
 set enabled=true, rights_status='open_data'
 where source_name='World Bank Group Procurement Notice dataset';
+alter table public.sector_source_registry enable trigger sector_source_registry_trusted_publisher_guard;
 
 create function public.fail_finalizer_success_update() returns trigger language plpgsql as $trigger$
 begin
