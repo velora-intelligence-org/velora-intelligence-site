@@ -84,18 +84,19 @@ Deno.serve(async(req:Request)=>{
       (permission.explicit_vendor_approval===true || String(permission.terms_clause||"").trim().length>=20);
     const adapterPassed=app.adapter_verified===true &&
       evidence.adapter_test_result==="passed" && Boolean(evidence.adapter_tested_at);
-    const ownerApproved = job.requires_human_approval === true &&
-      Boolean(job.approved_by && job.approved_at);
-    applicationPackage.autoSubmitAllowed=Boolean(ownerApproved &&
+    // Routine applications do not need a per-application review/approval.
+    // The standing owner opt-in, current verified-open source, explicit platform
+    // permission, and a passing adapter test are enforced by the claim RPC.
+    applicationPackage.autoSubmitAllowed=Boolean(
       profile?.auto_submit_enabled===true &&
       profile?.require_approval_for_portal===false && permissionIsExplicit && adapterPassed);
     applicationPackage.autoSubmitPermission=applicationPackage.autoSubmitAllowed?{
       terms_url:permission.terms_url,checked_at:permission.checked_at,
       permission_basis:permission.permission_basis,adapter_tested_at:evidence.adapter_tested_at
     }:null;
-    applicationPackage.routeMode=applicationPackage.autoSubmitAllowed?"permitted_auto_submit":"fill_and_human_review";
+    applicationPackage.routeMode=applicationPackage.autoSubmitAllowed?"permitted_auto_submit":"fill_and_human_checkpoint";
     return json({ok:true,claimed:true,job_id:job.id,worker_id:workerId,application_id:app.id,package:applicationPackage,
-      instructions:"Open only the verified official URL. Grant optional site permission when prompted. Velora may fill supported fields; CAPTCHA, MFA, legal declarations, signatures, identity checks, fees and unknown questions remain human checkpoints. Programmatic submission is possible only when the portal explicitly permits automation and its adapter has passed verification; otherwise use the human submission workflow."},200,origin);
+      instructions:"Open only the verified official URL. Grant optional site permission when prompted. Velora may fill supported fields; CAPTCHA, MFA, legal declarations, signatures, identity checks, fees and unknown questions remain human checkpoints. Programmatic submission is possible only when the portal explicitly permits automation and its adapter has passed verification; otherwise route only the required manual action to the owner."},200,origin);
   }
 
   if(action==="heartbeat"){
