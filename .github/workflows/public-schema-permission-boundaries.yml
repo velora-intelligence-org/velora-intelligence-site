@@ -5,7 +5,7 @@ on:
       - main
       - reconcile/source-inventory-on-global-coverage
     paths:
-      - "supabase/migrations/20261226180000_harden_public_schema_privileges_and_funding_authorizations.sql"
+      - "supabase/migrations/20261226220000_harden_public_schema_privileges_and_funding_authorizations.sql"
       - "supabase/tests/public_schema_permission_boundaries_setup.sql"
       - "supabase/tests/public_schema_permission_boundaries_test.sql"
       - ".github/workflows/public-schema-permission-boundaries.yml"
@@ -44,7 +44,7 @@ jobs:
       - name: Apply permission boundary migration in disposable database
         env:
           PGPASSWORD: postgres
-        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261226180000_harden_public_schema_privileges_and_funding_authorizations.sql
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261226220000_harden_public_schema_privileges_and_funding_authorizations.sql
       - name: Verify existing grants, future defaults, and cross-organization isolation
         env:
           PGPASSWORD: postgres
