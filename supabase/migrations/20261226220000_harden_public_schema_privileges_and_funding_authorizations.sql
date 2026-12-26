@@ -41,9 +41,11 @@ $revoke_column_references$;
 alter default privileges for role postgres in schema public
   revoke references, trigger, truncate, maintain on tables
   from anon, authenticated, service_role;
-alter default privileges for role supabase_admin in schema public
-  revoke references, trigger, truncate, maintain on tables
-  from anon, authenticated, service_role;
+-- The production migration executor is postgres and is not a member of
+-- supabase_admin. PostgreSQL does not permit postgres to alter another role's
+-- default privileges. The supabase_admin default ACL is therefore an explicit
+-- privileged-administration residual; do not claim this migration fixes it.
+raise notice 'supabase_admin public-schema default ACL remains unchanged; remediate only through an authorized supabase_admin administrative session.';
 
 -- The previous policy compared a.organization_id to itself, allowing an
 -- application from another workspace to satisfy the EXISTS predicate.
