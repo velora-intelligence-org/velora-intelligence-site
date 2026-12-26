@@ -455,7 +455,7 @@ check("scheduled application preparation checks a service-role-only profile gate
 
 const freelanceImporter = read("supabase/functions/velora-freelance-opportunity-import/index.ts");
 check("user-triggered remote-work imports cannot promote shared source health or activation", () => {
-  assert.match(freelanceImporter, /auth\\.getUser\\(\\)/);
+  assert.match(freelanceImporter, /auth\.getUser\(\)/);
   assert.match(freelanceImporter, /organization_members/);
   assert.match(freelanceImporter, /sector_opportunities/);
   assert.doesNotMatch(freelanceImporter, /SUPABASE_SERVICE_ROLE_KEY/);
