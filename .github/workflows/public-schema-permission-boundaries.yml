@@ -8,6 +8,8 @@ on:
       - "supabase/migrations/20261226220000_harden_public_schema_privileges_and_funding_authorizations.sql"
       - "supabase/tests/public_schema_permission_boundaries_setup.sql"
       - "supabase/tests/public_schema_permission_boundaries_test.sql"
+      - "supabase/admin/remediate_supabase_admin_public_default_privileges.sql"
+      - "supabase/tests/supabase_admin_default_privileges_test.sql"
       - ".github/workflows/public-schema-permission-boundaries.yml"
   workflow_dispatch:
 permissions:
@@ -45,7 +47,15 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261226220000_harden_public_schema_privileges_and_funding_authorizations.sql
-      - name: Verify existing grants, future defaults, and cross-organization isolation
+      - name: Verify existing grants, future defaults, residual, and cross-organization isolation
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/public_schema_permission_boundaries_test.sql
+      - name: Apply separately authorized admin-only default ACL remediation in disposable fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/admin/remediate_supabase_admin_public_default_privileges.sql
+      - name: Verify supabase_admin future public-table defaults are hardened
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/supabase_admin_default_privileges_test.sql
