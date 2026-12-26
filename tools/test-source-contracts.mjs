@@ -474,7 +474,7 @@ const userTriggeredFeedImporters = [
 ].map(read);
 check("user-triggered public, KADPPA, TED and World Bank imports cannot promote shared source health", () => {
   for (const importer of userTriggeredFeedImporters) {
-    assert.match(importer, /auth\\.getUser/);
+    assert.match(importer, /auth\.getUser/);
     assert.match(importer, /sector_opportunities/);
     assert.doesNotMatch(importer, /SUPABASE_SERVICE_ROLE_KEY|sector_source_registry|health_status|last_checked_at|last_success_at/);
   }
