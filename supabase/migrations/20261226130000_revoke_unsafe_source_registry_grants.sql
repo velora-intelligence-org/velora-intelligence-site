@@ -19,7 +19,7 @@ begin
       and table_name = 'sector_source_registry'
   loop
     execute format(
-      'revoke references (%I) on table public.sector_source_registry from anon, authenticated',
+      'revoke references (%I) on table public.sector_source_registry from anon, authenticated, service_role',
       v_column.column_name
     );
   end loop;

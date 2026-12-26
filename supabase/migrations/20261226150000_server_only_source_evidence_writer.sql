@@ -1,4 +1,14 @@
 
+-- Normalize the existing World Bank endpoint before installing the trusted-identity guard.
+-- The guard intentionally rejects runtime changes to this identity and adapter version.
+update public.sector_source_registry
+set source_url = 'https://search.worldbank.org/api/v2/procnotices',
+    adapter_version = 'worldbank-procnotices-v1',
+    official_documentation_url = 'https://projects.worldbank.org/en/projects-operations/procurement?srce=both'
+where organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+  and source_name = 'World Bank Group Procurement Notice dataset'
+  and source_url = 'https://projects.worldbank.org/en/projects-operations/procurement?srce=both';
+
 -- Protect the allowlisted publisher identity at the table boundary. The earlier
 -- checks in the RPC are not a substitute for guarding registry INSERT/UPDATE.
 create or replace function public.guard_trusted_publisher_registry_identity()
