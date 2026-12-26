@@ -1,7 +1,7 @@
 name: Velora source validation
 on:
   push:
-    branches: [main, reconcile/outbound-safety-from-main]
+    branches: [main, reconcile/outbound-safety-from-main, 'fix/**', 'feat/**', 'security/**', 'replay/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -66,7 +66,7 @@ jobs:
       - name: Check validator syntax
         run: node --check tools/validate-site.mjs
       - name: Type-check production Edge Function sources
-        run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts
+        run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-scheduled-application-preparer/provider-client.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts
       - name: Type-check Shopify OAuth callback
         run: deno check --no-lock supabase/functions/commerce-connection-callback/index.ts
       - name: Type-check Shopify connection-start authorization
@@ -101,6 +101,10 @@ jobs:
         run: node --test tools/test-email-pause-guard.mjs
       - name: Test Groq queue worker contracts
         run: node --test tools/test-groq-queue-worker.mjs
+      - name: Test draft persistence and queue recovery with injected failures
+        run: deno test --no-check supabase/functions/velora-scheduled-application-preparer/draft-persistence.test.ts
+      - name: Test bounded AI provider retries, auth failures, fallback and token caps
+        run: deno test --no-check supabase/functions/velora-scheduled-application-preparer/provider-client.test.ts
       - name: Test real PDF extraction fixtures
         run: deno test --no-check --allow-net=www.w3.org supabase/functions/velora-scheduled-application-preparer/pdf-extraction.test.ts
       - name: Test CanadaBuys CSV reconciliation matching and closing-date rules
