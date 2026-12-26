@@ -155,14 +155,18 @@ test("unified submission cases normalize jobs, grants, tenders, freelance and su
  assert.match(hub, /VELORA_EXPORT_APPLICATION_TO_EXTENSION/);
 });
 
-test("application execution is withheld until a workspace approver approves the queued job", () => {
-  assert.match(approvalGateMigration, /'application_submission'\s*,\s*'submission_execution'/);
-  assert.match(approvalGateMigration, /set status = 'waiting_human'/);
-  assert.match(approvalGateMigration, /j\.requires_human_approval is true and j\.approved_by is not null and j\.approved_at is not null/);
+test("routine applications bypass per-application approval only with standing opt-in and verified platform permission", () => {
+  assert.match(approvalGateMigration, /p\.auto_submit_enabled = true/);
+  assert.match(approvalGateMigration, /p\.require_approval_for_portal = false/);
+  assert.match(approvalGateMigration, /a\.adapter_verified = true/);
+  assert.match(approvalGateMigration, /adapter_test_result.*passed/);
+  assert.match(approvalGateMigration, /automation_permission/);
+  assert.match(approvalGateMigration, /current_status_verification = 'verified_open'/);
+  assert.match(approvalGateMigration, /j\.requires_human_approval is false/);
   assert.match(queueMigration, /requires_human_approval/);
-  assert.match(queueEndpoint, /job\.requires_human_approval === true/);
-  assert.match(queueEndpoint, /Boolean\(job\.approved_by && job\.approved_at\)/);
-  assert.match(queueEndpoint, /applicationPackage\.autoSubmitAllowed=Boolean\(ownerApproved &&/);
+  assert.doesNotMatch(queueEndpoint, /ownerApproved/);
+  assert.match(queueEndpoint, /applicationPackage\.autoSubmitAllowed=Boolean\(/);
+  assert.match(queueEndpoint, /profile\?\.auto_submit_enabled===true/);
   assert.match(automationApproval, /Workspace owner or administrator permission required/);
   assert.match(automationApproval, /job\.status !== "waiting_human"/);
   assert.match(automationApproval, /admin\.rpc\(["\']velora_decide_automation_job_approval["\']/);
