@@ -70,6 +70,10 @@ select is((public.finalize_worldbank_import_run(
  '[{"id":"WB-ATOMIC-1","title":"Atomic Procurement Test","source_url":"https://projects.worldbank.org/en/projects-operations/procurement-detail/WB-ATOMIC-1"}]'::jsonb,
  1,1,1,0,0,'{"window_records":1}'::jsonb)->>'idempotent')::boolean,true,'World Bank finalizer retry is idempotent');
 
+update public.sector_source_registry
+set enabled=true, rights_status='open_data'
+where source_name='World Bank Group Procurement Notice dataset';
+
 create function public.fail_finalizer_success_update() returns trigger language plpgsql as $trigger$
 begin
  if new.id in (
