@@ -1,0 +1,30 @@
+name: Source importer ordering tests
+
+on:
+  pull_request:
+    branches:
+      - main
+      - feature/global-country-sector-platform-channel-coverage
+    paths:
+      - "supabase/functions/velora-scheduled-ted-discovery/index.ts"
+      - "supabase/functions/velora-scheduled-worldbank-discovery/index.ts"
+      - "supabase/tests/source_importer_ordering_test.ts"
+      - ".github/workflows/source-importer-ordering.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  importer-ordering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run source importer ordering regression tests
+        run: deno test --no-check --allow-read=supabase/functions supabase/tests/source_importer_ordering_test.ts

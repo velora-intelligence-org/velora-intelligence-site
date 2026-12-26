@@ -57,6 +57,12 @@ export default {
   if(req.method!=="POST")return Response.json({error:"POST required."},{status:405});
   const db=ctx.supabaseAdmin;
   const body=await req.json().catch(()=>({}));
+  const {data:permission,error:permissionError}=await db.from("sector_source_registry")
+   .select("enabled,rights_status,health_status")
+   .eq("organization_id",ORG_ID).eq("source_name",SOURCE).eq("source_url",SOURCE_URL).maybeSingle();
+  if(permissionError)return Response.json({ok:false,error:"Source permission preflight failed; no publisher request made."},{status:503});
+  if(permission?.enabled!==true||permission?.rights_status!=="open_data"||permission?.health_status!=="healthy")
+   return Response.json({ok:true,skipped:true,reason:"World Bank source is not enabled, rights-approved and healthy; no publisher request made."},{status:409});
   const runKey=crypto.randomUUID();
   const started=new Date().toISOString();
   let runId:string|null=null;
@@ -70,15 +76,9 @@ export default {
    runId=run.id;
 
    const headers={"Accept":"application/json","User-Agent":"VeloraScheduledDiscovery/1.0"};
-   const probeResponse=await fetch(API_BASE+"?format=json&rows=1&os=0&srt=noticedate&order=desc",{
-    headers,signal:AbortSignal.timeout(30000)
-   });
-   const probeRaw=await probeResponse.text();
-   if(!probeResponse.ok)throw new Error("World Bank API count request HTTP "+probeResponse.status+": "+probeRaw.slice(0,500));
-   const probe=JSON.parse(probeRaw);
-   const datasetCount=Number(probe.total);
-   if(!Number.isFinite(datasetCount)||datasetCount<1)throw new Error("World Bank API returned an invalid dataset count.");
+   // Avoid a separate count probe: the publisher API's paginated response is the authoritative data request.
    const pageSize=200;
+   let datasetCount: number | null = null;
    const pagesToFetch=1;
    const skip=0;
    const records:Record<string,unknown>[]=[];
@@ -90,6 +90,8 @@ export default {
     const raw=await response.text();
     if(!response.ok)throw new Error("World Bank API page "+(page+1)+" HTTP "+response.status+": "+raw.slice(0,500));
     const payload=JSON.parse(raw);
+    const totalValue=Number(payload.total);
+    datasetCount=Number.isFinite(totalValue)&&totalValue>=0?totalValue:null;
     const noticeRows=payload.procnotices;
     const pageRows:Record<string,unknown>[]=Array.isArray(noticeRows)?noticeRows:noticeRows&&typeof noticeRows==="object"?Object.values(noticeRows) as Record<string,unknown>[]:Array.isArray(payload.data)?payload.data:Array.isArray(payload)?payload:[];
     if(!pageRows.length)break;
@@ -100,13 +102,15 @@ export default {
    if(!Array.isArray(records))throw new Error("World Bank API returned an unrecognised data shape.");
    const now=new Date().toISOString();
    const rows=[];
+   const seenNoticeIds = new Set<string>();
    for(const n of records) {
     const noticeType=str(n.notice_type);
     if(/contract\s*award/i.test(noticeType))continue;
     const title=str(pick(n,["bid_description","description","project_name","title"])).trim();
     const id=str(pick(n,["id","notice_id","procurement_notice_id"])).trim();
     const sourceUrl=canonical(pick(n,["url","notice_url","link"])) || (/^OP\d+$/i.test(id) ? "https://projects.worldbank.org/en/projects-operations/procurement-detail/"+encodeURIComponent(id) : null);
-    if(!title||!id||!sourceUrl)continue;
+    if(!title||!id||!sourceUrl||seenNoticeIds.has(id))continue;
+    seenNoticeIds.add(id);
     const deadline=dateIso(pick(n,["submission_deadline_date","deadline_date","submission_deadline","bid_deadline"]));
     const published=dateIso(pick(n,["noticedate","publication_date","published_date","notice_date"]));
     const country=str(pick(n,["project_ctry_name","country_name","country"]))||null;
@@ -145,14 +149,7 @@ export default {
      next_action:"Open the original notice and verify it is still open, deadline, place of performance, eligibility for the bidder's country of registration, local registration, capacity and consortium requirements."
     });
    }
-   const {error:sourceError}=await db.from("sector_source_registry").upsert({
-    organization_id:ORG_ID,created_by:null,sector:"public_sector",
-    source_name:SOURCE,source_type:"official_api",source_url:SOURCE_URL,
-    access_mode:"public_no_key",terms_url:TERMS_URL,enabled:true,
-    health_status:"healthy",last_checked_at:now,last_success_at:now,last_error:null,
-    notes:"System-initiated hourly import queries the newest 200 records from the public World Bank Procurement Notices API using rows/os pagination. Contract awards are excluded from bid-opportunity records; expired notices are retained as expired. Original notice status, deadline and bidder eligibility still require verification. Source dataset is public and attributed to the World Bank; hourly refresh uses a small page."
-   },{onConflict:"organization_id,source_name,source_url"});
-   if(sourceError)throw sourceError;
+   // Registry permission is administrator-controlled; successful imports do not re-enable or rewrite it.
    let inserted=0;
    for(let i=0;i<rows.length;i+=50) {
     const {data,error}=await db.from("sector_opportunities")
@@ -161,27 +158,38 @@ export default {
     if(error)throw error;
     inserted+=data?.length??0;
    }
-   const noticeIds = rows.map((row:any) => String(row.source_record_id)).filter(Boolean);
-   const { data: sourceVerifiedCount, error: verifyError } = await db.rpc("mark_worldbank_source_verified", {
-    p_notice_ids: noticeIds,
-    p_verified_at: now
-   });
-   if(verifyError)throw verifyError;
+   // Only official World Bank project URLs are eligible for provenance marking.
+   // Other HTTPS links may remain stored as source links, but are not asserted as
+   // World Bank-hosted notice URLs.
+   const verificationNotices = rows
+    .filter((row:any) => String(row.source_url).startsWith("https://projects.worldbank.org/"))
+    .map((row:any) => ({
+     id: String(row.source_record_id),
+     title: String(row.title),
+     source_url: String(row.source_url)
+    }));
 
    if(runId) {
     const {error}=await db.from("sector_source_runs").update({
      status:"succeeded",fetched_count:records.length,candidate_count:rows.length,
      inserted_count:inserted,duplicate_count:Math.max(0,rows.length-inserted),
      rejected_count:Math.max(0,records.length-rows.length),completed_at:new Date().toISOString(),
-     result_summary:{page_size:pageSize,pages_fetched:Math.ceil(records.length/pageSize),window_records:records.length,dataset_count:datasetCount,offset:skip,latest_window:true,contract_awards_excluded:true,non_award_candidates:rows.length,source_verified_count:sourceVerifiedCount??0}
+     result_summary:{page_size:pageSize,pages_fetched:Math.ceil(records.length/pageSize),window_records:records.length,dataset_count:datasetCount,offset:skip,latest_window:true,contract_awards_excluded:true,non_award_candidates:rows.length}
     }).eq("id",runId);
     if(error)throw error;
    }
+   // Provenance is written only after all opportunity batches and the source-run
+   // success record have been persisted. The RPC compares the API title and URL
+   // with the stored opportunity before setting source_verified.
+   const { data: sourceVerifiedCount, error: verifyError } = await db.rpc("mark_worldbank_source_verified", {
+    p_notices: verificationNotices
+   });
+   if(verifyError)throw verifyError;
    return Response.json({
     ok:true,importer:"World Bank",run_id:runId,records_returned:records.length,
     valid_records:rows.length,inserted,duplicates_or_existing:Math.max(0,rows.length-inserted),
     total_dataset_records:datasetCount,offset:skip,window_records:records.length,pages_fetched:Math.ceil(records.length/pageSize),source_verified_count:sourceVerifiedCount??0,
-    note:"Latest official World Bank procurement notices imported and source IDs/titles verified against the publisher API. Contract awards excluded. Notices with past deadlines are marked expired; current status and bidder eligibility must still be checked against each original notice."
+    note:"Latest official World Bank procurement notices imported; source IDs, titles and canonical URLs are compared with the publisher API response. Contract awards excluded. Notices with past deadlines are marked expired; current status and bidder eligibility must still be checked against each original notice."
    });
   } catch(e) {
    const message=e instanceof Error?e.message:"World Bank scheduled import failed.";
@@ -190,12 +198,7 @@ export default {
     completed_at:new Date().toISOString(),
     next_retry_at:new Date(Date.now()+15*60*1000).toISOString()
    }).eq("id",runId);
-   await db.from("sector_source_registry").upsert({
-    organization_id:ORG_ID,created_by:null,sector:"public_sector",
-    source_name:SOURCE,source_type:"official_api",source_url:SOURCE_URL,
-    access_mode:"public_no_key",terms_url:TERMS_URL,enabled:false,
-    health_status:"degraded",last_checked_at:new Date().toISOString(),last_error:message.slice(0,1000)
-   },{onConflict:"organization_id,source_name,source_url"});
+   // Preserve the source registry state on importer errors; do not auto-disable it here.
    return Response.json({ok:false,importer:"World Bank",run_id:runId,error:message},{status:502});
   }
  })

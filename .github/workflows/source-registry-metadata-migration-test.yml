@@ -1,0 +1,60 @@
+name: Source registry metadata migration tests
+on:
+  pull_request:
+    branches:
+      - main
+      - feature/global-country-sector-platform-channel-coverage
+    paths:
+      - "supabase/migrations/20261226120000_extend_global_source_inventory_metadata.sql"
+      - "supabase/migrations/20261226130000_revoke_unsafe_source_registry_grants.sql"
+      - "supabase/tests/source_registry_metadata_migration_setup.sql"
+      - "supabase/tests/source_registry_metadata_migration_test.sql"
+      - ".github/workflows/source-registry-metadata-migration-test.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-registry-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.013
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+          POSTGRES_USER: supabase_admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Reconstruct the observed production registry shape in a disposable database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/source_registry_metadata_migration_setup.sql
+      - name: Apply candidate migration in disposable database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261226120000_extend_global_source_inventory_metadata.sql
+      - name: Reapply candidate migration to verify idempotency
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261226120000_extend_global_source_inventory_metadata.sql
+      - name: Apply least-privilege grant correction in disposable database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261226130000_revoke_unsafe_source_registry_grants.sql
+      - name: Test M49 validation, protected lifecycle evidence and table grants
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/source_registry_metadata_migration_test.sql

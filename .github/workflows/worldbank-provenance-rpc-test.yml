@@ -1,0 +1,44 @@
+name: World Bank provenance RPC isolated PostgreSQL tests
+on:
+  pull_request:
+    branches:
+      - main
+      - feature/global-country-sector-platform-channel-coverage
+    paths:
+      - "supabase/migrations/20261226140000_worldbank_source_provenance_rpc.sql"
+      - "supabase/tests/worldbank_source_provenance_rpc_test.sql"
+      - "supabase/tests/worldbank_source_provenance_rpc_setup.sql"
+      - ".github/workflows/worldbank-provenance-rpc-test.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worldbank-provenance-rpc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.013
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+          POSTGRES_USER: supabase_admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply draft RPC and run pgTAP assertions in disposable database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/worldbank_source_provenance_rpc_setup.sql
