@@ -54,6 +54,18 @@ const preparationGateMigration = read("supabase/migrations/20261224124000_applic
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const replyMonitor = read("supabase/functions/velora-email-reply-monitor/index.ts");
+const discoveryReliability = read("global-opportunity-discovery-source-reliability-engine.html");
+
+check("manual browser discovery activity cannot promote source health", () => {
+  const start = discoveryReliability.indexOf("async function logRun(");
+  const end = discoveryReliability.indexOf("async function runOne(", start);
+  assert.ok(start >= 0 && end > start, "manual discovery logger must remain identifiable");
+  const logger = discoveryReliability.slice(start, end);
+  assert.match(logger, /global_discovery_run_history.*insert/);
+  assert.doesNotMatch(logger, /global_discovery_sources.*update/);
+  assert.match(discoveryReliability, /origin is not yet recorded separately/);
+  assert.match(discoveryReliability, /not verified importer-health evidence/);
+});
 
 check("one automatic Pages deployment workflow", () => {
   assert.match(deploy, /push:\s*\n\s*branches:\s*\[main\]/);

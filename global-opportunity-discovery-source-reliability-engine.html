@@ -14,13 +14,13 @@
 <div class="panel"><div class="stat" id="sourceCount">0</div><div class="label">Registered sources</div></div>
 <div class="panel"><div class="stat" id="connectedCount">0</div><div class="label">Configured integrations</div></div>
 <div class="panel"><div class="stat" id="catalogCount">0</div><div class="label">Portal-only sources</div></div>
-<div class="panel"><div class="stat" id="successCount">0</div><div class="label">Successful searches (30 days)</div></div>
-<div class="panel"><div class="stat" id="failureCount">0</div><div class="label">Failed / partial searches (30 days)</div></div>
+<div class="panel"><div class="stat" id="successCount">0</div><div class="label">Recorded successful runs (30 days)</div></div>
+<div class="panel"><div class="stat" id="failureCount">0</div><div class="label">Recorded failed / partial runs (30 days)</div></div>
 </div>
 <div class="panel"><h2>Source coverage register</h2><p class="small">Only World Bank and TED have deployed search functions in this workspace. “Configured” means a function exists—not that every request succeeds. Other portals are reference links, not live integrations.</p><div id="sources">Loading sources…</div></div>
 <div class="panel"><h2>Run discovery</h2><div class="filters"><div><label for="keyword">Opportunity keywords</label><input id="keyword" value="energy infrastructure" maxlength="100" placeholder="e.g. crude oil, logistics, medical supplies"></div><div><label for="country">Country filter (World Bank only)</label><input id="country" maxlength="80" placeholder="e.g. Nigeria"></div><div><label for="limit">Results per source</label><select id="limit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select></div></div><button id="runBoth">Search both configured feeds</button> <button id="runWB" class="secondary">World Bank only</button> <button id="runTED" class="secondary">TED only</button><div class="small muted">The engine does not scrape portal-only sites or bypass logins, CAPTCHAs, access controls or provider rate limits.</div></div>
 <div class="panel"><div class="row"><h2>Latest discovery results</h2><span id="resultMeta" class="small muted">No search performed in this session</span></div><div id="results" class="muted">Run a search to view current notices.</div></div>
-<div class="panel"><h2>Reliability & run history</h2><div id="history" class="muted">Loading history…</div></div>
+<div class="panel"><h2>Reliability & run history</h2><p class="small muted">History currently combines user-triggered browser searches and scheduled importer runs. Their origin is not yet recorded separately, so these totals are activity counts, not verified importer-health evidence. Browser searches do not update source health or last-success timestamps.</p><div id="history" class="muted">Loading history…</div></div>
 <div class="panel"><h2>Coverage roadmap</h2><p class="small">The register separates live integrations from public websites that still need API access, a permitted feed or an approved connector. It does not claim global coverage. Future connectors require provider terms review, stable identifiers, pagination, rate-limit handling, source attribution, deduplication and error monitoring.</p><p class="small warning">A source record is not proof that a tender is open, that a supplier qualifies, or that Velora has authority to bid or broker. Verify the original notice and all amendments before commercial action.</p></div>
 </div></main>
 <script type="module">
@@ -78,12 +78,11 @@ async function loadAll(){
  if(sr.error)throw sr.error;if(hr.error)throw hr.error;sources=sr.data||[];history=hr.data||[];renderSources();renderHistory();
 }
 async function logRun(source,query,country,status,count,duplicates,duration,errorText){
- const s=sources.find(x=>x.source_code===source);
- const payload={organization_id:orgId,source_id:s?.id||null,created_by:userId,source_code:source,query_text:query,country_filter:country||null,run_status:status,result_count:count,duplicate_count:duplicates,duration_ms:duration,error_message:errorText||null,retrieved_at:new Date().toISOString()};
+ // This is a user-triggered browser search. Record the activity, but do not
+ // update source integration health or last-success timestamps: only a
+ // separately verified importer health check may establish those signals.
+ const payload={organization_id:orgId,created_by:userId,source_code:source,query_text:query,country_filter:country||null,run_status:status,result_count:count,duplicate_count:duplicates,duration_ms:duration,error_message:errorText||null,retrieved_at:new Date().toISOString()};
  const {error}=await supabase.from('global_discovery_run_history').insert(payload);if(error)throw error;
- const update={last_checked_at:new Date().toISOString(),last_result_count:count,last_error:errorText||null,integration_status:status==='success'?'connected':'error',updated_at:new Date().toISOString()};
- if(status==='success')update.last_success_at=new Date().toISOString();
- if(s)await supabase.from('global_discovery_sources').update(update).eq('id',s.id).eq('organization_id',orgId);
 }
 async function runOne(source,keyword,country,limit){
  const start=performance.now(),fn=source==='ted'?'market-discovery':'worldbank-discovery';let status='failed',rows=[],errorText=null;
