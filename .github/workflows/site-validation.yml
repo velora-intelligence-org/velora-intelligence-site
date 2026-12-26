@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
   pull_request:
-    branches: [main]
+    branches: [main, feature/global-funding-source-registry]
   workflow_dispatch:
 permissions:
   contents: read
