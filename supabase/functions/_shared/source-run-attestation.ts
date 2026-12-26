@@ -4,6 +4,9 @@
  * This module deliberately does not read environment variables or call Supabase.
  * Callers must supply the separately provisioned importer key. Never use the
  * Supabase service-role JWT, scheduler token, or user credentials as this key.
+ *
+ * Canonical timestamps are integer Unix milliseconds, matching the database
+ * attestation contract. Do not pass ISO strings or seconds.
  */
 export interface SourceRunManifest {
   protocolVersion: "1";
@@ -16,24 +19,23 @@ export interface SourceRunManifest {
   officialEndpoint: string;
   adapterVersion: string;
   responseSha256: string;
-  fetchedAt: string;
-  completedAt: string;
+  fetchedAtMs: number;
+  completedAtMs: number;
   httpStatus: number;
   recordCount: number;
   nonce: string;
 }
 
-const DOMAIN = "VELORA-SOURCE-RUN-ATTESTATION-V1\n";
+const DOMAIN = "VELORA-SOURCE-RUN-ATTESTATION-V1\\n";
 const HEX_32 = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NONCE = /^[A-Za-z0-9_-]{22,128}$/;
 
-function canonicalTimestamp(value: string, field: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime()) || date.toISOString() !== value) {
-    throw new Error(`${field} must be a canonical UTC ISO-8601 timestamp with milliseconds`);
+function canonicalMilliseconds(value: number, field: string): string {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`${field} must be a non-negative integer Unix timestamp in milliseconds`);
   }
-  return value;
+  return String(value);
 }
 
 function canonicalFields(m: SourceRunManifest): string[] {
@@ -53,9 +55,9 @@ function canonicalFields(m: SourceRunManifest): string[] {
     throw new Error("recordCount must be a non-negative safe integer");
   }
   if (!NONCE.test(m.nonce)) throw new Error("nonce must be 22-128 URL-safe characters");
-  const fetched = canonicalTimestamp(m.fetchedAt, "fetchedAt");
-  const completed = canonicalTimestamp(m.completedAt, "completedAt");
-  if (Date.parse(completed) < Date.parse(fetched)) throw new Error("completedAt precedes fetchedAt");
+  const fetched = canonicalMilliseconds(m.fetchedAtMs, "fetchedAtMs");
+  const completed = canonicalMilliseconds(m.completedAtMs, "completedAtMs");
+  if (m.completedAtMs < m.fetchedAtMs) throw new Error("completedAtMs precedes fetchedAtMs");
 
   return [
     m.protocolVersion, m.keyId, m.organizationId.toLowerCase(),
