@@ -144,10 +144,10 @@ export async function sha256ResponsePages(pages: readonly Uint8Array[]): Promise
     throw new Error("At least one raw response page is required");
   }
   const encoder = new TextEncoder();
-  const chunks: Uint8Array[] = [encoder.encode("VELORA-SOURCE-RESPONSE-PAGES-V1\\n")];
-  chunks.push(encoder.encode(String(pages.length) + ":\\n"));
+  const chunks: Uint8Array[] = [encoder.encode("VELORA-SOURCE-RESPONSE-PAGES-V1\n")];
+  chunks.push(encoder.encode(String(pages.length) + ":\n"));
   for (const page of pages) {
-    chunks.push(encoder.encode(String(page.byteLength) + ":"), page, encoder.encode("\\n"));
+    chunks.push(encoder.encode(String(page.byteLength) + ":"), page, encoder.encode("\n"));
   }
   const totalBytes = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
   const framed = new Uint8Array(totalBytes);
