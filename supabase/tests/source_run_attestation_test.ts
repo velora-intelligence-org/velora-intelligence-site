@@ -41,6 +41,20 @@ Deno.test("canonical manifest uses the fixed domain and UTF-8 byte lengths", () 
   }
 });
 
+Deno.test("V1 canonical manifest matches the independent golden HMAC vector", async () => {
+  // Fixed cross-runtime vector: Python hashlib/hmac over the documented byte format.
+  // The Unicode source name ensures byte lengths are UTF-8 lengths, not JS character counts.
+  const vector = { ...manifest, sourceName: "TED — procurement" };
+  const canonical = canonicalSourceRunManifest(vector);
+  if (canonical.byteLength !== 410) {
+    throw new Error(`Golden canonical byte length mismatch: ${canonical.byteLength}`);
+  }
+  const signature = await signSourceRunManifest(vector, TEST_KEY_HEX);
+  if (signature !== "ca24a2b81099a9ce9e93c0d9f917f75f39e46a7ab9bb61caf25098b993e0d994") {
+    throw new Error("V1 canonical message or HMAC differs from the independent golden vector");
+  }
+});
+
 Deno.test("HMAC signature verifies only the exact canonical manifest", async () => {
   const signature = await signSourceRunManifest(manifest, TEST_KEY_HEX);
   if (!await verifySourceRunManifestSignature(manifest, signature, TEST_KEY_HEX)) {
