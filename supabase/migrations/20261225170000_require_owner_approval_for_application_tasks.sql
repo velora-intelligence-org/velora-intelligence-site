@@ -38,6 +38,53 @@ where j.task_family = 'application_submission'
   and o.current_status_verification = 'verified_open'
   and o.current_status_checked_at >= now() - interval '7 days';
 
+-- Keep unsupported or unverified job routes visible as exceptions, not routine approvals.
+update public.automation_jobs j
+set status = 'waiting_human',
+    locked_at = null,
+    locked_by = null,
+    approval_reason = 'Manual exception: official route, current-open status, platform permission or adapter verification is missing.',
+    output = coalesce(j.output, '{}'::jsonb) || jsonb_build_object('execution_state', 'human_checkpoint', 'submission_allowed', false),
+    updated_at = now()
+where j.task_family = 'application_submission'
+  and j.status in ('queued', 'running')
+  and coalesce(j.output->>'execution_state', '') not in ('submitting', 'submission_unknown')
+  and not exists (
+    select 1
+    from public.job_applications a
+    join public.application_profiles p on p.user_id = a.created_by
+    join public.sector_opportunities o on o.id = coalesce(a.source_opportunity_id, a.opportunity_id)
+    where a.id = (select (x->>'entity_id')::uuid from jsonb_array_elements(j.input_refs) x where x->>'entity_type'='job_application' limit 1)
+      and p.auto_submit_enabled = true and p.require_approval_for_portal = false
+      and a.application_route = 'Permitted browser workflow' and a.submission_route_verified = true
+      and a.verified_submission_url ~* '^https://'
+      and a.adapter_verified = true
+      and a.adapter_verification_evidence->>'adapter_test_result' = 'passed'
+      and a.adapter_verification_evidence ? 'adapter_tested_at'
+      and a.adapter_verification_evidence #>> '{automation_permission,status}' = 'permitted'
+      and a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
+      and length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}', '')) >= 30
+      and (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}' = 'true'
+        or length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,terms_clause}', '')) >= 20)
+      and o.current_status_verification = 'verified_open'
+      and o.current_status_checked_at >= now() - interval '7 days'
+  );
+
+-- Non-job submission categories (funding, tenders and procurement) keep their
+-- category-specific owner checkpoint until their permitted adapter contracts exist.
+update public.automation_jobs
+set status = 'waiting_human',
+    locked_at = null,
+    locked_by = null,
+    approval_reason = coalesce(approval_reason, 'Category-specific submission authorization is required.'),
+    output = coalesce(output, '{}'::jsonb) || jsonb_build_object('execution_state', 'awaiting_human_approval'),
+    updated_at = now()
+where task_family = 'submission_execution'
+  and requires_human_approval = true
+  and approved_at is null
+  and status in ('queued', 'running')
+  and coalesce(output->>'execution_state', '') not in ('submitting', 'submission_unknown');
+
 create or replace function public.velora_claim_browser_application_tasks(p_worker_id text,p_limit integer default 1)
 returns setof public.automation_jobs
 language plpgsql security definer set search_path=''
