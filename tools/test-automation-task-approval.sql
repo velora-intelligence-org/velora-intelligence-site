@@ -15,12 +15,16 @@ create function auth.uid() returns uuid language sql stable as $$
 $$;
 create table public.organizations(id uuid primary key, owner_id uuid not null references auth.users(id));
 create table public.organization_members (organization_id uuid, user_id uuid, role text not null default 'member');
-create table public.application_profiles (user_id uuid, automation_enabled boolean, run_when_online boolean);
+create table public.application_profiles (user_id uuid, automation_enabled boolean, run_when_online boolean, auto_submit_enabled boolean, require_approval_for_portal boolean);
 create table public.job_applications (
   id uuid primary key, organization_id uuid, created_by uuid, role_title text,
-  source_opportunity_id uuid, status text, application_route text,
+  source_opportunity_id uuid, opportunity_id uuid, status text, application_route text,
   submission_route_verified boolean, verified_submission_url text, cv_document_id uuid,
-  tailored_cv_draft text, execution_state text, execution_last_error text, updated_at timestamptz
+  tailored_cv_draft text, adapter_verified boolean, adapter_verification_evidence jsonb,
+  execution_state text, execution_last_error text, updated_at timestamptz
+);
+create table public.sector_opportunities (
+  id uuid primary key, current_status_verification text, current_status_checked_at timestamptz
 );
 create table public.velora_submission_cases (
   id uuid primary key, organization_id uuid, created_by uuid, application_type text, title text,
@@ -63,13 +67,16 @@ create function public.velora_sync_submission_case_documents() returns jsonb
 insert into auth.users(id) values (:'user_id');
 insert into public.organizations(id,owner_id) values (:'organization_id',:'user_id');
 insert into public.organization_members values (:'organization_id', :'user_id','owner');
-insert into public.application_profiles values (:'user_id', true, true);
+insert into public.application_profiles values (:'user_id', true, true, true, false);
+insert into public.sector_opportunities(id,current_status_verification,current_status_checked_at)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','verified_open',now());
 insert into public.job_applications(
-  id,organization_id,created_by,role_title,application_route,status,submission_route_verified,
-  verified_submission_url,cv_document_id,tailored_cv_draft,execution_state
+  id,organization_id,created_by,role_title,source_opportunity_id,application_route,status,submission_route_verified,
+  verified_submission_url,cv_document_id,tailored_cv_draft,adapter_verified,adapter_verification_evidence,execution_state
 ) values (
-  :'browser_app_id',:'organization_id',:'user_id','Test role','Permitted browser workflow','Ready for review',
-  true,'https://jobs.example.test/apply','55555555-5555-4555-8555-555555555555','Truthful tailored draft','ready'
+  :'browser_app_id',:'organization_id',:'user_id','Test role','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Permitted browser workflow','Ready for review',
+  true,'https://jobs.example.test/apply','55555555-5555-4555-8555-555555555555','Truthful tailored draft',true,
+  '{"adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"status":"permitted","terms_url":"https://jobs.example.test/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Official provider terms explicitly permit automated application submission.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb,'ready'
 );
 insert into public.velora_submission_cases(
   id,organization_id,created_by,application_type,title,status,submission_route_verified,verified_submission_url
@@ -100,13 +107,17 @@ insert into public.automation_jobs(
 do $$
 declare v_count integer;
 begin
-  if (select count(*) from public.automation_jobs where status='waiting_human'
-      and output->>'execution_state'='awaiting_human_approval') <> 2 then
-    raise exception 'Existing unapproved queued tasks were not held for owner approval';
+  if (select count(*) from public.automation_jobs where task_family='application_submission'
+      and status='queued' and requires_human_approval=false) <> 1 then
+    raise exception 'Verified routine application was not released from per-application approval';
+  end if;
+  if (select count(*) from public.automation_jobs where task_family='submission_execution'
+      and status='queued' and requires_human_approval=true) <> 1 then
+    raise exception 'Higher-risk submission case lost its explicit approval gate';
   end if;
   perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0001',1);
-  if v_count <> 0 then raise exception 'Browser queue claimed an unapproved task'; end if;
+  if v_count <> 1 then raise exception 'Verified routine application was not claimable without per-application approval'; end if;
   select count(*) into v_count from public.velora_claim_submission_tasks('test-worker-0002',1);
   if v_count <> 0 then raise exception 'Submission queue claimed an unapproved task'; end if;
 end $$;
@@ -117,19 +128,16 @@ SELECT id AS application_job_id FROM public.automation_jobs WHERE task_family='a
 SELECT id AS submission_job_id FROM public.automation_jobs WHERE task_family='submission_execution' LIMIT 1 \gset
 SET ROLE service_role;
 SELECT public.velora_decide_automation_job_approval(
-  :'application_job_id', :'user_id',true,'Approved in isolated test fixture'
-);
-SELECT public.velora_decide_automation_job_approval(
   :'submission_job_id', :'user_id',true,'Approved in isolated test fixture'
 );
 RESET ROLE;
 DO $audit$
 BEGIN
-  IF (SELECT count(*) FROM public.automation_job_events WHERE event_type='approved') <> 2 THEN
-    RAISE EXCEPTION 'Atomic approval did not persist exactly two audit events';
+  IF (SELECT count(*) FROM public.automation_job_events WHERE event_type='approved') <> 1 THEN
+    RAISE EXCEPTION 'Atomic approval did not persist the submission-case audit event';
   END IF;
-  IF (SELECT count(*) FROM public.automation_jobs WHERE status='queued' AND approved_by='11111111-1111-4111-8111-111111111111'::uuid AND approved_at IS NOT NULL) <> 2 THEN
-    RAISE EXCEPTION 'Atomic approval did not stamp both tasks';
+  IF (SELECT count(*) FROM public.automation_jobs WHERE task_family='submission_execution' AND status='queued' AND approved_by='11111111-1111-4111-8111-111111111111'::uuid AND approved_at IS NOT NULL) <> 1 THEN
+    RAISE EXCEPTION 'Atomic approval did not stamp the higher-risk submission case';
   END IF;
 END;
 $audit$;
@@ -148,7 +156,7 @@ do $$
 declare v_count integer;
 begin
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0001',1);
-  if v_count <> 1 then raise exception 'Owner-approved browser task was not claimable'; end if;
+  if v_count <> 0 then raise exception 'Already-claimed browser task was claimed twice'; end if;
   select count(*) into v_count from public.velora_claim_submission_tasks('test-worker-0002',1);
   if v_count <> 1 then raise exception 'Owner-approved submission task was not claimable'; end if;
   if (select status from public.velora_submission_cases where id='44444444-4444-4444-8444-444444444444') <> 'claimed' then
@@ -157,11 +165,15 @@ begin
 end $$;
 
 insert into public.job_applications(
-  id,organization_id,created_by,role_title,application_route,status,submission_route_verified,
-  verified_submission_url,cv_document_id,tailored_cv_draft,execution_state
+insert into public.sector_opportunities(id,current_status_verification,current_status_checked_at)
+values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','verified_open',now());
+insert into public.job_applications(
+  id,organization_id,created_by,role_title,source_opportunity_id,application_route,status,submission_route_verified,
+  verified_submission_url,cv_document_id,tailored_cv_draft,adapter_verified,adapter_verification_evidence,execution_state
 ) values (
-  :'second_browser_app_id',:'organization_id',:'user_id','Second test role','Permitted browser workflow','Ready for review',
-  true,'https://jobs.example.test/second','88888888-8888-4888-8888-888888888888','Truthful tailored draft','ready'
+  :'second_browser_app_id',:'organization_id',:'user_id','Second test role','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Permitted browser workflow','Ready for review',
+  true,'https://jobs.example.test/second','88888888-8888-4888-8888-888888888888','Truthful tailored draft',true,
+  '{"adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"status":"permitted","terms_url":"https://jobs.example.test/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Official provider terms explicitly permit automated application submission.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb,'ready'
 );
 insert into public.velora_submission_cases(
   id,organization_id,created_by,application_type,title,status,submission_route_verified,verified_submission_url
@@ -173,12 +185,16 @@ do $$
 declare v_count integer;
 begin
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0003',1);
-  if v_count <> 0 then raise exception 'New browser task bypassed workspace approval'; end if;
+  if v_count <> 1 then raise exception 'New verified routine browser task did not auto-queue without per-application approval'; end if;
   select count(*) into v_count from public.velora_claim_submission_tasks('test-worker-0004',1);
   if v_count <> 0 then raise exception 'New submission task bypassed workspace approval'; end if;
-  if (select count(*) from public.automation_jobs where task_family in ('application_submission','submission_execution')
-      and status='waiting_human' and approved_at is null) <> 2 then
-    raise exception 'New execution tasks were not placed in the owner-approval queue';
+  if (select count(*) from public.automation_jobs where task_family='application_submission'
+      and status='queued' and requires_human_approval=false and approved_at is null) <> 0 then
+    raise exception 'New routine browser task was not consumed by its automatic claim';
+  end if;
+  if (select count(*) from public.automation_jobs where task_family='submission_execution'
+      and status='waiting_human' and approved_at is null) <> 1 then
+    raise exception 'Higher-risk submission case should remain in the exception queue';
   end if;
 end $$;
 
