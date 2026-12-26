@@ -67,9 +67,6 @@ Deno.serve(async(req)=>{
   const {data:members,error:memberError}=await db.from("organization_members").select("organization_id,organizations(name)").eq("user_id",userData.user.id).order("created_at",{ascending:true});
   if(memberError)throw memberError;if(!members?.length)return Response.json({error:"No organisation membership found."},{status:403,headers:cors});
   const membership=members.find((m:any)=>String(m.organizations?.name??"").trim()==="VELORA INTELLIGENCE")??members[0];
-  const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if(!serviceRoleKey)return Response.json({error:"Trusted source-registry writer is unavailable."},{status:503,headers:cors});
-  const registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
   const response=await fetch(API,{headers:{"Accept":"application/json","User-Agent":"VeloraOpportunityImporter/1.0 (+https://odorhenry002.github.io/veloria-intelligence-site/)"},signal:AbortSignal.timeout(45000)});
   const raw=await response.text();if(!response.ok)throw new Error("World Bank API HTTP "+response.status+": "+raw.slice(0,500));
   const payload=JSON.parse(raw);const records=Array.isArray(payload.data)?payload.data:Array.isArray(payload)?payload:[];
@@ -102,14 +99,6 @@ Deno.serve(async(req)=>{
     next_action:"Open the full notice and confirm it is still open, place of performance, Nigerian bidder eligibility, local registration, financial/technical capacity, consortium rules and submission deadline."
    });
   }
-  const {error:sourceError}=await registryDb.from("sector_source_registry").upsert({
-   organization_id:membership.organization_id,created_by:userData.user.id,sector:"public_sector",
-   source_name:SOURCE,source_type:"official_api",source_url:"https://financesone.worldbank.org/d/DS00979",
-   access_mode:"public_no_key",terms_url:TERMS,enabled:true,health_status:"healthy",
-   last_checked_at:now,last_success_at:now,last_error:null,
-   notes:"Official public World Bank Group procurement notice dataset; daily refresh stated by publisher. Import retrieves first 1,000 records per run. API data may include historical notices; every deadline and eligibility must be checked against the original notice."
-  },{onConflict:"organization_id,source_name,source_url"});
-  if(sourceError)throw sourceError;
   let saved=0;
   for(let i=0;i<rows.length;i+=50){
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");

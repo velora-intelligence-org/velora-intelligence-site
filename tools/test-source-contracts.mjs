@@ -465,5 +465,20 @@ check("user-triggered remote-work imports cannot promote shared source health or
   assert.match(freelanceImporter, /source_verified:false/);
 });
 
+
+const userTriggeredFeedImporters = [
+  "supabase/functions/velora-public-feed-import/index.ts",
+  "supabase/functions/velora-kadppa-open-data-import/index.ts",
+  "supabase/functions/velora-ted-procurement-import/index.ts",
+  "supabase/functions/velora-worldbank-procurement-import/index.ts"
+].map(read);
+check("user-triggered public, KADPPA, TED and World Bank imports cannot promote shared source health", () => {
+  for (const importer of userTriggeredFeedImporters) {
+    assert.match(importer, /auth\\.getUser/);
+    assert.match(importer, /sector_opportunities/);
+    assert.doesNotMatch(importer, /SUPABASE_SERVICE_ROLE_KEY|sector_source_registry|health_status|last_checked_at|last_success_at/);
+  }
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
