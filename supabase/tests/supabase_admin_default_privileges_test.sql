@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 begin;
 
 -- Create a future table as the privileged owner after applying the admin-only script.
