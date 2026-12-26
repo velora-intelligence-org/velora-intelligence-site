@@ -100,9 +100,9 @@ Deno.test("manifest rejects invalid timestamps, malformed digest and negative co
 
 
 Deno.test("single-response digest hashes exact HTTP body bytes", async () => {
-  const bytes = new TextEncoder().encode('{"a":1,"b":"☃"}');
+  const bytes = new TextEncoder().encode('{ "a": 1, "b": "☃" }');
   const digest = await sha256ResponseBytes(bytes);
-  if (digest !== "e9cb1bb71c6d504600fe07c8b1a04bb202068399aad366e51fdb53337e964467") {
+  if (digest !== "c05780cebf4403f4a25c70bb35f4f6a6f8aeedc0f4c035a937c41e632d57edf6") {
     throw new Error("Raw response-byte SHA-256 differs from the independent vector");
   }
   const reserialized = new TextEncoder().encode(JSON.stringify(JSON.parse(new TextDecoder().decode(bytes))));
