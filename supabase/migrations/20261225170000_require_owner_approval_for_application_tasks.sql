@@ -1,16 +1,42 @@
--- Application execution tasks must pass through the existing owner/admin approval flow.
-update public.automation_jobs
-set status = 'waiting_human',
+-- Routine job applications use the owner's standing automation preference plus
+-- per-platform permission and adapter verification; they do not enter a per-application
+-- approval queue. General funding/tender submission cases remain gated until their
+-- category-specific authorization and adapter checks are implemented.
+update public.automation_jobs j
+set status = 'queued',
+    requires_human_approval = false,
+    approved_by = null,
+    approved_at = null,
+    approval_reason = null,
     locked_at = null,
     locked_by = null,
-    approval_reason = coalesce(approval_reason, 'Owner approval is required before application execution.'),
-    output = coalesce(output, '{}'::jsonb) || jsonb_build_object('execution_state', 'awaiting_human_approval'),
+    output = coalesce(j.output, '{}'::jsonb) || jsonb_build_object('execution_state', 'queued', 'submission_allowed', true),
     updated_at = now()
-where task_family in ('application_submission', 'submission_execution')
-  and requires_human_approval = true
-  and approved_at is null
-  and status in ('queued', 'running')
-  and coalesce(output->>'execution_state', '') not in ('submitting', 'submission_unknown');
+from public.job_applications a
+join public.application_profiles p on p.user_id = a.created_by
+join public.sector_opportunities o on o.id = coalesce(a.source_opportunity_id, a.opportunity_id)
+where j.task_family = 'application_submission'
+  and j.requires_human_approval = true
+  and j.status in ('queued', 'running', 'waiting_human')
+  and coalesce(j.output->>'execution_state', '') not in ('submitting', 'submission_unknown')
+  and a.id = (select (x->>'entity_id')::uuid from jsonb_array_elements(j.input_refs) x where x->>'entity_type'='job_application' limit 1)
+  and p.auto_submit_enabled = true
+  and p.require_approval_for_portal = false
+  and a.application_route = 'Permitted browser workflow'
+  and a.submission_route_verified = true
+  and a.verified_submission_url ~* '^https://'
+  and a.adapter_verified = true
+  and a.adapter_verification_evidence->>'adapter_test_result' = 'passed'
+  and a.adapter_verification_evidence ? 'adapter_tested_at'
+  and a.adapter_verification_evidence #>> '{automation_permission,status}' = 'permitted'
+  and a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
+  and length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}', '')) >= 30
+  and (
+    a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}' = 'true'
+    or length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,terms_clause}', '')) >= 20
+  )
+  and o.current_status_verification = 'verified_open'
+  and o.current_status_checked_at >= now() - interval '7 days';
 
 create or replace function public.velora_claim_browser_application_tasks(p_worker_id text,p_limit integer default 1)
 returns setof public.automation_jobs
@@ -30,13 +56,26 @@ begin
     select a.organization_id,v_user,'application_draft',left('Browser application execution: '||a.role_title,240),
       'Use only the verified official application route. Complete supported truthful fields and attach the exact tailored CV and linked supporting documents. Never bypass CAPTCHA, MFA, consent, legal declarations, signatures, fees or other human checkpoints. Never retry an uncertain submission.',
       jsonb_build_array(jsonb_build_object('entity_type','job_application','entity_id',a.id::text)),
-      jsonb_build_object('execution_state','awaiting_human_approval','submission_allowed',false),'waiting_human',70,true,
+      jsonb_build_object('execution_state','queued','submission_allowed',true),'queued',70,false,
       'application-execution:'||a.id::text,'application_submission',a.source_opportunity_id
     from public.job_applications a
+    join public.application_profiles p on p.user_id=a.created_by
+    join public.sector_opportunities o on o.id=coalesce(a.source_opportunity_id,a.opportunity_id)
     where a.organization_id=v_org and a.created_by=v_user and a.status='Ready for review'
       and a.application_route='Permitted browser workflow' and a.submission_route_verified=true
-      and a.verified_submission_url is not null and a.cv_document_id is not null
+      and a.verified_submission_url ~* '^https://' and a.cv_document_id is not null
       and a.tailored_cv_draft is not null and a.execution_state in ('not_queued','queued','ready')
+      and p.auto_submit_enabled=true and p.require_approval_for_portal=false
+      and a.adapter_verified=true
+      and a.adapter_verification_evidence->>'adapter_test_result'='passed'
+      and a.adapter_verification_evidence ? 'adapter_tested_at'
+      and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
+      and a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
+      and length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
+      and (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
+        or length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,terms_clause}',''))>=20)
+      and o.current_status_verification='verified_open'
+      and o.current_status_checked_at>=now()-interval '7 days'
     on conflict(organization_id,idempotency_key) do nothing;
   end loop;
   return query
@@ -48,9 +87,23 @@ begin
     join public.application_profiles p on p.user_id=v_user
     where j.organization_id in(select organization_id from public.organization_members where user_id=v_user)
       and j.task_family='application_submission' and j.available_at<=now() and j.attempts<j.max_attempts
-      and j.requires_human_approval is true and j.approved_by is not null and j.approved_at is not null
-      and a.status='Ready for review' and a.submission_route_verified=true and a.verified_submission_url is not null
+      and j.requires_human_approval is false
+      and a.status='Ready for review' and a.application_route='Permitted browser workflow'
+      and a.submission_route_verified=true and a.verified_submission_url ~* '^https://'
+      and a.adapter_verified=true
+      and a.adapter_verification_evidence->>'adapter_test_result'='passed'
+      and a.adapter_verification_evidence ? 'adapter_tested_at'
+      and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
+      and a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
+      and length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
+      and (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
+        or length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,terms_clause}',''))>=20)
+      and exists(select 1 from public.sector_opportunities o
+        where o.id=coalesce(a.source_opportunity_id,a.opportunity_id)
+          and o.current_status_verification='verified_open'
+          and o.current_status_checked_at>=now()-interval '7 days')
       and p.automation_enabled=true and p.run_when_online=true
+      and p.auto_submit_enabled=true and p.require_approval_for_portal=false
       and (j.status='queued' or (j.status='running' and j.locked_at<now()-interval '10 minutes'
         and coalesce(j.output->>'execution_state','') not in ('submitting','submission_unknown')))
       and coalesce(j.output->>'execution_state','') not in ('submitting','submission_unknown')
