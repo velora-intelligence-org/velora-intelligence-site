@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
   pull_request:
-    branches: [main, fix/scheduled-source-rights-preflight]
+    branches: [main, fix/scheduled-source-rights-preflight, fix/canadabuys-verifier-rights-preflight]
   workflow_dispatch:
 permissions:
   contents: read
@@ -88,6 +88,13 @@ jobs:
         run: deno check --no-lock supabase/functions/velora-canadabuys-csv-connector/index.ts supabase/functions/velora-scheduled-freetender-discovery/index.ts supabase/functions/velora-nigeria-open-contracting-discovery/index.ts supabase/functions/velora-south-africa-etenders-discovery/index.ts supabase/functions/velora-global-source-connector-engine/index.ts
       - name: Test CanadaBuys source-intake authorization gate
         run: deno test --no-check supabase/functions/_shared/source-intake-preflight_test.ts
+      - name: Test CanadaBuys production source-rights preflight when present
+        run: |
+          if [ -f supabase/functions/_shared/canadabuys-source-rights-preflight_test.ts ]; then
+            deno test --no-check supabase/functions/_shared/canadabuys-source-rights-preflight_test.ts
+          else
+            echo "Focused CanadaBuys rights test is introduced by its dependent PR; skipping on prerequisite branch."
+          fi
       - name: Type-check production Edge Function sources
         run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-sector-opportunity-source-verifier/index.ts
       - name: Type-check trusted source-registry importer writers
