@@ -21,7 +21,7 @@ export interface TedFinalizationRequest {
   iterationNextToken: string | null;
   pagesFetched: number;
   noticesFetched: number;
-  firstTotalNoticeCount: number;
+  firstTotalNoticeCount: number | null;
   iterationStatus: string;
   iterationCompletedAt: string | null;
   fetchedCount: number;
@@ -115,7 +115,7 @@ export function canonicalTedFinalizationRequest(request: TedFinalizationRequest)
     "ted", request.runId.toLowerCase(), request.stateId.toLowerCase(),
     request.leaseUpdatedAt, canonicalJson(request.iterationNextToken),
     String(request.pagesFetched), String(request.noticesFetched),
-    String(request.firstTotalNoticeCount), request.iterationStatus,
+    canonicalJson(request.firstTotalNoticeCount), request.iterationStatus,
     canonicalJson(request.iterationCompletedAt), String(request.fetchedCount),
     String(request.candidateCount), String(request.insertedCount),
     String(request.duplicateCount), String(request.rejectedCount),
