@@ -1,5 +1,5 @@
 -- Run-bound, HMAC-authenticated source evidence.
--- This replaces the earlier digest-only trust boundary for successful importer runs.
+-- This replaces the earlier digest-only trust boundary for TED and World Bank runs.
 begin;
 
 alter table public.sector_source_verification_evidence
@@ -352,6 +352,6 @@ for each row execute function public.require_attested_source_run_success();
 comment on function public.record_source_run_attestation(text[],text) is
   'Service-role-only writer that verifies a V1 HMAC manifest and appends immutable evidence bound to the exact running source, registry row, importer and outcome.';
 comment on function public.require_attested_source_run_success() is
-  'Rejects transition to succeeded unless matching fresh HMAC-attested evidence exists for the exact run, tenant, registry, importer and outcome counts.';
+  'Requires fresh HMAC-attested evidence for TED and World Bank success transitions; preserves the legacy success path for other importer keys and makes every succeeded run immutable.';
 
 commit;
