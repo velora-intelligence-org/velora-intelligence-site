@@ -28,7 +28,7 @@ Deno.test("rejects IPv6 non-global, translation, transition and special-use rang
     "::", "::1", "::ffff:8.8.8.8", "64:ff9b::808:808",
     "64:ff9b:1::1", "100::1", "100:0:0:1::1", "2001::1",
     "2001:2::1", "2001:10::1", "2001:db8::1", "2002::1",
-    "3fff::1", "5f00::1", "fc00::1", "fe80::1", "fec0::1",
+    "2d00::1", "2001:ffff::1", "3fff::1", "5f00::1", "fc00::1", "fe80::1", "fec0::1",
     "ff02::1", "1fff::1",
   ];
   for (const address of denied) {
