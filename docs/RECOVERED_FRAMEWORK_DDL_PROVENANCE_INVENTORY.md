@@ -210,3 +210,15 @@ A source-definition scan of public-schema functions referencing either table fou
 - `validate_commercial_pipeline_links()` is an invoker-context trigger function, not a user-callable SECURITY DEFINER data-management endpoint.
 
 This is a bounded source-text and database EXECUTE-grant inspection, not a complete proof of all API exposure: schema USAGE, PostgREST configuration, other schemas, dynamic SQL, indirect function calls and operational credentials must also be reviewed. It narrows the immediate RPC concern but does not remove the excessive table-level TRUNCATE grants. Keep the privilege gap open until least-privilege grants and the full exposed API surface are independently reviewed.
+
+
+### Default privileges and schema-level cross-check
+
+The same catalog pass inspected default ACLs for the `public` schema and schema privileges:
+
+- For objects created by `supabase_admin`, the current default ACL for new public tables grants `anon` and `authenticated` `SELECT/INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER/MAINTAIN`; `service_role` receives the same table privileges.
+- For objects created by `postgres`, the default ACL grants `anon` and `authenticated` `TRUNCATE/REFERENCES/TRIGGER/MAINTAIN` (but not SELECT/INSERT/UPDATE/DELETE); `service_role` is not present in that default table ACL.
+- `anon` and `authenticated` have USAGE but not CREATE on the `public` schema. This means their table-level TRIGGER/REFERENCES grants do not by themselves give them permission to create public-schema objects; the TRUNCATE and MAINTAIN grants remain effective table privileges.
+- Effective `has_table_privilege` checks confirm `MAINTAIN` is true for `anon`, `authenticated`, `service_role` and `postgres` on both target tables.
+
+This reveals a broader default-privilege concern, not just a grant on these two tables. The default ACLs are owner-specific: any remediation must account for both `postgres` and `supabase_admin` object creation paths, and any future migration or platform-managed grant changes. Do not assume a one-time table-level REVOKE will remain effective for future tables or be sufficient for the entire public schema.
