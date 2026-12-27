@@ -186,7 +186,7 @@ export function parseHttpResponse(raw: Uint8Array): Response {
   return new Response(status === 204 || status === 304 ? null : body, { status, headers });
 }
 
-async function writeAll(conn: Deno.Conn, bytes: Uint8Array, deadline: number): Promise<void> {
+async function writeAll(conn: { write(bytes: Uint8Array): Promise<number> }, bytes: Uint8Array, deadline: number): Promise<void> {
   let offset = 0;
   while (offset < bytes.length) {
     const count = await within(conn.write(bytes.subarray(offset)), remaining(deadline, "write"), "write");
@@ -209,12 +209,12 @@ export async function fetchPinnedHttps(url: string, accept: string): Promise<Res
   const originalHost = parsed.hostname;
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   const pinnedIp = await resolveAndPin(originalHost, deadline);
-  let socket: Deno.Conn | undefined;
+  let socket: Deno.TcpConn | undefined;
   let tls: Deno.TlsConn | undefined;
   try {
     const connectPromise = Deno.connect({ hostname: pinnedIp, port: 443, transport: "tcp" });
     try {
-      socket = await within(connectPromise, Math.min(CONNECT_TIMEOUT_MS, remaining(deadline, "connect")), "connect");
+      socket = await within(connectPromise, Math.min(CONNECT_TIMEOUT_MS, remaining(deadline, "connect")), "connect") as Deno.TcpConn;
     } catch (error) {
       // Deno.connect has no AbortSignal; close any socket that resolves late.
       void connectPromise.then((lateSocket) => lateSocket.close()).catch(() => {});
