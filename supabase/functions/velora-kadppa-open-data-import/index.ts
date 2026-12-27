@@ -53,13 +53,13 @@ Deno.serve(async(req)=>{
   if(!serviceRoleKey)return json({error:"Trusted source-registry writer is unavailable."},503);
   registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
   const sourceRegistryId=await assertScheduledSourceAllowed(registryDb,m.organization_id,SOURCE,API,
+    ["ocid","id","date","tag","initiationType","parties","buyer","planning","tender","awards","contracts","implementation","relatedProcesses"]);
   const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
    organization_id:m.organization_id,source_registry_id:sourceRegistryId,source_name:SOURCE,
    importer_key:"kadppa_manual_import",trigger_type:"manual",status:"running",
    idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:new Date().toISOString(),created_by:user.user.id
   }).select("id").single();
   if(sourceRunError)throw sourceRunError;sourceRunId=sourceRun.id;
-    ["ocid","id","date","tag","initiationType","parties","buyer","planning","tender","awards","contracts","implementation","relatedProcesses"]);
   const body=await req.json().catch(()=>({}));const maxPages=Math.max(1,Math.min(5,Number(body.pages)||2));const now=new Date().toISOString();
   const all:any[]=[];let pagesFetched=0;let endpointMeta:any=null;
   for(let page=0;page<maxPages;page++){
