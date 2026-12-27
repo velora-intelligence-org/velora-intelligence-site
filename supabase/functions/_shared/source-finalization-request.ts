@@ -113,10 +113,10 @@ export function canonicalTedFinalizationRequest(request: TedFinalizationRequest)
   })) assertCount(value, name);
   return frame([
     "ted", request.runId.toLowerCase(), request.stateId.toLowerCase(),
-    request.leaseUpdatedAt, request.iterationNextToken ?? "\u0000",
+    request.leaseUpdatedAt, canonicalJson(request.iterationNextToken),
     String(request.pagesFetched), String(request.noticesFetched),
     String(request.firstTotalNoticeCount), request.iterationStatus,
-    request.iterationCompletedAt ?? "\u0000", String(request.fetchedCount),
+    canonicalJson(request.iterationCompletedAt), String(request.fetchedCount),
     String(request.candidateCount), String(request.insertedCount),
     String(request.duplicateCount), String(request.rejectedCount),
     canonicalJson(request.resultSummary),
