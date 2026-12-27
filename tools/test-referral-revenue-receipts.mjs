@@ -47,5 +47,6 @@ test("revenue ledger UI requires a different owner/admin to verify a reported re
 
 test("referral UI explains that submitted payment evidence is pending verification", () => {
   assert.match(page, /Payment evidence submitted for independent verification/);
+  assert.ok(page.includes("User-submitted receipts remain reported until an independent workspace reviewer or provider verification confirms payment."));
   assert.doesNotMatch(page, /Payment receipt saved with evidence and marked verified/);
 });
