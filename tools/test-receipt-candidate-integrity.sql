@@ -129,7 +129,7 @@ BEGIN
       'https://portal.example/confirmation',
       'I personally confirmed the official portal accepted this submission.'
     );
-    RAISE EXCEPTION 'non-owner confirmed another user's submission';
+    RAISE EXCEPTION 'non-owner confirmed a submission case they do not own';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 END
