@@ -245,3 +245,12 @@ Deno.test("V2 canonical JSON rejects unsafe numeric and non-JSON values", () => 
   } catch { rejectedUndefined = true; }
   if (!rejectedUndefined) throw new Error("Undefined JSON property unexpectedly accepted");
 });
+
+
+Deno.test("V2 TED nullable token and literal string remain distinct", () => {
+  const nullToken = canonicalTedFinalizationRequest({ ...tedRequest, iterationNextToken: null });
+  const literalToken = canonicalTedFinalizationRequest({ ...tedRequest, iterationNextToken: "null" });
+  if (new TextDecoder().decode(nullToken) === new TextDecoder().decode(literalToken)) {
+    throw new Error("Null iteration token collided with the literal string 'null'");
+  }
+});
