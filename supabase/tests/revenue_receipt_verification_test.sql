@@ -96,8 +96,20 @@ begin
 end
 $test$;
 
--- A different workspace owner/admin may independently verify a reported receipt.
+-- A different workspace owner/admin cannot change evidence and approve it
+-- in the same action; they can approve the unchanged reported record.
 select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', false);
+do $test$
+begin
+  begin
+    update public.global_revenue_ledger set status='verified', amount=101
+    where title='Reported referral receipt';
+    raise exception 'FAIL: reviewer changed evidence while approving';
+  exception when others then
+    if sqlerrm not like '%cannot change the reported payment evidence%' then raise; end if;
+  end;
+end
+$test$;
 update public.global_revenue_ledger set status='verified'
 where title='Reported referral receipt';
 do $test$
