@@ -52,7 +52,7 @@ Deno.serve(async(req)=>{
   const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!serviceRoleKey)return json({error:"Trusted source-registry writer is unavailable."},503);
   registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
-  await assertScheduledSourceAllowed(registryDb,m.organization_id,SOURCE,API,
+  const sourceRegistryId=await assertScheduledSourceAllowed(registryDb,m.organization_id,SOURCE,API,
   const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
    organization_id:m.organization_id,source_registry_id:sourceRegistryId,source_name:SOURCE,
    importer_key:"kadppa_manual_import",trigger_type:"manual",status:"running",
