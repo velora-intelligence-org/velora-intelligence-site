@@ -175,3 +175,14 @@ Deno.test("manual dispatcher resolves only the configured workspace and checks o
   assert(!source.includes("memberships[0]"), "dispatcher never falls back to an arbitrary membership");
   assert(source.includes('select("role").eq("organization_id", ORG_ID).eq("user_id", userData.user.id)'), "dispatcher checks the caller's role in the configured workspace");
 });
+
+Deno.test("TED and World Bank bind each source run to the exact enabled registry identity", async () => {
+  const ted = await Deno.readTextFile(new URL("../functions/velora-scheduled-ted-discovery/index.ts", import.meta.url));
+  const wb = await Deno.readTextFile(new URL("../functions/velora-scheduled-worldbank-discovery/index.ts", import.meta.url));
+  assert(ted.includes('.select("id,enabled,rights_status,health_status,adapter_version")'), "TED preflight loads registry ID and adapter identity");
+  assert(ted.includes("sourceGate.adapter_version !== ADAPTER_VERSION"), "TED fails closed on adapter-version drift");
+  assert(ted.includes("source_registry_id: sourceGate.id"), "TED run is bound to the selected registry row");
+  assert(wb.includes('.select("id,enabled,rights_status,health_status,adapter_version")'), "World Bank preflight loads registry ID and adapter identity");
+  assert(wb.includes("permission?.adapter_version!==ADAPTER_VERSION"), "World Bank fails closed on adapter-version drift");
+  assert(wb.includes("source_registry_id:permission.id"), "World Bank run is bound to the selected registry row");
+});
