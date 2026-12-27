@@ -8,9 +8,10 @@ function assert(condition: boolean, message: string): void {
 Deno.test("TED finalization uses one atomic RPC after opportunity and evidence persistence", async () => {
   const source = await Deno.readTextFile(new URL("../functions/velora-scheduled-ted-discovery/index.ts", import.meta.url));
   const opportunityWrite = source.indexOf('.from("sector_opportunities")');
-  const evidenceWrite = source.indexOf('db.rpc("record_source_verification_evidence"');
-  const finalizer = source.indexOf('db.rpc("finalize_ted_import_run"');
-  assert(opportunityWrite >= 0 && evidenceWrite > opportunityWrite && finalizer > evidenceWrite, "TED order is opportunity, evidence, then atomic finalization");
+  const signing = source.indexOf("signSourceRunManifest");
+  const finalizer = source.indexOf('db.rpc("finalize_ted_import_run_attested"');
+  assert(opportunityWrite >= 0 && signing > opportunityWrite && finalizer > signing, "TED order is opportunity persistence, HMAC signing, then atomic attested finalization");
+  assert(source.includes("sourceRegistryId: sourceGate.id") && source.includes("p_fields: attestationFields"), "TED signature is bound to the exact selected registry and passed to the database");
   assert(!source.includes('.update({ health_status: "healthy"'), "TED registry health is not separately committed");
   assert(!source.includes(".update(stateUpdate)"), "TED cursor is not separately committed");
   assert(!source.includes('status: "succeeded", fetched_count: notices.length'), "TED run success is not separately committed");
@@ -34,9 +35,10 @@ Deno.test("TED health finalization cannot change administrator-controlled source
 Deno.test("World Bank provenance and run success use one atomic RPC", async () => {
   const source = await Deno.readTextFile(new URL("../functions/velora-scheduled-worldbank-discovery/index.ts", import.meta.url));
   const opportunityWrite = source.indexOf('.from("sector_opportunities")');
-  const evidenceWrite = source.indexOf('db.rpc("record_source_verification_evidence"');
-  const finalizer = source.indexOf('db.rpc("finalize_worldbank_import_run"');
-  assert(opportunityWrite >= 0 && evidenceWrite > opportunityWrite && finalizer > evidenceWrite, "World Bank order is opportunity, evidence, then atomic finalization");
+  const signing = source.indexOf("signSourceRunManifest");
+  const finalizer = source.indexOf('db.rpc("finalize_worldbank_import_run_attested"');
+  assert(opportunityWrite >= 0 && signing > opportunityWrite && finalizer > signing, "World Bank order is opportunity persistence, HMAC signing, then atomic attested finalization");
+  assert(source.includes("sourceRegistryId:permission.id") && source.includes("p_fields:attestationFields"), "World Bank signature is bound to the exact selected registry and passed to the database");
   assert(!source.includes('db.rpc("mark_worldbank_source_verified"'), "World Bank provenance is not separately committed");
   assert(!source.includes('status:"succeeded",fetched_count:records.length'), "World Bank run success is not separately committed");
   assert(source.includes('startsWith("https://projects.worldbank.org/")'), "only official World Bank URLs are considered");
