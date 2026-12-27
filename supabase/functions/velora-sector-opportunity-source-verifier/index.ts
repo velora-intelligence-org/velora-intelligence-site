@@ -185,7 +185,8 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     !Array.isArray(row.match_explanation) ? row.match_explanation : {};
   const verification = {
     checked_at: checkedAt,
-    method: "approved_source_domain_http_title_match",\n    source_registry_id: sourceRegistryId,
+    method: "approved_source_domain_http_title_match",
+    source_registry_id: sourceRegistryId,
     outcome,
     source_host: host,
     http_status: httpStatus,
