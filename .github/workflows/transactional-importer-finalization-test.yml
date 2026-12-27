@@ -8,6 +8,8 @@ on:
       - reconcile/source-inventory-on-global-coverage
     paths:
       - "supabase/migrations/20261226160000_transactional_importer_finalization.sql"
+      - "supabase/migrations/20261226180000_add_private_source_attestation_canonical_encoder.sql"
+      - "supabase/tests/source_attestation_sql_canonical_test.sql"
       - "supabase/tests/transactional_importer_finalization_test.sql"
       - "supabase/tests/transactional_importer_finalization_setup.sql"
       - ".github/workflows/transactional-importer-finalization-test.yml"
