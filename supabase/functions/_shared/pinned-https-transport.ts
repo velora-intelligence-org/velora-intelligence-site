@@ -114,7 +114,7 @@ function parseChunked(input: Uint8Array): Uint8Array {
   }
 }
 
-function parseHttpResponse(raw: Uint8Array): Response {
+export function parseHttpResponse(raw: Uint8Array): Response {
   const headerEnd = indexOfBytes(raw, [13, 10, 13, 10]);
   if (headerEnd < 0 || headerEnd > MAX_HEADER_BYTES) throw new Error("Missing or oversized HTTP response headers.");
   const headerText = new TextDecoder("latin1").decode(raw.slice(0, headerEnd));
@@ -171,7 +171,7 @@ function parseHttpResponse(raw: Uint8Array): Response {
     body = wireBody;
   }
   if (body.length > MAX_RESPONSE_BYTES) throw new Error("Response exceeds size limit.");
-  return new Response(new TextDecoder().decode(body), { status, headers });
+  return new Response(status === 204 || status === 304 ? null : body, { status, headers });
 }
 
 async function writeAll(conn: Deno.Conn, bytes: Uint8Array, deadline: number): Promise<void> {
