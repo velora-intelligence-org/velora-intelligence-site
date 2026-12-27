@@ -25,7 +25,7 @@ export const REGISTRIES = [
   {
     id: "ipv6-unicast-assignments",
     page: "https://www.iana.org/assignments/ipv6-unicast-address-assignments/",
-    csv: "https://www.iana.org/assignments/ipv6-unicast-address-assignments/ipv6-unicast-address-assignments-1.csv",
+    csv: "https://www.iana.org/assignments/ipv6-unicast-address-assignments/ipv6-unicast-address-assignments.csv",
     updated: "2025-10-10",
     columns: ["Prefix", "Designation", "Date", "WHOIS", "RDAP", "Status", "Note"],
     prefixColumn: "Prefix",
@@ -89,7 +89,7 @@ function lastUpdatedFromHtml(html) {
 }
 
 async function fetchText(url) {
-  const response = await fetch(url, { redirect: "error", headers: { "user-agent": "Velora-IANA-Registry-Drift-Check/1.0", accept: "text/csv,text/html;q=0.9" }, signal: AbortSignal.timeout(20000) });
+  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "Velora-IANA-Registry-Drift-Check/1.0", accept: "text/csv,text/html;q=0.9" }, signal: AbortSignal.timeout(20000) });
   if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
   return response.text();
 }
@@ -100,8 +100,8 @@ export async function runMonitor({ fetcher = fetch } = {}) {
   for (const registry of REGISTRIES) {
     try {
       const [html, csv] = await Promise.all([
-        fetcher(registry.page, { redirect: "error", signal: AbortSignal.timeout(20000) }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status} for registry page`); return r.text(); }),
-        fetcher(registry.csv, { redirect: "error", signal: AbortSignal.timeout(20000) }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status} for CSV`); return r.text(); }),
+        fetcher(registry.page, { redirect: "follow", signal: AbortSignal.timeout(20000) }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status} for registry page`); if (!["www.iana.org", "data.iana.org"].includes(new URL(r.url).hostname)) throw new Error("Registry page redirected outside IANA."); return r.text(); }),
+        fetcher(registry.csv, { redirect: "follow", signal: AbortSignal.timeout(20000) }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status} for CSV`); if (!["www.iana.org", "data.iana.org"].includes(new URL(r.url).hostname)) throw new Error("CSV redirected outside IANA."); return r.text(); }),
       ]);
       const observedUpdated = lastUpdatedFromHtml(html);
       const validated = validateRegistryCsv(csv, registry);
