@@ -30,26 +30,45 @@ create table public.organizations (
   owner_id uuid not null references auth.users(id)
 );
 create table public.sector_opportunities (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references public.organizations(id),
-  sector text not null,
-  opportunity_type text not null,
-  title text not null,
-  source_name text not null,
-  source_url text not null,
-  evidence_excerpt text not null,
-  evidence_captured_at timestamptz not null default now(),
-  status text not null default 'new',
-  eligibility_status text not null default 'unassessed',
-  source_verified boolean not null default false,
-  current_status_verification text not null default 'unverified',
-  current_status_checked_at timestamptz,
-  eligible_countries text[] not null default '{}',
-  deadline_at timestamptz,
-  next_action text,
-  created_by uuid,
-  updated_at timestamptz not null default now()
+ id uuid primary key default gen_random_uuid(),
+ organization_id uuid not null references public.organizations(id) on delete cascade,
+ sector text not null check (sector in ('real_estate','aviation','energy','construction','technology','finance','agriculture','healthcare','transport','maritime','manufacturing','mining','telecoms','education','professional_services','hospitality','public_sector')),
+ opportunity_type text not null, title text not null, buyer_or_counterparty text, country text, region text, city text,
+ description text, eligibility_summary text, deadline_at timestamptz, published_at timestamptz,
+ source_name text not null, source_url text not null check (source_url ~ '^https://'),
+ evidence_excerpt text not null, evidence_captured_at timestamptz not null default now(),
+ source_record_id text, estimated_value numeric check (estimated_value is null or estimated_value >= 0),
+ currency char(3) check (currency is null or currency ~ '^[A-Z]{3}$'),
+ status text not null default 'new' check (status in ('new','screening','qualified','disqualified','pursuing','proposal_draft','awaiting_human_action','submitted_by_user','won','lost','expired','on_hold')),
+ eligibility_status text not null default 'unassessed' check (eligibility_status in ('unassessed','potential_match','eligible_verified','ineligible','unknown')),
+ match_score integer not null default 0 check (match_score between 0 and 100),
+ match_explanation jsonb not null default '{}'::jsonb, duplicate_key text not null,
+ source_verified boolean not null default false, assigned_to uuid references auth.users(id) on delete set null,
+ next_action text, next_action_at timestamptz, created_by uuid references auth.users(id),
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+ opportunity_category text, original_source_name text, source_reference_id text, submission_route text,
+ submission_url text, qualification_requirements text, published_value numeric, published_currency char(3),
+ partnership_commission_route text, current_status_verification text not null default 'unverified',
+ current_status_checked_at timestamptz, engagement_type text, work_arrangement text,
+ eligible_countries text[] not null default '{}', compensation_min numeric, compensation_max numeric,
+ compensation_currency char(3), payment_terms text, country_code text, source_provider_key text,
+ constraint sector_opportunities_organization_id_duplicate_key_key unique (organization_id,duplicate_key)
 );
+create index sector_opportunities_assigned_to_fk_idx on public.sector_opportunities(assigned_to);
+create index sector_opportunities_country_code_idx on public.sector_opportunities(organization_id,country_code) where country_code is not null;
+create index sector_opportunities_created_by_fk_idx on public.sector_opportunities(created_by);
+create index sector_opportunities_grantsgov_detail_queue_idx on public.sector_opportunities(organization_id,created_at) where source_name='Grants.gov Applicant Search API' and source_record_id is not null;
+create index sector_opportunities_grantsgov_status_queue_idx on public.sector_opportunities(organization_id,created_at) where source_name='Grants.gov Applicant Search API' and current_status_verification='unverified';
+create index sector_opportunities_grantsgov_unprocessed_detail_idx on public.sector_opportunities(organization_id,created_at) where source_name='Grants.gov Applicant Search API' and source_record_id is not null and evidence_excerpt !~~* '%GRANTSGOV_DETAIL_CAPTURED%' and evidence_excerpt !~~* '%GRANTSGOV_DETAIL_ATTEMPTED_ERROR%';
+create index sector_opportunities_org_category_idx on public.sector_opportunities(organization_id,opportunity_category);
+create index sector_opportunities_org_country_idx on public.sector_opportunities(organization_id,country,sector);
+create index sector_opportunities_org_current_status_idx on public.sector_opportunities(organization_id,current_status_verification);
+create index sector_opportunities_org_score_idx on public.sector_opportunities(organization_id,match_score desc,created_at desc);
+create index sector_opportunities_org_sector_status_idx on public.sector_opportunities(organization_id,sector,status,deadline_at);
+create index sector_opportunities_source_provider_idx on public.sector_opportunities(organization_id,source_provider_key);
+create index sector_opportunities_source_verification_probe_idx on public.sector_opportunities(organization_id,source_verified,source_url) include (id);
+create index sector_opportunities_unverified_handoff_queue_idx on public.sector_opportunities(organization_id,deadline_at,created_at) where source_verified=false and source_url is not null and status in ('new','screening','qualified','pursuing','proposal_draft','awaiting_human_action');
+
 create table public.sector_source_registry (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id),
@@ -105,11 +124,12 @@ grant all on public.sector_opportunities,public.sector_source_registry to servic
 
 -- Existing production-like rows have no trustworthy per-record verification writer history.
 insert into public.sector_opportunities(
- id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ id,duplicate_key,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
  created_by,source_verified,current_status_verification,current_status_checked_at,
  eligibility_status,eligible_countries,status
 ) values (
  '33333333-3333-4333-8333-333333333333',
+ 'legacy-listing-33333333',
  '11111111-1111-4111-8111-111111111111',
  'technology','job','Legacy verified listing','Legacy source',
  'https://example.org/legacy','Legacy verification values',
@@ -373,11 +393,12 @@ set role authenticated;
 select set_config('request.jwt.claim.role','authenticated',false);
 select set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 insert into public.sector_opportunities(
- id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ id,duplicate_key,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
  created_by,source_verified,current_status_verification,current_status_checked_at,
  eligibility_status,eligible_countries,status
 ) values (
  '22222222-2222-4222-8222-222222222222',
+ 'member-listing-22222222',
  '11111111-1111-4111-8111-111111111111',
  'technology','job','Forged opportunity','Member supplied source',
  'https://example.org/listing','Member supplied content',
