@@ -23,11 +23,12 @@ Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{head
  const auth=req.headers.get("Authorization")||"";if(!auth.startsWith("Bearer "))return json({error:"Sign in required."},401);
  const url=Deno.env.get("SUPABASE_URL"),anon=_publishable||Deno.env.get("SUPABASE_PUBLISHABLE_KEY");if(!url||!anon)return json({error:"Supabase configuration unavailable."},503);
  const db=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
+ let registryDb:any=null;let runId:string|null=null;
  try{const {data:u,error:ue}=await db.auth.getUser();if(ue||!u.user)return json({error:"Session invalid or expired."},401);
  const {data:members,error:me}=await db.from("organization_members").select("organization_id,organizations(name)").eq("user_id",u.user.id).order("created_at",{ascending:true});if(me)throw me;if(!members?.length)return json({error:"No workspace membership found."},403);
  const m=members.find((x:any)=>String(x.organizations?.name||"").trim()==="VELORA INTELLIGENCE")||members[0];const org=m.organization_id;
  const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");if(!serviceRoleKey)return json({error:"Trusted source-registry writer is unavailable."},503);
- const registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
+ registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
  const sourceName="Himalayas";
  const sourceUrl="https://himalayas.app/jobs/api?limit=20";
  const sourceRegistryId=await assertScheduledSourceAllowed(registryDb,org,sourceName,sourceUrl,
@@ -39,7 +40,7 @@ Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{head
   idempotency_key:runKey,attempt_number:1,started_at:new Date().toISOString(),created_by:u.user.id
  }).select("id").single();
  if(sourceRunError)throw sourceRunError;
- const runId=sourceRun.id;
+ runId=sourceRun.id;
  const feeds=await Promise.all([
   get("Himalayas",sourceUrl,d=>Array.isArray(d.jobs)?d.jobs.map((x:any)=>({title:x.title,company:x.companyName,location:Array.isArray(x.locationRestrictions)&&x.locationRestrictions.length?x.locationRestrictions.join(", "):"Remote — verify country eligibility",url:x.applicationLink,tags:[...(x.category||[]),x.employmentType||""].filter(Boolean).join(", "),date:x.pubDate})):[])
  ]);
@@ -61,4 +62,4 @@ Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{head
  }).eq("id",runId);
  if(runUpdateError)throw runUpdateError;
  return json({ok:true,feeds:feeds.map(f=>({source:f.name,records:f.items.length,error:f.error||null})),records_examined:all.length,valid_recent_unique:rows.length,new_records_saved:saved,duplicates_or_existing:rows.length-saved,note:"Remote listings are not guaranteed to accept Nigerian applicants. No application was submitted; all imported records remain unverified."});
- }catch(e){return json({error:e instanceof Error?e.message:"Freelance import failed."},502)}});
+ }catch(e){const message=e instanceof Error?e.message:"Freelance import failed.";if(runId&&registryDb)await registryDb.from("sector_source_runs").update({status:"failed",error_count:1,error_summary:message.slice(0,1000),completed_at:new Date().toISOString()}).eq("id",runId);return json({error:message},502)}});
