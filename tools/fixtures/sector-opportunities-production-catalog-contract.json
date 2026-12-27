@@ -1,0 +1,405 @@
+{
+  "source": "read-only Supabase catalog snapshot",
+  "inspected_at": "2026-12-27",
+  "project_ref": "gecptrxvdjwdtlktmmry",
+  "schema": "public",
+  "table": "sector_opportunities",
+  "columns": [
+    {
+      "name": "id",
+      "type": "uuid",
+      "not_null": true,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "name": "organization_id",
+      "type": "uuid",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "name": "sector",
+      "type": "text",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "name": "opportunity_type",
+      "type": "text",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "name": "buyer_or_counterparty",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "country",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "region",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "city",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "description",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "eligibility_summary",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "deadline_at",
+      "type": "timestamp with time zone",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "published_at",
+      "type": "timestamp with time zone",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "source_name",
+      "type": "text",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "name": "source_url",
+      "type": "text",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "name": "evidence_excerpt",
+      "type": "text",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "name": "evidence_captured_at",
+      "type": "timestamp with time zone",
+      "not_null": true,
+      "default": "now()"
+    },
+    {
+      "name": "source_record_id",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "estimated_value",
+      "type": "numeric",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "currency",
+      "type": "character(3)",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "status",
+      "type": "text",
+      "not_null": true,
+      "default": "'new'::text"
+    },
+    {
+      "name": "eligibility_status",
+      "type": "text",
+      "not_null": true,
+      "default": "'unassessed'::text"
+    },
+    {
+      "name": "match_score",
+      "type": "integer",
+      "not_null": true,
+      "default": "0"
+    },
+    {
+      "name": "match_explanation",
+      "type": "jsonb",
+      "not_null": true,
+      "default": "'{}'::jsonb"
+    },
+    {
+      "name": "duplicate_key",
+      "type": "text",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "name": "source_verified",
+      "type": "boolean",
+      "not_null": true,
+      "default": "false"
+    },
+    {
+      "name": "assigned_to",
+      "type": "uuid",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "next_action",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "next_action_at",
+      "type": "timestamp with time zone",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "created_by",
+      "type": "uuid",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "not_null": true,
+      "default": "now()"
+    },
+    {
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "not_null": true,
+      "default": "now()"
+    },
+    {
+      "name": "opportunity_category",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "original_source_name",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "source_reference_id",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "submission_route",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "submission_url",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "qualification_requirements",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "published_value",
+      "type": "numeric",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "published_currency",
+      "type": "character(3)",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "partnership_commission_route",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "current_status_verification",
+      "type": "text",
+      "not_null": true,
+      "default": "'unverified'::text"
+    },
+    {
+      "name": "current_status_checked_at",
+      "type": "timestamp with time zone",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "engagement_type",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "work_arrangement",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "eligible_countries",
+      "type": "text[]",
+      "not_null": true,
+      "default": "'{}'::text[]"
+    },
+    {
+      "name": "compensation_min",
+      "type": "numeric",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "compensation_max",
+      "type": "numeric",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "compensation_currency",
+      "type": "character(3)",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "payment_terms",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "country_code",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "name": "source_provider_key",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    }
+  ],
+  "constraints": [
+    "CHECK currency IS NULL OR currency ~ '^[A-Z]{3}$'",
+    "CHECK eligibility_status IN ('unassessed','potential_match','eligible_verified','ineligible','unknown')",
+    "CHECK estimated_value IS NULL OR estimated_value >= 0",
+    "CHECK match_score BETWEEN 0 AND 100",
+    "CHECK sector IN ('real_estate','aviation','energy','construction','technology','finance','agriculture','healthcare','transport','maritime','manufacturing','mining','telecoms','education','professional_services','hospitality','public_sector')",
+    "CHECK source_url ~ '^https://'",
+    "CHECK status IN ('new','screening','qualified','disqualified','pursuing','proposal_draft','awaiting_human_action','submitted_by_user','won','lost','expired','on_hold')",
+    "FOREIGN KEY assigned_to REFERENCES auth.users(id) ON DELETE SET NULL",
+    "FOREIGN KEY created_by REFERENCES auth.users(id)",
+    "FOREIGN KEY organization_id REFERENCES organizations(id) ON DELETE CASCADE",
+    "PRIMARY KEY (id)",
+    "UNIQUE (organization_id, duplicate_key)"
+  ],
+  "unique_key": [
+    "organization_id",
+    "duplicate_key"
+  ],
+  "indexes": [
+    "sector_opportunities_assigned_to_fk_idx",
+    "sector_opportunities_country_code_idx",
+    "sector_opportunities_created_by_fk_idx",
+    "sector_opportunities_grantsgov_detail_queue_idx",
+    "sector_opportunities_grantsgov_status_queue_idx",
+    "sector_opportunities_grantsgov_unprocessed_detail_idx",
+    "sector_opportunities_org_category_idx",
+    "sector_opportunities_org_country_idx",
+    "sector_opportunities_org_current_status_idx",
+    "sector_opportunities_org_score_idx",
+    "sector_opportunities_org_sector_status_idx",
+    "sector_opportunities_organization_id_duplicate_key_key",
+    "sector_opportunities_pkey",
+    "sector_opportunities_source_provider_idx",
+    "sector_opportunities_source_verification_probe_idx",
+    "sector_opportunities_unverified_handoff_queue_idx"
+  ],
+  "rls": {
+    "enabled": true,
+    "force": false,
+    "policies": [
+      {
+        "name": "sector_opportunities_delete_admin",
+        "command": "DELETE",
+        "roles": [
+          "authenticated"
+        ],
+        "using": "private.is_org_member(organization_id, ARRAY['owner','admin'])"
+      },
+      {
+        "name": "sector_opportunities_insert_member",
+        "command": "INSERT",
+        "roles": [
+          "authenticated"
+        ],
+        "check": "private.is_org_member(organization_id) AND created_by = auth.uid()"
+      },
+      {
+        "name": "sector_opportunities_select_member",
+        "command": "SELECT",
+        "roles": [
+          "authenticated"
+        ],
+        "using": "private.is_org_member(organization_id)"
+      },
+      {
+        "name": "sector_opportunities_update_member",
+        "command": "UPDATE",
+        "roles": [
+          "authenticated"
+        ],
+        "using": "private.is_org_member(organization_id)",
+        "check": "private.is_org_member(organization_id)"
+      }
+    ]
+  },
+  "acl": {
+    "authenticated_table_update": true,
+    "service_role_table_update": true,
+    "important": "A later repository migration revokes sensitive-column UPDATE and drops sector_opportunities_update_member; the live migration ledger did not contain that migration at inspection time."
+  },
+  "triggers": [
+    "audit_sector_opportunities AFTER INSERT OR DELETE OR UPDATE EXECUTE FUNCTION public.capture_operations_activity()"
+  ],
+  "safety_note": "Catalog snapshot only; not executable DDL. No user or production records included."
+}
