@@ -165,3 +165,68 @@ Deno.test("TLS setup failure closes the established raw socket", async () => {
   await assertRejects(() => response, Error, "synthetic TLS failure");
   assertEquals(rawCloseCount, 1);
 });
+
+
+Deno.test({
+  name: "TLS handshake timeout closes the raw socket and late TLS connection",
+  timeout: 5_000,
+  fn: async () => {
+    let rawCloseCount = 0;
+    let tlsCloseCount = 0;
+    const response = fetchPinnedHttps("https://8.8.8.8/", "*/*", {
+      connect: async () => fakeSocket(() => rawCloseCount++),
+      startTls: async () => {
+        await delay(3_050);
+        return fakeSocket(() => tlsCloseCount++) as unknown as Deno.TlsConn;
+      },
+    });
+    await assertRejects(() => response, Error, "timeout");
+    await delay(80);
+    assertEquals(rawCloseCount, 1);
+    assertEquals(tlsCloseCount, 1);
+  },
+});
+
+Deno.test({
+  name: "write timeout closes the established TLS socket",
+  timeout: 5_000,
+  fn: async () => {
+    let tlsCloseCount = 0;
+    const slowTls = {
+      close: () => tlsCloseCount++,
+      write: async (_bytes: Uint8Array) => {
+        await delay(3_050);
+        return 1;
+      },
+      read: async () => null,
+    } as unknown as Deno.TlsConn;
+    const response = fetchPinnedHttps("https://8.8.8.8/", "*/*", {
+      connect: async () => fakeSocket(() => {}),
+      startTls: async () => slowTls,
+    });
+    await assertRejects(() => response, Error, "timeout");
+    assertEquals(tlsCloseCount, 1);
+  },
+});
+
+Deno.test({
+  name: "response-read idle timeout closes the established TLS socket",
+  timeout: 5_000,
+  fn: async () => {
+    let tlsCloseCount = 0;
+    const slowTls = {
+      close: () => tlsCloseCount++,
+      write: async (bytes: Uint8Array) => bytes.length,
+      read: async (_buffer: Uint8Array) => {
+        await delay(3_050);
+        return null;
+      },
+    } as unknown as Deno.TlsConn;
+    const response = fetchPinnedHttps("https://8.8.8.8/", "*/*", {
+      connect: async () => fakeSocket(() => {}),
+      startTls: async () => slowTls,
+    });
+    await assertRejects(() => response, Error, "timeout");
+    assertEquals(tlsCloseCount, 1);
+  },
+});
