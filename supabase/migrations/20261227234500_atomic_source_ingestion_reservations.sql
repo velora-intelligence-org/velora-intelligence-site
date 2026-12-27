@@ -80,7 +80,7 @@ begin
     raise insufficient_privilege using message = 'Source refresh interval has not elapsed';
   end if;
 
-  insert into public.sector_source_ingestion_reservations
+  insert into public.sector_source_ingestion_reservations as existing_reservation
     (source_registry_id, organization_id, reserved_until, updated_at)
   values
     (v_id, p_organization_id, now() + make_interval(mins => v_interval_minutes), now())
@@ -88,7 +88,7 @@ begin
     set organization_id = excluded.organization_id,
         reserved_until = excluded.reserved_until,
         updated_at = now()
-    where public.sector_source_ingestion_reservations.reserved_until <= now()
+    where existing_reservation.reserved_until <= now()
   returning source_registry_id into v_reserved_id;
 
   if v_reserved_id is null then
