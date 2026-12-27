@@ -39,3 +39,8 @@ The production intake row for source ID `74766e20-30b4-48e5-9360-f59a970c10c3` w
 - The opportunity verifier records a rights-denial outcome and does not fetch when the exact registry row is missing, ambiguous, or unapproved.
 
 No production cron job has been disabled or repointed. No Edge Function has been deployed. The 86-row source-registry reset impact and PR #119's independent security/operational review remain separate release gates.
+
+
+## CI trigger verification
+
+The prerequisite branch `fix/scheduled-source-rights-preflight` now includes `fix/canadabuys-verifier-rights-preflight` in the `site-validation.yml` pull-request branch filter. This ensures GitHub can run the source-validation workflow for this follow-on PR when its head is updated. The workflow result must still be checked against the resulting exact head SHA; this documentation is not evidence that CI has passed.
