@@ -123,7 +123,7 @@ function parseChunked(input: Uint8Array): Uint8Array {
         cursor += 2;
       } else if (trailerEnd >= 0) {
         const trailers = text.slice(cursor, trailerEnd);
-        if (trailers.split("\r\n").some((line) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+:\s*[^\r\n]*$/.test(line))) {
+        if (trailers.split("\r\n").some((line) => !/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+:\s*[\x20-\x7e\x80-\xff\t]*$/.test(line))) {
           throw new Error("Malformed chunk trailers.");
         }
         cursor = trailerEnd + 4;
@@ -159,7 +159,7 @@ export function parseHttpResponse(raw: Uint8Array): Response {
     if (colon <= 0) throw new Error("Malformed HTTP header.");
     const name = line.slice(0, colon);
     const value = line.slice(colon + 1).trim();
-    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n\0]/.test(value)) {
+    if (!/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\x00-\x08\x0a-\x1f\x7f]/.test(value)) {
       throw new Error("Invalid HTTP header syntax.");
     }
     const lower = name.toLowerCase();
