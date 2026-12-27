@@ -54,6 +54,7 @@ CREATE TABLE public.application_preparation_jobs(
 );
 
 \ir ../supabase/migrations/20261227235500_multitenant_application_preparation_queue.sql
+GRANT USAGE ON SCHEMA public TO service_role;
 
 INSERT INTO public.application_profiles(user_id,auto_prepare_enabled) VALUES
 ('11111111-1111-4111-8111-111111111111',true),
