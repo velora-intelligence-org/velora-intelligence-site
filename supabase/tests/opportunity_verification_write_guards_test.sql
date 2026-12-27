@@ -29,6 +29,25 @@ create table public.organizations (
   id uuid primary key,
   owner_id uuid not null references auth.users(id)
 );
+create table public.organization_members (
+ organization_id uuid not null references public.organizations(id) on delete cascade,
+ user_id uuid not null references auth.users(id) on delete cascade,
+ role text not null default 'member',
+ created_at timestamptz not null default now(),
+ primary key (organization_id,user_id)
+);
+create schema private;
+create function private.is_org_member(p_org_id uuid,p_roles text[] default null::text[])
+returns boolean language sql stable security definer set search_path to ''
+as $function$
+ select exists (
+   select 1 from public.organization_members m
+   where m.organization_id = p_org_id
+     and m.user_id = (select auth.uid())
+     and (p_roles is null or m.role = any(p_roles))
+ );
+$function$;
+
 create table public.sector_opportunities (
  id uuid primary key default gen_random_uuid(),
  organization_id uuid not null references public.organizations(id) on delete cascade,
@@ -101,26 +120,111 @@ insert into auth.users(id) values
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 insert into public.organizations(id,owner_id)
 values ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+insert into public.organization_members(organization_id,user_id,role) values
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','owner'),
+ ('11111111-1111-4111-8111-111111111111','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','member');
+
 
 alter table public.sector_opportunities enable row level security;
 alter table public.sector_source_registry enable row level security;
-create policy opportunity_member_select on public.sector_opportunities for select to authenticated
- using (exists(select 1 from public.organizations o where o.id=organization_id));
-create policy opportunity_member_insert on public.sector_opportunities for insert to authenticated
- with check (created_by=(select auth.uid()));
-create policy sector_opportunities_update_member on public.sector_opportunities for update to authenticated
- using (true) with check (true);
-create policy source_member_select on public.sector_source_registry for select to authenticated
- using (true);
-create policy source_member_insert on public.sector_source_registry for insert to authenticated
- with check (created_by=(select auth.uid()));
-create policy source_member_update on public.sector_source_registry for update to authenticated
- using (true) with check (true);
-
+alter table public.organization_members enable row level security;
+create policy sector_opportunities_select_member on public.sector_opportunities for select to authenticated using (private.is_org_member(organization_id));
+create policy sector_opportunities_insert_member on public.sector_opportunities for insert to authenticated with check (private.is_org_member(organization_id) and created_by=(select auth.uid()));
+create policy sector_opportunities_update_member on public.sector_opportunities for update to authenticated using (private.is_org_member(organization_id)) with check (private.is_org_member(organization_id));
+create policy sector_opportunities_delete_admin on public.sector_opportunities for delete to authenticated using (private.is_org_member(organization_id,array['owner'::text,'admin'::text]));
+create policy sector_source_registry_select_member on public.sector_source_registry for select to authenticated using (private.is_org_member(organization_id));
+create policy sector_source_registry_insert_member on public.sector_source_registry for insert to authenticated with check (private.is_org_member(organization_id) and created_by=(select auth.uid()));
+create policy sector_source_registry_update_member on public.sector_source_registry for update to authenticated using (private.is_org_member(organization_id)) with check (private.is_org_member(organization_id));
+create policy sector_source_registry_delete_admin on public.sector_source_registry for delete to authenticated using (private.is_org_member(organization_id,array['owner'::text,'admin'::text]));
+create policy membership_delete_admin on public.organization_members for delete to authenticated using (private.is_org_member(organization_id,array['owner'::text]));
+create policy membership_insert_admin on public.organization_members for insert to authenticated with check (private.is_org_member(organization_id,array['owner'::text]) or (role='member'::text and private.is_org_member(organization_id,array['admin'::text])));
+create policy membership_select_org on public.organization_members for select to authenticated using (user_id=(select auth.uid()) or private.is_org_member(organization_id,array['owner'::text,'admin'::text]));
 grant select,insert,update,delete on public.sector_opportunities to authenticated;
 grant select,insert,update,delete on public.sector_source_registry to authenticated;
+grant select,insert,update,delete on public.organization_members to authenticated;
 grant select on public.organizations to authenticated;
 grant all on public.sector_opportunities,public.sector_source_registry to service_role;
+grant execute on function private.is_org_member(uuid,text[]) to authenticated,service_role;
+-- Exact production operations activity dependencies.
+create table public.operations_activity_events (
+ id uuid primary key default gen_random_uuid(),
+ organization_id uuid not null,
+ entity_table text not null,
+ entity_id uuid not null,
+ entity_label text not null,
+ action text not null check (action in ('created','updated','deleted')),
+ previous_status text,
+ current_status text,
+ changed_fields text[] not null default '{}',
+ actor_user_id uuid references auth.users(id) on delete set null,
+ occurred_at timestamptz not null default now()
+);
+create index operations_activity_org_time_idx on public.operations_activity_events(organization_id,occurred_at desc);
+create index operations_activity_entity_idx on public.operations_activity_events(organization_id,entity_table,entity_id,occurred_at desc);
+alter table public.operations_activity_events enable row level security;
+create policy operations_activity_select_member on public.operations_activity_events for select to authenticated
+ using (exists(select 1 from public.organization_members m where m.organization_id=operations_activity_events.organization_id and m.user_id=(select auth.uid())));
+create policy operations_activity_insert_member on public.operations_activity_events for insert to authenticated
+ with check ((actor_user_id is null or actor_user_id=(select auth.uid())) and exists(select 1 from public.organization_members m where m.organization_id=operations_activity_events.organization_id and m.user_id=(select auth.uid())));
+grant select,insert on public.operations_activity_events to authenticated;
+create or replace function public.capture_operations_activity()
+returns trigger language plpgsql set search_path to ''
+as $function$
+declare
+  old_row jsonb;
+  new_row jsonb;
+  row_data jsonb;
+  org_id uuid;
+  entity_uuid uuid;
+  label text;
+  old_status text;
+  new_status text;
+  changed text[] := '{}';
+  action_name text;
+begin
+  if tg_op = 'DELETE' then
+    old_row := to_jsonb(old);
+    row_data := old_row;
+    action_name := 'deleted';
+  elsif tg_op = 'INSERT' then
+    new_row := to_jsonb(new);
+    row_data := new_row;
+    action_name := 'created';
+  else
+    old_row := to_jsonb(old);
+    new_row := to_jsonb(new);
+    row_data := new_row;
+    action_name := 'updated';
+    select coalesce(array_agg(k), '{}') into changed
+    from jsonb_object_keys(new_row) as k
+    where k not in ('updated_at','created_at')
+      and old_row -> k is distinct from new_row -> k;
+  end if;
+
+  org_id := nullif(row_data ->> 'organization_id','')::uuid;
+  entity_uuid := nullif(row_data ->> 'id','')::uuid;
+  label := coalesce(
+    nullif(row_data ->> 'title',''),
+    nullif(row_data ->> 'document_title',''),
+    nullif(row_data ->> 'request_title',''),
+    nullif(row_data ->> 'supplier_name',''),
+    'Workspace record'
+  );
+  if tg_op <> 'INSERT' then old_status := old_row ->> 'status'; end if;
+  if tg_op <> 'DELETE' then new_status := new_row ->> 'status'; end if;
+
+  insert into public.operations_activity_events
+    (organization_id, entity_table, entity_id, entity_label, action,
+     previous_status, current_status, changed_fields, actor_user_id)
+  values
+    (org_id, tg_table_name, entity_uuid, left(label,240), action_name,
+     old_status, new_status, changed, auth.uid());
+
+  if tg_op = 'DELETE' then return old; else return new; end if;
+end;
+$function$;
+create trigger audit_sector_opportunities after insert or update or delete on public.sector_opportunities
+for each row execute function public.capture_operations_activity();
 
 -- Existing production-like rows have no trustworthy per-record verification writer history.
 insert into public.sector_opportunities(
