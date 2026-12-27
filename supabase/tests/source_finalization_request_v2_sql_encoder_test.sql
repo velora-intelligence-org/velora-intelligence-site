@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(15);
 
 select is(velora_private.canonical_jsonb_v2('null'::jsonb), 'null', 'JSON null remains JSON null');
 select is(velora_private.canonical_jsonb_v2('"null"'::jsonb), '"null"', 'JSON string null remains distinct');
@@ -17,5 +17,8 @@ select throws_ok($$select velora_private.canonical_jsonb_v2('1.25'::jsonb)$$, '2
 
 select throws_ok($select velora_private.canonical_jsonb_v2('9007199254740992'::jsonb)$, '22023', 'V2 canonical JSON numbers must be safe integers', 'unsafe integers rejected');
 
+select is(velora_private.canonical_jsonb_v2('1.0'::jsonb), '1', 'decimal spelling of an integer canonicalizes to integer');
+select is(velora_private.canonical_jsonb_v2('"😀"'::jsonb), '"😀"', 'supplementary-plane Unicode is preserved');
+select is(velora_private.canonical_jsonb_v2('{"😀":1,"":2}'::jsonb), '{"":2,"😀":1}', 'object keys sort by UTF-8 bytes rather than UTF-16 code units');
 select * from finish();
 rollback;
