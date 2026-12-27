@@ -246,3 +246,54 @@ Deno.test("rejects control characters in Accept before DNS or socket activity", 
   );
   assertEquals(connectCount, 0);
 });
+
+
+Deno.test("rejects non-HTTPS, credentialed, and non-standard-port URLs before DNS", async () => {
+  const urls = [
+    "http://8.8.8.8/",
+    "https://user@8.8.8.8/",
+    "https://user:secret@8.8.8.8/",
+    "https://8.8.8.8:444/",
+  ];
+  for (const url of urls) {
+    let resolverCount = 0;
+    let connectCount = 0;
+    await assertRejects(
+      () => fetchPinnedHttps(url, "*/*", {
+        resolveDns: async () => {
+          resolverCount++;
+          return [];
+        },
+        connect: async () => {
+          connectCount++;
+          return fakeSocket(() => {});
+        },
+      }),
+      Error,
+      "Only credential-free standard HTTPS",
+    );
+    assertEquals(resolverCount, 0);
+    assertEquals(connectCount, 0);
+  }
+});
+
+Deno.test("rejects malformed and non-global numeric IP literals without DNS fallback", async () => {
+  for (const url of ["https://127.0.0.1/", "https://0177.0.0.1/", "https://0x7f000001/"]) {
+    let resolverCount = 0;
+    let connectCount = 0;
+    await assertRejects(
+      () => fetchPinnedHttps(url, "*/*", {
+        resolveDns: async () => {
+          resolverCount++;
+          return ["8.8.8.8"];
+        },
+        connect: async () => {
+          connectCount++;
+          return fakeSocket(() => {});
+        },
+      }),
+    );
+    assertEquals(resolverCount, 0);
+    assertEquals(connectCount, 0);
+  }
+});
