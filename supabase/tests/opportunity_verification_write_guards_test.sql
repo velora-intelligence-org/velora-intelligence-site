@@ -133,6 +133,88 @@ insert into public.sector_source_registry(
 
 \ir ../migrations/20261226200000_protect_opportunity_verification_and_source_rights.sql
 \ir ../migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql
+\ir ../migrations/20261226230000_enforce_scheduled_source_rights_preflight.sql
+
+-- The preflight is exact-identity, read-only, and requires explicit permission.
+insert into public.sector_source_registry(
+ organization_id,sector,source_name,source_type,source_url,access_mode,enabled,
+ health_status,rights_status,permitted_fields
+) values (
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Approved test feed','public_feed','https://example.org/approved-feed',
+ 'public_no_key',true,'healthy','open_data',array['title','source_url']
+);
+
+set role service_role;
+select set_config('request.jwt.claim.role','service_role',false);
+do $source_preflight$
+declare v_id uuid;
+begin
+  select public.velora_assert_source_ingestion_allowed(
+    '11111111-1111-4111-8111-111111111111',
+    'Approved test feed','https://example.org/approved-feed',
+    array['title','source_url']
+  ) into v_id;
+  if v_id is null then raise exception 'FAIL: approved source preflight returned no registry id'; end if;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Legacy trusted source','https://example.org/legacy-feed',
+      array['title']
+    );
+    raise exception 'FAIL: reset/unreviewed source passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Approved test feed','https://example.org/approved-feed',
+      array['title','deadline']
+    );
+    raise exception 'FAIL: source passed preflight for an unpermitted field';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Approved test feed','https://example.org/wrong-url',
+      array['title']
+    );
+    raise exception 'FAIL: mismatched source URL passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  if not exists (
+    select 1 from public.sector_source_registry
+    where source_name='Approved test feed' and enabled is true
+      and rights_status='open_data' and health_status='healthy'
+      and permitted_fields=array['title','source_url']
+  ) then
+    raise exception 'FAIL: preflight modified source rights, activation, health, or scope';
+  end if;
+end
+$source_preflight$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+do $source_preflight_denied$
+begin
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Approved test feed','https://example.org/approved-feed',array['title']
+    );
+    raise exception 'FAIL: authenticated user executed service-only source preflight';
+  exception when insufficient_privilege then null;
+  end;
+end
+$source_preflight_denied$;
+reset role;
+
 
 do $legacy_snapshot$
 begin
