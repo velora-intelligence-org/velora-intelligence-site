@@ -101,7 +101,7 @@ export default {
         seen.add(id);
         const openDate = txt(hit.openDate);
         const closeDate = txt(hit.closeDate);
-        const agency = txt(hit.agencyName) || txt(hit.agencyCode) || "US federal agency";
+        const agency = txt(hit.agencyName) || "US federal agency";
         const evidence = [
           "Grants.gov opportunity ID: " + id,
           "Agency: " + agency,
