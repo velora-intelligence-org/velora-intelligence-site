@@ -72,9 +72,13 @@ assert.match(canadaBuys, /assertGlobalSourceIntakeAllowed/);
 assert.match(canadaBuys, /assertScheduledSourceAllowed/);
 const reconcileIntakeGate = canadaBuys.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,SOURCE_NAME,CSV_URL");
 const reconcileRightsGate = canadaBuys.indexOf("assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL");
+const reconcileScopeGuard = canadaBuys.indexOf('outcome:"adapter_scope_incompatible"');
 const reconcileFetch = canadaBuys.indexOf("const dataset=await fetchDataset()");
-assert.ok(reconcileIntakeGate >= 0 && reconcileRightsGate > reconcileIntakeGate && reconcileFetch > reconcileRightsGate,
-  "CanadaBuys reconciliation must pass both intake and registry authorization before CSV download");
+assert.ok(reconcileIntakeGate >= 0 && reconcileRightsGate > reconcileIntakeGate &&
+  reconcileScopeGuard > reconcileRightsGate && reconcileFetch > reconcileScopeGuard,
+  "CanadaBuys reconciliation must pass both authorizations, then fail closed on the incompatible parser scope before CSV download");
+assert.match(canadaBuys, /adapter_scope_incompatible[\s\S]*?},409\)/);
+assert.match(canadaBuys, /No CSV request or reconciliation was performed/);
 assert.doesNotMatch(canadaBuys, /from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/);
 
 assert.match(canadaBuysCsv, /assertGlobalSourceIntakeAllowed/);
