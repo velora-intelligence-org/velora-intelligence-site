@@ -12,6 +12,14 @@ declare
   v_evidence public.sector_source_verification_evidence%rowtype;
   v_requires_attestation boolean := false;
 begin
+  if tg_op = 'UPDATE' and old.status = 'succeeded' then
+    if new is distinct from old then
+      raise exception 'successful source runs are immutable'
+        using errcode = '55000';
+    end if;
+    return new;
+  end if;
+
   if tg_op = 'INSERT' then
     v_requires_attestation := true;
   elsif tg_op = 'UPDATE' then
@@ -57,10 +65,10 @@ $function$;
 
 drop trigger if exists sector_source_run_attestation_success_guard on public.sector_source_runs;
 create trigger sector_source_run_attestation_success_guard
-before insert or update of status on public.sector_source_runs
+before insert or update on public.sector_source_runs
 for each row execute function public.require_attested_source_run_success();
 
 comment on function public.require_attested_source_run_success() is
-  'Rejects INSERT or UPDATE to succeeded unless matching fresh HMAC-attested evidence exists for the exact run, tenant, registry, importer and outcome counts.';
+  'Rejects INSERT or UPDATE to succeeded unless matching fresh HMAC-attested evidence exists; successful source-run rows are immutable.';
 
 commit;
