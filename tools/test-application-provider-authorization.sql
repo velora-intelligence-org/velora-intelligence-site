@@ -65,6 +65,7 @@ create function public.velora_sync_submission_case_documents() returns jsonb
 \set second_browser_app_id '66666666-6666-4666-8666-666666666666'
 \set second_submission_case_id '77777777-7777-4777-8777-777777777777'
 \set member_id '99999999-9999-4999-8999-999999999999'
+\set stale_browser_app_id 'aaaaaaaa-0000-4000-8000-000000000002'
 
 insert into auth.users(id) values (:'user_id'),(:'member_id');
 insert into public.organizations(id,owner_id) values (:'organization_id',:'user_id');
@@ -190,6 +191,16 @@ insert into public.job_applications(
   true,'https://boards.greenhouse.io/example/jobs/2','88888888-8888-4888-8888-888888888888','Truthful tailored draft',true,
   '{"provider_key":"lever","tested_submission_url":"https://boards.greenhouse.io/example/jobs/2","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"lever","verified_submission_url":"https://boards.greenhouse.io/example/jobs/2","status":"permitted","terms_url":"https://jobs.lever.co/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Official provider terms explicitly permit automated application submission for this provider.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb,'ready'
 );
+insert into public.sector_opportunities(id,source_verified,current_status_verification,current_status_checked_at)
+values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc',true,'verified_open',now());
+insert into public.job_applications(
+  id,organization_id,created_by,role_title,portal_provider,source_opportunity_id,application_route,status,submission_route_verified,
+  verified_submission_url,cv_document_id,tailored_cv_draft,adapter_verified,adapter_verification_evidence,execution_state
+) values (
+  :'stale_browser_app_id',:'organization_id',:'user_id','Stale adapter test','greenhouse','cccccccc-cccc-4ccc-8ccc-cccccccccccc','Permitted browser workflow','Ready for review',
+  true,'https://boards.greenhouse.io/example/jobs/3','88888888-8888-4888-8888-888888888888','Truthful tailored draft',true,
+  '{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/3","adapter_test_result":"passed","adapter_tested_at":"2026-10-01T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/3","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Official provider terms explicitly permit automated application submission for this provider.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb,'ready'
+);
 insert into public.velora_submission_cases(
   id,organization_id,created_by,application_type,title,status,submission_route_verified,verified_submission_url
 ) values (
@@ -205,7 +216,11 @@ begin
   if v_count <> 0 then raise exception 'New submission task bypassed workspace approval'; end if;
   if (select count(*) from public.automation_jobs where task_family='application_submission'
       and status='queued' and requires_human_approval=false and approved_at is null) <> 0 then
-    raise exception 'New routine browser task was not consumed by its automatic claim';
+    raise exception 'Provider-mismatched browser task was incorrectly queued';
+  end if;
+  if exists (select 1 from public.automation_jobs j, lateral jsonb_array_elements(j.input_refs) x
+      where j.task_family='application_submission' and x->>'entity_id'=:'stale_browser_app_id') then
+    raise exception 'Stale adapter test evidence was allowed to create an application task';
   end if;
   if (select count(*) from public.automation_jobs where task_family='submission_execution'
       and status='waiting_human' and approved_at is null) <> 1 then
