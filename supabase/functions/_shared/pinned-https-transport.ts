@@ -25,17 +25,22 @@ function remaining(deadline: number, phase: string): number {
   return ms;
 }
 
-async function within<T>(promise: Promise<T>, ms: number, phase: string): Promise<T> {
+async function within<T>(promise: Promise<T>, ms: number, phase: string, signal?: AbortSignal): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let abortHandler: (() => void) | undefined;
   try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Pinned HTTPS ${phase} timeout.`)), ms);
-      }),
-    ]);
+    if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
+    const races: Promise<T>[] = [promise, new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Pinned HTTPS ${phase} timeout.`)), ms);
+    })];
+    if (signal) races.push(new Promise<T>((_, reject) => {
+      abortHandler = () => reject(signal.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+      signal.addEventListener("abort", abortHandler, { once: true });
+    }));
+    return await Promise.race(races);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    if (signal && abortHandler) signal.removeEventListener("abort", abortHandler);
   }
 }
 
@@ -45,7 +50,7 @@ function hostForSocket(hostname: string): string {
     : hostname;
 }
 
-async function resolveAndPin(hostname: string, deadline: number, resolveDns: NonNullable<PinnedHttpsDependencies["resolveDns"]>): Promise<string> {
+async function resolveAndPin(hostname: string, deadline: number, resolveDns: NonNullable<PinnedHttpsDependencies["resolveDns"]>, signal?: AbortSignal): Promise<string> {
   const host = hostForSocket(hostname);
   if (isGloballyRoutableDestination(host)) return host;
 
@@ -64,6 +69,7 @@ async function resolveAndPin(hostname: string, deadline: number, resolveDns: Non
         resolveDns(dnsName, recordType),
         Math.min(1_500, remaining(deadline, `DNS ${recordType} lookup`)),
         `DNS ${recordType} lookup`,
+        signal,
       );
     } catch (error) {
       // A missing record family is normal; timeout, resolver failure, and all
@@ -200,7 +206,7 @@ export function parseHttpResponse(raw: Uint8Array): Response {
 async function writeAll(conn: { write(bytes: Uint8Array): Promise<number> }, bytes: Uint8Array, deadline: number): Promise<void> {
   let offset = 0;
   while (offset < bytes.length) {
-    const count = await within(conn.write(bytes.subarray(offset)), remaining(deadline, "write"), "write");
+    const count = await within(conn.write(bytes.subarray(offset)), remaining(deadline, "write"), "write", signal);
     if (count <= 0) throw new Error("Socket closed while writing request.");
     offset += count;
   }
@@ -211,7 +217,7 @@ async function writeAll(conn: { write(bytes: Uint8Array): Promise<number> }, byt
  * answer set. TLS SNI and certificate identity remain bound to the URL host.
  * Redirects are returned to the caller and are never followed here.
  */
-export async function fetchPinnedHttps(url: string, accept: string, dependencies: PinnedHttpsDependencies = {}): Promise<Response> {
+export async function fetchPinnedHttps(url: string, accept: string, dependencies: PinnedHttpsDependencies = {}, signal?: AbortSignal): Promise<Response> {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
       (parsed.port !== "" && parsed.port !== "443")) {
@@ -223,23 +229,32 @@ export async function fetchPinnedHttps(url: string, accept: string, dependencies
   const connect = dependencies.connect ?? (async (ip, port) =>
     await Deno.connect({ hostname: ip, port, transport: "tcp" }) as Deno.TcpConn);
   const startTls = dependencies.startTls ?? ((conn, options) => Deno.startTls(conn, options));
-  const pinnedIp = await resolveAndPin(originalHost, deadline, resolveDns);
+  const pinnedIp = await resolveAndPin(originalHost, deadline, resolveDns, signal);
   let socket: Deno.TcpConn | undefined;
   let tls: Deno.TlsConn | undefined;
   try {
+    if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
     const connectPromise = connect(pinnedIp, 443);
     try {
-      socket = await within(connectPromise, Math.min(CONNECT_TIMEOUT_MS, remaining(deadline, "connect")), "connect") as Deno.TcpConn;
+      socket = await within(connectPromise, Math.min(CONNECT_TIMEOUT_MS, remaining(deadline, "connect")), "connect", signal) as Deno.TcpConn;
     } catch (error) {
       // Deno.connect has no AbortSignal; close any socket that resolves late.
       void connectPromise.then((lateSocket) => lateSocket.close()).catch(() => {});
       throw error;
     }
-    tls = await within(
-      startTls(socket, { hostname: hostForSocket(originalHost), alpnProtocols: ["http/1.1"] }),
-      Math.min(TLS_TIMEOUT_MS, remaining(deadline, "TLS")),
-      "TLS handshake",
-    );
+    const tlsPromise = startTls(socket, { hostname: hostForSocket(originalHost), alpnProtocols: ["http/1.1"] });
+    try {
+      tls = await within(
+        tlsPromise,
+        Math.min(TLS_TIMEOUT_MS, remaining(deadline, "TLS")),
+        "TLS handshake",
+        signal,
+      );
+    } catch (error) {
+      // TLS setup is not abortable; close a TLS connection that completes after timeout/cancellation.
+      void tlsPromise.then((lateTls) => lateTls.close()).catch(() => {});
+      throw error;
+    }
     const target = (parsed.pathname || "/") + parsed.search;
     const request = [
       `GET ${target} HTTP/1.1`,
@@ -261,6 +276,7 @@ export async function fetchPinnedHttps(url: string, accept: string, dependencies
         tls.read(buffer),
         remaining(deadline, "response read"),
         "response read",
+        signal,
       );
       if (count === null) break;
       if (count === 0) continue;
