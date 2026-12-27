@@ -72,11 +72,13 @@ assert.match(sourceIntakeHelper, /\.contains\("permitted_actions", requiredActio
 
 assert.match(canadaBuys, /assertGlobalSourceIntakeAllowed/);
 assert.match(canadaBuys, /assertScheduledSourceAllowed/);
-const reconcileIntakeGate = canadaBuys.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,INTAKE_SOURCE_NAME,CSV_URL");
-const reconcileRightsGate = canadaBuys.indexOf("assertScheduledSourceAllowed(db,ORG_ID,REGISTRY_SOURCE_NAME,CSV_URL,REGISTRY_PERMITTED_FIELDS");
-const reconcileFetch = canadaBuys.indexOf("const dataset=await fetchDataset()");
-assert.ok(reconcileIntakeGate >= 0 && reconcileRightsGate > reconcileIntakeGate && reconcileFetch > reconcileRightsGate,
-  "CanadaBuys reconciliation must pass both intake and registry authorization before CSV download");
+assert.match(canadaBuys, /REGISTRY_SOURCE_NAME="CanadaBuys federal tender opportunities"/);
+assert.match(canadaBuys, /REGISTRY_PERMITTED_FIELDS=\["notice_title","buyer","publication_date","closing_date","notice_url"\]/);
+assert.match(canadaBuys, /assertGlobalSourceIntakeAllowed\(db,ORG_ID,SOURCE_ID,INTAKE_SOURCE_NAME,CSV_URL/);
+assert.match(canadaBuys, /assertScheduledSourceAllowed\(db,ORG_ID,REGISTRY_SOURCE_NAME,CSV_URL,REGISTRY_PERMITTED_FIELDS\)/);
+assert.match(canadaBuys, /outcome:"adapter_scope_incompatible"/);
+assert.ok(canadaBuys.indexOf("adapter_scope_incompatible") < canadaBuys.indexOf("const dataset=await fetchDataset()"),
+  "CanadaBuys reconciliation must stop before fetch while its parser requests unauthorized fields");
 assert.doesNotMatch(canadaBuys, /from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/);
 
 assert.match(canadaBuysRightsTest, /CanadaBuys federal tender opportunities/);
