@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 create schema if not exists auth;
 do $roles$ begin
   create role anon nologin;
@@ -37,7 +37,7 @@ create table public.sector_source_runs (
   created_at timestamptz not null default now()
 );
 
-\\ir ../supabase/migrations/20261227234500_atomic_source_ingestion_reservations.sql
+\ir ../supabase/migrations/20261227234500_atomic_source_ingestion_reservations.sql
 
 insert into public.organizations(id)
 values ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7');
