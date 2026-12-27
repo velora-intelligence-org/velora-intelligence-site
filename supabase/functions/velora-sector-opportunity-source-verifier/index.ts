@@ -106,17 +106,32 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   let host = url?.hostname.toLowerCase() || null;
   let verified = false;
   let sourceRegistryId: string | null = null;
+  let sourceRegistryUrl: string | null = null;
   let rightsPreflightDenied = false;
 
   const domains = approvedDomains(String(row.source_name || ""));
   if (url && url.protocol === "https:" && !url.username && !url.password &&
       domains.length > 0 && isAllowedHost(url.hostname, domains)) {
     try {
+      const { data: registryRows, error: registryError } = await row.db.from("sector_source_registry")
+        .select("source_url")
+        .eq("organization_id", ORG_ID)
+        .eq("source_name", String(row.source_name || ""))
+        .limit(2);
+      if (registryError) throw registryError;
+      if (!Array.isArray(registryRows) || registryRows.length !== 1) {
+        throw new Error("Exactly one source-registry row is required for this publisher; no request was made.");
+      }
+      sourceRegistryUrl = String(registryRows[0].source_url || "");
+      const registryUrl = new URL(sourceRegistryUrl);
+      if (registryUrl.protocol !== "https:" || !isAllowedHost(registryUrl.hostname, domains)) {
+        throw new Error("The canonical source-registry URL does not match the approved publisher domain; no request was made.");
+      }
       sourceRegistryId = await assertScheduledSourceAllowed(
         row.db,
         ORG_ID,
         String(row.source_name || ""),
-        String(row.source_url || ""),
+        sourceRegistryUrl,
         ["title", "source_url"]
       );
     } catch (error) {
@@ -200,6 +215,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     outcome,
     source_host: host,
     source_registry_id: sourceRegistryId,
+    source_registry_url: sourceRegistryUrl,
     http_status: httpStatus,
     content_type: contentType || null,
     title_match: titleMatch,
