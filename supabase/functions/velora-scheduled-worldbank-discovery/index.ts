@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API_BASE = "https://search.worldbank.org/api/v2/procnotices";
@@ -61,8 +62,10 @@ export default {
   const started=new Date().toISOString();
   let runId:string|null=null;
   try {
+   const sourceRegistryId=await assertScheduledSourceAllowed(db,ORG_ID,SOURCE,SOURCE_URL,
+    ["publication-number","notice-type","notice-title","buyer-name","buyer-country","publication-date","deadline-receipt-tender-date-lot","estimated-value-proc","estimated-value-cur-proc","classification-cpv"]);
    const {data:run,error:runError}=await db.from("sector_source_runs").insert({
-    organization_id:ORG_ID,source_name:SOURCE,importer_key:"worldbank",
+    organization_id:ORG_ID,source_registry_id:sourceRegistryId,source_name:SOURCE,importer_key:"worldbank",
     trigger_type:"scheduled",status:"running",idempotency_key:runKey,
     attempt_number:1,started_at:started,created_by:null
    }).select("id").single();
@@ -145,14 +148,6 @@ export default {
      next_action:"Open the original notice and verify it is still open, deadline, place of performance, eligibility for the bidder's country of registration, local registration, capacity and consortium requirements."
     });
    }
-   const {error:sourceError}=await db.from("sector_source_registry").upsert({
-    organization_id:ORG_ID,created_by:null,sector:"public_sector",
-    source_name:SOURCE,source_type:"official_api",source_url:SOURCE_URL,
-    access_mode:"public_no_key",terms_url:TERMS_URL,enabled:true,
-    health_status:"healthy",last_checked_at:now,last_success_at:now,last_error:null,
-    notes:"System-initiated hourly import queries the newest 200 records from the public World Bank Procurement Notices API using rows/os pagination. Contract awards are excluded from bid-opportunity records; expired notices are retained as expired. Original notice status, deadline and bidder eligibility still require verification. Source dataset is public and attributed to the World Bank; hourly refresh uses a small page."
-   },{onConflict:"organization_id,source_name,source_url"});
-   if(sourceError)throw sourceError;
    let inserted=0;
    for(let i=0;i<rows.length;i+=50) {
     const {data,error}=await db.from("sector_opportunities")
@@ -190,12 +185,6 @@ export default {
     completed_at:new Date().toISOString(),
     next_retry_at:new Date(Date.now()+15*60*1000).toISOString()
    }).eq("id",runId);
-   await db.from("sector_source_registry").upsert({
-    organization_id:ORG_ID,created_by:null,sector:"public_sector",
-    source_name:SOURCE,source_type:"official_api",source_url:SOURCE_URL,
-    access_mode:"public_no_key",terms_url:TERMS_URL,enabled:false,
-    health_status:"degraded",last_checked_at:new Date().toISOString(),last_error:message.slice(0,1000)
-   },{onConflict:"organization_id,source_name,source_url"});
    return Response.json({ok:false,importer:"World Bank",run_id:runId,error:message},{status:502});
   }
  })
