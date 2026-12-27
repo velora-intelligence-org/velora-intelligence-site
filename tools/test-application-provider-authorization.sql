@@ -155,7 +155,7 @@ BEGIN
   SELECT count(*) INTO v_count FROM public.velora_claim_submission_tasks('test-worker-0003',1);
   IF v_count <> 1 THEN RAISE EXCEPTION 'Owner-approved, provider-authorized case was not claimable'; END IF;
 END;
-$audit$;
+$claim_after_approval$;
 
 DO $privileges$
 BEGIN
@@ -173,22 +173,21 @@ begin
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0001',1);
   if v_count <> 0 then raise exception 'Already-claimed browser task was claimed twice'; end if;
   select count(*) into v_count from public.velora_claim_submission_tasks('test-worker-0002',1);
-  if v_count <> 1 then raise exception 'Owner-approved submission task was not claimable'; end if;
+  if v_count <> 0 then raise exception 'Owner-approved submission task was claimed twice'; end if;
   if (select status from public.velora_submission_cases where id='44444444-4444-4444-8444-444444444444') <> 'claimed' then
     raise exception 'Approved submission case was not atomically marked claimed';
   end if;
 end $$;
 
+insert into public.sector_opportunities(id,source_verified,current_status_verification,current_status_checked_at)
+values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true,'verified_open',now());
 insert into public.job_applications(
-insert into public.sector_opportunities(id,current_status_verification,current_status_checked_at)
-values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','verified_open',now());
-insert into public.job_applications(
-  id,organization_id,created_by,role_title,source_opportunity_id,application_route,status,submission_route_verified,
+  id,organization_id,created_by,role_title,portal_provider,source_opportunity_id,application_route,status,submission_route_verified,
   verified_submission_url,cv_document_id,tailored_cv_draft,adapter_verified,adapter_verification_evidence,execution_state
 ) values (
-  :'second_browser_app_id',:'organization_id',:'user_id','Second test role','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Permitted browser workflow','Ready for review',
-  true,'https://jobs.example.test/second','88888888-8888-4888-8888-888888888888','Truthful tailored draft',true,
-  '{"adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"status":"permitted","terms_url":"https://jobs.example.test/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Official provider terms explicitly permit automated application submission.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb,'ready'
+  :'second_browser_app_id',:'organization_id',:'user_id','Second test role','greenhouse','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Permitted browser workflow','Ready for review',
+  true,'https://boards.greenhouse.io/example/jobs/2','88888888-8888-4888-8888-888888888888','Truthful tailored draft',true,
+  '{"provider_key":"lever","tested_submission_url":"https://boards.greenhouse.io/example/jobs/2","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"lever","verified_submission_url":"https://boards.greenhouse.io/example/jobs/2","status":"permitted","terms_url":"https://jobs.lever.co/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Official provider terms explicitly permit automated application submission for this provider.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb,'ready'
 );
 insert into public.velora_submission_cases(
   id,organization_id,created_by,application_type,title,status,submission_route_verified,verified_submission_url
@@ -200,7 +199,7 @@ do $$
 declare v_count integer;
 begin
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0003',1);
-  if v_count <> 1 then raise exception 'New verified routine browser task did not auto-queue without per-application approval'; end if;
+  if v_count <> 0 then raise exception 'Provider-mismatched browser application was enqueued or claimed'; end if;
   select count(*) into v_count from public.velora_claim_submission_tasks('test-worker-0004',1);
   if v_count <> 0 then raise exception 'New submission task bypassed workspace approval'; end if;
   if (select count(*) from public.automation_jobs where task_family='application_submission'
