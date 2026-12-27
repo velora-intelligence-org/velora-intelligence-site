@@ -46,9 +46,9 @@ assert.match(migration, /make_interval\(mins => greatest\(coalesce\(s\.refresh_i
 
 assert.match(reservationMigration, /pg_advisory_xact_lock/);
 assert.match(reservationMigration, /sector_source_ingestion_reservations/);
-assert.match(reservationMigration, /on conflict \\(source_registry_id\\) do update/);
-assert.match(reservationMigration, /reserved_until <= now\\(\\)/);
-assert.match(reservationMigration, /grant execute on function public\\.velora_reserve_source_ingestion/);
+assert.ok(reservationMigration.includes("on conflict (source_registry_id) do update"));
+assert.ok(reservationMigration.includes("reserved_until <= now()"));
+assert.ok(reservationMigration.includes("grant execute on function public.velora_reserve_source_ingestion"));
 assert.match(reset, /set enabled = false,/);
 assert.match(sqlTest, /FAIL: missing source row passed preflight/);
 assert.match(sqlTest, /FAIL: disabled source passed preflight/);
