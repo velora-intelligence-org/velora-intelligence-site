@@ -197,3 +197,26 @@ This is a bounded spot check of eight deployed handlers, not the completed machi
 5. The two Vercel deployment checks are still blocked by the free-tier daily deployment quota; no paid upgrade is authorized or proposed.
 
 No production ACL, RLS policy, function, trigger, row, secret, scheduler, Edge Function, migration, source activation, external submission, merge or deployment was changed by this follow-up.
+
+
+
+## Additional scheduled Edge Function source review (2026-12-27)
+
+Four additional deployed handlers were fetched read-only. All four use the `withSupabase({ auth: "secret:velora_scheduler" }, ...)` wrapper and reject non-POST requests. This is a handler-level scheduler-secret boundary; gateway JWT is disabled for these functions, so the wrapper's secret validation and rotation remain security-critical.
+
+| Function (deployed version) | Observed behavior | Finding / required follow-up |
+|---|---|---|
+| `velora-source-registry-health-check` v8 | Selects disabled, `not_tested` sources for the fixed organization; probes HTTPS URLs; records health metadata only; never enables a source. Credentialed/licensed modes are skipped. | **Policy ambiguity:** the code explicitly includes `access_mode = 'manual'` in the automated probe set and sends HEAD or a one-byte Range request. A manual-only classification should not be treated as permission for automated network access without an explicit rights rule. Confirm that this limited probe is permitted for each affected source; otherwise exclude manual mode. The hostname check blocks literal private IPv4 and local names but does not resolve hostnames to reject DNS answers in private/reserved ranges. |
+| `velora-route-finder` v2 | Reads up to three draft proposals, loads each source URL, fetches HTML/text, extracts an email near application instructions, and updates the proposal route metadata. It sends nothing. | **SSRF hardening required:** URL validation checks HTTPS and a limited set of literal/private host forms, but does not resolve hostnames to reject private/reserved DNS answers; it follows redirects automatically without revalidating each redirect destination. Treat source URLs as untrusted. Require per-hop redirect validation and public-address enforcement (ideally pin the validated destination) before this server-side fetch is relied on. The resulting `route_verified=true` is based on text heuristics, not an independently validated submission endpoint; label it as a candidate route until stronger validation exists. |
+| `velora-proposal-generator` v4 | Scheduler-only service-role worker; claims a candidate, loads its opportunity, calls Gemini, and saves a draft. Prompt explicitly treats listing text as untrusted, prohibits invented credentials/prices/guarantees, and says not to browse/send/sign. | Positive draft-only controls observed. The route is left unverified. Confirm database claim uniqueness/idempotency and ensure generated content remains a draft until the platform's authorized submission workflow independently validates route, eligibility, user authorization and required declarations. |
+| `velora-global-source-connector-engine` v5 | Scheduler-only worker; selects intake rows in `approved_for_testing`; checks rights status, automation flag, auth requirement and permitted action; supports configured RSS/JSON; rejects redirects and non-HTTPS; caps body at 1 MB; deduplicates by organization/source URL; records imported rows with eligibility and current status unverified. | Positive rights/status gates observed. **DNS rebinding hardening required:** it resolves A/AAAA records and rejects private/reserved answers, but then calls `fetch` by hostname rather than pinning the validated address. A DNS answer could change between validation and connection. Validate/pin the actual connection destination or use a hardened egress proxy. Also verify all configured field mappings and source-specific reuse rights before activation. |
+
+### Scope and disposition
+
+These are source-code observations from the deployed versions returned by Supabase on 2026-12-27; they are not runtime penetration tests. The scheduler-secret wrapper is a positive control but does not remove server-side request forgery, DNS rebinding, or source-rights concerns inside the handler.
+
+The four functions above are additional to the eight previously documented handler spot checks. The 32-function gateway-JWT-disabled inventory is still not fully reviewed, and no claim is made that these 12 spot checks constitute a complete Edge Function audit.
+
+**Required next steps:** independently review the SSRF and manual-access findings; add isolated tests for blocked private/reserved DNS answers, redirect-to-private targets, DNS rebinding/connection pinning, and manual-only sources; then review the remaining disabled-JWT handlers. Do not deploy a fix or enable sources as part of this documentation-only change.
+
+No production function, source configuration, scheduler, row, secret, ACL, RLS policy, migration or deployment was changed.
