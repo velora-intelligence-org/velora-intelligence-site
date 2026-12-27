@@ -21,6 +21,7 @@ on:
       - "supabase/tests/source_run_attestation_writer_test.sql"
       - "supabase/tests/source_run_attested_finalizer_test.sql"
       - "supabase/tests/source_run_attested_finalizer_run_binding_test.sql"
+      - "supabase/tests/source_run_attested_finalizer_atomicity_test.sql"
       - "supabase/tests/source_attestation_sql_canonical_test.sql"
       - "supabase/tests/source_attestation_sql_hmac_verifier_test.sql"
       - "supabase/tests/transactional_importer_finalization_test.sql"
