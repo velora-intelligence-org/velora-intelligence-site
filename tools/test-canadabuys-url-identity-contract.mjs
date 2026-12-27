@@ -63,3 +63,12 @@ assert.throws(() => parseAuthorizedCanadaBuysCsv(csv.replace("2027-01-31", "2027
 assert.doesNotThrow(() => parseAuthorizedCanadaBuysCsv(csv.replace("2027-01-31", "2028-02-29")));
 
 console.log("PASS: CanadaBuys authorized five-field CSV and URL-identity contract; catalog fixture contains 52 production columns.");
+
+const endpoint = readFileSync(new URL("../supabase/functions/velora-canadabuys-official-reconcile/index.ts", import.meta.url), "utf8");
+const scopeGate = endpoint.indexOf('outcome:"adapter_scope_incompatible"');
+const datasetFetch = endpoint.indexOf("const dataset=await fetchDataset()");
+const legacyRpcCall = endpoint.indexOf('db.rpc("velora_reconcile_canadabuys_records"');
+assert.ok(scopeGate >= 0, "The production endpoint must retain its explicit incompatible-scope response.");
+assert.ok(datasetFetch > scopeGate, "The source-rights scope gate must execute before any CSV fetch.");
+assert.ok(legacyRpcCall > scopeGate, "The legacy verification RPC must remain unreachable behind the fail-closed gate.");
+assert.match(endpoint.slice(scopeGate, datasetFetch), /No CSV request or reconciliation was performed/);
