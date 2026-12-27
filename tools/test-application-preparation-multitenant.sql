@@ -72,14 +72,16 @@ INSERT INTO public.sector_opportunities(id,organization_id,source_verified,curre
 ('b1000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true,'verified_open',now()),
 ('c1000000-0000-4000-8000-000000000003','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true,'verified_open',now()-interval '8 days'),
 ('d1000000-0000-4000-8000-000000000004','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false,'unverified',NULL),
-('e1000000-0000-4000-8000-000000000005','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true,'verified_open',now());
+('e1000000-0000-4000-8000-000000000005','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true,'verified_open',now()),
+('a1000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'verified_open',now());
 
 INSERT INTO public.job_applications(id,organization_id,created_by,source_opportunity_id,status,source_url,cv_document_id) VALUES
 ('a2000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','a1000000-0000-4000-8000-000000000001','Queued','https://publisher.example/jobs/1','a3000000-0000-4000-8000-000000000001'),
 ('b2000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','b1000000-0000-4000-8000-000000000002','Queued','https://publisher.example/jobs/2','b3000000-0000-4000-8000-000000000002'),
 ('c2000000-0000-4000-8000-000000000003','cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','c1000000-0000-4000-8000-000000000003','Queued','https://publisher.example/jobs/3','c3000000-0000-4000-8000-000000000003'),
 ('d2000000-0000-4000-8000-000000000004','dddddddd-dddd-4ddd-8ddd-dddddddddddd','11111111-1111-4111-8111-111111111111','d1000000-0000-4000-8000-000000000004','Queued','https://publisher.example/jobs/4','d3000000-0000-4000-8000-000000000004'),
-('e2000000-0000-4000-8000-000000000005','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','44444444-4444-4444-8444-444444444444','e1000000-0000-4000-8000-000000000005','Queued','https://publisher.example/jobs/5','e3000000-0000-4000-8000-000000000005');
+('e2000000-0000-4000-8000-000000000005','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','44444444-4444-4444-8444-444444444444','e1000000-0000-4000-8000-000000000005','Queued','https://publisher.example/jobs/5','e3000000-0000-4000-8000-000000000005'),
+('a2000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','a1000000-0000-4000-8000-000000000006','Queued','https://publisher.example/jobs/6','a3000000-0000-4000-8000-000000000006');
 
 INSERT INTO public.application_preparation_jobs(id,organization_id,application_id,status,available_at) VALUES
 ('a4000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a2000000-0000-4000-8000-000000000001','queued','2099-12-31 23:59:59+00'),
@@ -101,13 +103,15 @@ END;
 $requeue$;
 
 DO $claim$
-DECLARE n integer; v_app uuid; v_org uuid;
+DECLARE n integer; v_apps uuid[]; v_orgs uuid[];
 BEGIN
-  SELECT count(*),(array_agg(application_id))[1],(array_agg(organization_id))[1]
-  INTO n,v_app,v_org
+  SELECT count(*),array_agg(application_id),array_agg(organization_id)
+  INTO n,v_apps,v_orgs
   FROM public.velora_claim_application_preparation_jobs(10,'tenant-test-worker');
-  IF n <> 1 OR v_app <> 'a2000000-0000-4000-8000-000000000001' OR v_org <> 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' THEN
-    RAISE EXCEPTION 'Claim crossed opt-in, membership or freshness boundary: n %, app %, org %',n,v_app,v_org;
+  IF n <> 2
+     OR NOT (v_apps @> ARRAY['a2000000-0000-4000-8000-000000000001'::uuid,'a2000000-0000-4000-8000-000000000006'::uuid])
+     OR v_orgs <> ARRAY['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid] THEN
+    RAISE EXCEPTION 'Claim crossed opt-in, membership or freshness boundary: n %, apps %, orgs %',n,v_apps,v_orgs;
   END IF;
   IF EXISTS (SELECT 1 FROM public.application_preparation_jobs WHERE id IN (
     'b4000000-0000-4000-8000-000000000002','c4000000-0000-4000-8000-000000000003',
