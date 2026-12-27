@@ -1,4 +1,5 @@
 name: Transactional importer finalization isolated PostgreSQL tests
+# SQL V1 attestation canonical-byte parity is included in the isolated setup fixture.
 on:
   pull_request:
     branches:
