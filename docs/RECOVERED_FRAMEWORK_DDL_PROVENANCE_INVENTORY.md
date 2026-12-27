@@ -222,3 +222,24 @@ The same catalog pass inspected default ACLs for the `public` schema and schema 
 - Effective `has_table_privilege` checks confirm `MAINTAIN` is true for `anon`, `authenticated`, `service_role` and `postgres` on both target tables.
 
 This reveals a broader default-privilege concern, not just a grant on these two tables. The default ACLs are owner-specific: any remediation must account for both `postgres` and `supabase_admin` object creation paths, and any future migration or platform-managed grant changes. Do not assume a one-time table-level REVOKE will remain effective for future tables or be sufficient for the entire public schema.
+
+
+## Authoritative schema-export recovery procedure (2026-12-27)
+
+Supabase's current documentation identifies the supported CLI route for a schema-only export:
+
+```sh
+supabase db dump --remote="[DATABASE_CONNECTION_STRING]" -f schema.sql
+```
+
+This invokes the Supabase-filtered `pg_dump` path and exports schema definitions without application table data. Do not use a raw `pg_dump` command as a substitute. The connection string is available from the project's Dashboard **Connect** dialog; treat it as a secret and do not paste it into GitHub, chat, issue comments, or logs.
+
+Operational constraints for this recovery:
+- The connected Supabase MCP interface exposes catalog reads and migration-ledger listing, but no schema-dump/export operation. The export therefore cannot be performed through the currently available database connector.
+- The CLI command requires a CLI-capable environment (the Supabase CLI uses Docker for its dump workflow). No such authenticated shell/CLI session is currently connected here.
+- Export only `schema.sql`; do not create a data dump, roles dump, or include application rows for this provenance task.
+- Preserve the original export unchanged and record its SHA-256, export date, project ref, Postgres version, and CLI version in the review record. Store it in a private, access-controlled location; do not commit a full project schema dump to a public repository.
+- Compare the exported definitions with the existing read-only catalog snapshot and the 154-entry migration ledger. The export establishes current schema, not historical migration SQL or the original introduction order. It must not be relabeled as the missing baseline migration.
+- For historical provenance, separately recover the exact applied SQL artifacts or a trustworthy source-control/archive copy from the migration author/runner. A current schema export cannot prove those historical bytes.
+
+**Gate:** obtain a schema-only export through an authenticated CLI environment, then review it privately and extract only the relevant object definitions and dependency evidence into the repository. No production changes are needed or authorized for this step.
