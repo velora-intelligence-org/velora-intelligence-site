@@ -57,3 +57,12 @@ test("Gemini CV fallback is disabled unless the explicit opt-in is exactly true"
  assert.match(source,/shouldUseGeminiCvFallback/);
  assert.match(routing,/return value === "true"/);
 });
+
+test("prepared drafts continue to automated checks; human intervention is limited to genuine exceptions",()=>{
+ const nextAction="Continue automated eligibility, source-freshness, official-route and provider-permission checks. Escalate only missing candidate facts, legally required declarations or signatures, contracts or spending, provider-required human steps, or genuine exceptions. This preparation worker does not submit.";
+ assert.match(source,new RegExp("next_action: \\""+nextAction.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\""));
+ const manual=readFileSync(new URL("../supabase/functions/velora-application-preparer/index.ts",import.meta.url),"utf8");
+ assert.ok(manual.includes(nextAction),"manual preparation endpoint must not reinstate routine review as a gate");
+ assert.doesNotMatch(source,/Review the draft, verify the listing is still open and confirm all eligibility facts/);
+ assert.doesNotMatch(manual,/Review every CV fact and employer requirement/);
+});
