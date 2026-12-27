@@ -43,9 +43,9 @@ Known high-priority chains and overlaps:
 - Recovered framework: #125–129 document and test schema recovery/provenance. This work does not establish that historical production DDL can be replayed.
 - Outbound email: #85 adds mocked route tests; #100 restores platform connection source; production sender remains disabled and live source parity is unresolved.
 - Revenue: #98 contains Paystack/provider-confirmed receipt work; it remains unmerged and no production revenue was found.
-- Other main-based security work includes #114, #115, #117 and #118; each needs its own caller/tenant/CI review.
+- Other main-based security work includes #114, #115, #117 and #118; each needs its own caller/tenant/CI review. PR #147 is a focused CanadaBuys registry alignment branch stacked on the source-rights work. PR #148 is a current-main application authorization replacement for stale PR #91.
 
-This is a partial dependency map, not the final disposition of all 45 PRs. The full per-PR owner, exact diff, exact-head CI, independent review and supersession register for the 45 existing engineering PRs remains L-02.
+This is a partial dependency map, not the final disposition of all 45 PRs. The full per-PR owner, exact diff, exact-head CI, independent review and supersession register for the 45 original engineering PRs plus four newer PRs remains L-02.
 
 ## CI and engineering correction register
 
