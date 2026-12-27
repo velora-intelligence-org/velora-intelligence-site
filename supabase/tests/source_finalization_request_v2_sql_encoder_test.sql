@@ -15,7 +15,7 @@ select is(velora_private.canonical_jsonb_v2('-9007199254740991'::jsonb), '-90071
 select is(velora_private.canonical_jsonb_v2('9007199254740991'::jsonb), '9007199254740991', 'maximum safe integer accepted');
 select throws_ok($$select velora_private.canonical_jsonb_v2('1.25'::jsonb)$$, '22023', 'V2 canonical JSON numbers must be safe integers', 'fractional numbers rejected');
 
-select throws_ok($select velora_private.canonical_jsonb_v2('9007199254740992'::jsonb)$, '22023', 'V2 canonical JSON numbers must be safe integers', 'unsafe integers rejected');
+select throws_ok($$select velora_private.canonical_jsonb_v2('9007199254740992'::jsonb)$$, '22023', 'V2 canonical JSON numbers must be safe integers', 'unsafe integers rejected');
 
 select is(velora_private.canonical_jsonb_v2('1.0'::jsonb), '1', 'decimal spelling of an integer canonicalizes to integer');
 select is(velora_private.canonical_jsonb_v2('"😀"'::jsonb), '"😀"', 'supplementary-plane Unicode is preserved');
