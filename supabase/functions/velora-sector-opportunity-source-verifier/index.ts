@@ -106,6 +106,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   let host = url?.hostname.toLowerCase() || null;
   let verified = false;
   let sourceRegistryId = "";
+  let sourceRunId: string | null = null;
   let closureSignals: string[] = [];
 
   const domains = approvedDomains(String(row.source_name || ""));
@@ -135,6 +136,15 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         row.db, ORG_ID, String(row.source_name || ""), String(registryIdentity.source_url),
         ["title", "source_url"]
       );
+      const { data: sourceRun, error: sourceRunError } = await row.db.from("sector_source_runs").insert({
+        organization_id: ORG_ID, source_registry_id: sourceRegistryId,
+        source_name: String(row.source_name || ""), importer_key: "sector_opportunity_source_verifier",
+        trigger_type: "scheduled", status: "running", idempotency_key: crypto.randomUUID(),
+        attempt_number: 1, started_at: checkedAt, created_by: null,
+        result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), request_type: "source_page_verification" }
+      }).select("id").single();
+      if (sourceRunError) throw sourceRunError;
+      sourceRunId = sourceRun.id;
     } catch (error) {
       return {
         id: row.id, title: row.title, source_name: row.source_name,
@@ -229,16 +239,28 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   }
   const { error } = await row.db.from("sector_opportunities").update(opportunityPatch)
     .eq("id", row.id).eq("organization_id", ORG_ID).eq("source_verified", false);
+  let runUpdateError: unknown = null;
+  if (sourceRunId) {
+    const { error: runError } = await row.db.from("sector_source_runs").update({
+      status: httpStatus === null ? "failed" : "succeeded",
+      fetched_count: 1, candidate_count: 1, inserted_count: 0, duplicate_count: 0,
+      error_count: httpStatus === null ? 1 : 0,
+      error_summary: httpStatus === null ? detail.slice(0, 1000) : null,
+      completed_at: new Date().toISOString(),
+      result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals }
+    }).eq("id", sourceRunId);
+    runUpdateError = runError;
+  }
 
   return {
     id: row.id,
     title: row.title,
     source_name: row.source_name,
-    outcome: error ? "database_update_failed" : outcome,
+    outcome: error ? "database_update_failed" : runUpdateError ? "source_run_persistence_failed" : outcome,
     http_status: httpStatus,
     title_match: titleMatch,
     source_verified: !error && verified,
-    detail: error?.message || detail
+    detail: error?.message || (runUpdateError instanceof Error ? runUpdateError.message : detail)
   };
 }
 
@@ -286,13 +308,13 @@ export default {
     let sourceVerified = 0;
     let updateErrors = 0;
     const results: Record<string, unknown>[] = [];
-    const concurrency = 3;
+    const concurrency = 1;
     const workers = Array.from({ length: concurrency }, async () => {
       while (cursor < pending.length) {
         const row = pending[cursor++];
         const result = await inspect({ ...row, db });
         if (result.source_verified === true) sourceVerified++;
-        if (result.outcome === "database_update_failed") updateErrors++;
+        if (result.outcome === "database_update_failed" || result.outcome === "source_run_persistence_failed") updateErrors++;
         results.push(result);
       }
     });
