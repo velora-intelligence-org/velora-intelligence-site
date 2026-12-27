@@ -1,9 +1,12 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { parseCanadaBuysCsv, reconcileExistingRecords } from "./csv-utils.ts";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
+import { assertGlobalSourceIntakeAllowed } from "../_shared/source-intake-preflight.ts";
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE_ID="74766e20-30b4-48e5-9360-f59a970c10c3";
 const SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
 const CSV_URL="https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv";
+
 const MAX_BYTES=20*1024*1024;
 const BATCH_SIZE=100;
 const json=(body:unknown,status=200)=>Response.json(body,{status});
@@ -41,6 +44,8 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
  const startedAt=new Date().toISOString();const db=ctx.supabaseAdmin;
  let body:{commit?:boolean}={};try{body=await req.json();}catch{/* empty scheduler body is valid */}
  try{
+  const intakeAuthorizationId=await assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,SOURCE_NAME,CSV_URL,["ingest","read_public_records"]);
+  const registryId=await assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL,["title","source_url","deadline","status","reference_number","solicitation_number","publication_date"]);
   const dataset=await fetchDataset();const parsed=parseCanadaBuysCsv(dataset.text);
   const existing=await loadExisting(db);
   const reconciliation=reconcileExistingRecords(existing,parsed.records,Date.now());
@@ -52,7 +57,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
    matched_records:reconciliation.matches.length,verified_open_candidates:openCount,
    verified_not_open_candidates:notOpenCount,unmatched_records:reconciliation.unmatched,
    title_mismatches:reconciliation.titleMismatches,sample_matches:reconciliation.matches.slice(0,10),
-   note:"Dry run only. No records were changed; matching requires a source reference plus a normalized title match."
+   note:"Dry run only. Both source-intake authorization and exact source-registry rights preflight passed; no records were changed.",source_intake_authorization_id:intakeAuthorizationId,source_registry_id:registryId
   });
   let updated=0;let verifiedOpen=0;let verifiedNotOpen=0;
   for(let offset=0;offset<reconciliation.matches.length;offset+=BATCH_SIZE){
@@ -67,7 +72,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
    organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_reconcile",integration_method:"csv",outcome:"connected",
    http_status:dataset.status,content_type:dataset.contentType,probe_bytes:dataset.bytes,error_message:null,
    started_at:startedAt,completed_at:completedAt,
-   metadata:{records_parsed:parsed.records.length,existing_records:existing.length,matched_records:reconciliation.matches.length,
+   metadata:{source_intake_authorization_id:intakeAuthorizationId,source_registry_id:registryId,records_parsed:parsed.records.length,existing_records:existing.length,matched_records:reconciliation.matches.length,
     updated_records:updated,verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
     title_mismatches:reconciliation.titleMismatches,eligibility_verified:false}
   });

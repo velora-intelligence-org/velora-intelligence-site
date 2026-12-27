@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const MAX_BYTES = 262144;
@@ -27,7 +28,8 @@ const SOURCE_DOMAINS: Record<string, string[]> = {
   "hacker news": ["news.ycombinator.com"],
   "ustda": ["ustda.gov"],
   "wordpress jobs": ["jobs.wordpress.net"],
-  "taraba state": ["procurement.tarabastate.gov.ng"]
+  "taraba state": ["procurement.tarabastate.gov.ng"],
+  "south africa national treasury etenders": ["etenders.gov.za"]
 };
 
 function approvedDomains(sourceName: string): string[] {
@@ -104,8 +106,42 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   let detail = "";
   let host = url?.hostname.toLowerCase() || null;
   let verified = false;
+  let sourceRegistryId: string | null = null;
+  let sourceRegistryUrl: string | null = null;
+  let rightsPreflightDenied = false;
 
   const domains = approvedDomains(String(row.source_name || ""));
+  if (url && url.protocol === "https:" && !url.username && !url.password &&
+      domains.length > 0 && isAllowedHost(url.hostname, domains)) {
+    try {
+      const { data: registryRows, error: registryError } = await row.db.from("sector_source_registry")
+        .select("source_url")
+        .eq("organization_id", ORG_ID)
+        .eq("source_name", String(row.source_name || ""))
+        .limit(2);
+      if (registryError) throw registryError;
+      if (!Array.isArray(registryRows) || registryRows.length !== 1) {
+        throw new Error("Exactly one source-registry row is required for this publisher; no request was made.");
+      }
+      sourceRegistryUrl = String(registryRows[0].source_url || "");
+      const registryUrl = new URL(sourceRegistryUrl);
+      if (registryUrl.protocol !== "https:" || !isAllowedHost(registryUrl.hostname, domains)) {
+        throw new Error("The canonical source-registry URL does not match the approved publisher domain; no request was made.");
+      }
+      sourceRegistryId = await assertScheduledSourceAllowed(
+        row.db,
+        ORG_ID,
+        String(row.source_name || ""),
+        sourceRegistryUrl,
+        ["title", "source_url"]
+      );
+    } catch (error) {
+      rightsPreflightDenied = true;
+      outcome = "source_rights_preflight_denied";
+      detail = error instanceof Error ? error.message.slice(0, 400) :
+        "Current source-registry rights preflight denied this publisher request.";
+    }
+  }
   if (!url || url.protocol !== "https:" || url.username || url.password) {
     outcome = "unsafe_or_invalid_url";
     detail = "Only credential-free HTTPS source URLs are eligible for automatic checks.";
@@ -115,6 +151,11 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   } else if (!isAllowedHost(url.hostname, domains)) {
     outcome = "source_domain_not_approved";
     detail = "The URL host does not match the approved domain for this registered source; no network request was made.";
+  } else if (rightsPreflightDenied || !sourceRegistryId) {
+    if (!rightsPreflightDenied) {
+      outcome = "source_rights_preflight_denied";
+      detail = "Current source-registry rights preflight returned no registry identity; no network request was made.";
+    }
   } else {
     try {
       const response = await fetch(url.toString(), {
@@ -174,6 +215,8 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     method: "approved_source_domain_http_title_match",
     outcome,
     source_host: host,
+    source_registry_id: sourceRegistryId,
+    source_registry_url: sourceRegistryUrl,
     http_status: httpStatus,
     content_type: contentType || null,
     title_match: titleMatch,
