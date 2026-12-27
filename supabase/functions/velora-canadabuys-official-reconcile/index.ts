@@ -5,7 +5,7 @@ import { assertGlobalSourceIntakeAllowed } from "../_shared/source-intake-prefli
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE_ID="74766e20-30b4-48e5-9360-f59a970c10c3";
 const INTAKE_SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
-const REGISTRY_REGISTRY_SOURCE_NAME="CanadaBuys federal tender opportunities";
+const REGISTRY_SOURCE_NAME="CanadaBuys federal tender opportunities";
 const REGISTRY_PERMITTED_FIELDS=["notice_title","buyer","publication_date","closing_date","notice_url"];
 const CSV_URL="https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv";
 
