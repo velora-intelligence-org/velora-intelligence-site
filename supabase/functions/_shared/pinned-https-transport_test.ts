@@ -311,7 +311,7 @@ Deno.test("keeps encoded path delimiters inside the request target", async () =>
     read: async (buffer: Uint8Array) => {
       if (responseSent) return null;
       responseSent = true;
-      const bytes = encoder.encode("HTTP/1.1 200 OK\\r\\nContent-Length: 0\\r\\n\\r\\n");
+      const bytes = encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
       buffer.set(bytes);
       return bytes.length;
     },
@@ -320,20 +320,20 @@ Deno.test("keeps encoded path delimiters inside the request target", async () =>
     connect: async () => fakeSocket(() => {}),
     startTls: async () => tls,
   });
-  assertEquals(request.startsWith("GET /safe%0d%0aInjected:%20yes?x=%0d%0a HTTP/1.1\\r\\n"), true);
-  assertEquals(request.includes("\\r\\nInjected:"), false);
-  assertEquals((request.match(/\\r\\nHost:/g) || []).length, 1);
+  assertEquals(request.startsWith("GET /safe%0d%0aInjected:%20yes?x=%0d%0a HTTP/1.1\r\n"), true);
+  assertEquals(request.includes("\r\nInjected:"), false);
+  assertEquals((request.match(/\r\nHost:/g) || []).length, 1);
 });
 
 
 Deno.test("rejects control bytes in HTTP response header and chunk trailer values", () => {
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\\r\\nX-Test: safe\\x01unsafe\\r\\nContent-Length: 0\\r\\n\\r\\n"),
+    () => parse("HTTP/1.1 200 OK\r\nX-Test: safe\\x01unsafe\r\nContent-Length: 0\r\n\r\n"),
     Error,
     "header syntax",
   );
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n0\\r\\nX-Test: safe\\x7funsafe\\r\\n\\r\\n"),
+    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Test: safe\\x7funsafe\r\n\r\n"),
     Error,
     "trailers",
   );
