@@ -8,6 +8,7 @@ set search_path = ''
 as $function$
 declare
   v_payment_evidence jsonb;
+  v_order public.store_orders%rowtype;
 begin
   -- A verified receipt is immutable. Corrections require a separate reversal or
   -- adjustment entry so the original payment evidence remains auditable.
@@ -46,8 +47,21 @@ begin
          or v_payment_evidence->>'provider' is distinct from 'Paystack'
          or v_payment_evidence->>'verification' is distinct from 'server_to_server_success'
          or v_payment_evidence->>'paystack_domain' is distinct from 'live'
-         or nullif(v_payment_evidence->>'transaction_id', '') is null then
+         or nullif(v_payment_evidence->>'transaction_id', '') is null
+         or nullif(v_payment_evidence->>'amount_minor', '') is null
+         or v_payment_evidence->>'currency' is distinct from new.currency_code then
         raise exception 'Service-role receipt verification requires a matching live Paystack order and transaction evidence';
+      end if;
+
+      select * into v_order
+      from public.store_orders o
+      where o.id = new.store_order_id
+        and o.paystack_reference = new.payment_reference
+        and o.status = 'paid'
+        and o.currency_code = new.currency_code
+        and o.amount_kobo::numeric = (v_payment_evidence->>'amount_minor')::numeric;
+      if not found then
+        raise exception 'Paystack receipt does not match a paid store order, reference, amount and currency';
       end if;
 
       new.verified_at := now();
