@@ -90,6 +90,8 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/source-intake-preflight_test.ts
       - name: Type-check strict global source destination policy
         run: deno check --no-lock supabase/functions/_shared/global-source-destination-policy.ts
+      - name: Type-check strict global source destination policy tests
+        run: deno check --no-lock supabase/functions/_shared/global-source-destination-policy_test.ts
       - name: Test strict global source destination policy
         run: deno test --no-check supabase/functions/_shared/global-source-destination-policy_test.ts
       - name: Type-check DNS-pinned HTTPS transport
