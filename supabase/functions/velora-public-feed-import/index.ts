@@ -100,8 +100,14 @@ Deno.serve(async (req) => {
     const organizationId = membership.organization_id;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!serviceRoleKey) return Response.json({ error: "Trusted source-registry writer is unavailable." }, { status: 503, headers: cors });
-    const registryDb = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    registryDb = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
     await assertScheduledSourceAllowed(registryDb, organizationId, SOURCE_NAME, FEED_URL,
+  const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
+   organization_id:organizationId,source_registry_id:sourceRegistryId,source_name:SOURCE_NAME,
+   importer_key:"ustda_manual_import",trigger_type:"manual",status:"running",
+   idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:new Date().toISOString(),created_by:userData.user.id
+  }).select("id").single();
+  if(sourceRunError)throw sourceRunError;sourceRunId=sourceRun.id;
       ["title","description","link","pubDate"]);
 
     const response = await fetch(FEED_URL, {
@@ -161,6 +167,12 @@ Deno.serve(async (req) => {
       if (error) throw error;
       saved = data?.length ?? 0;
     }
+    const { error: runUpdateError } = await registryDb.from("sector_source_runs").update({
+      status: "succeeded", fetched_count: itemBlocks.length, candidate_count: rows.length,
+      inserted_count: saved, duplicate_count: Math.max(0, rows.length - saved),
+      completed_at: new Date().toISOString(), result_summary: { feed_items_examined: itemBlocks.length }
+    }).eq("id", sourceRunId);
+    if (runUpdateError) throw runUpdateError;
     return Response.json({
       ok: true,
       source: SOURCE_NAME,
