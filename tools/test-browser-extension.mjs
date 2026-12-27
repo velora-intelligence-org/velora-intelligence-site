@@ -14,6 +14,8 @@ const packageEndpoint = read("supabase/functions/velora-browser-application-pack
 const adapters = read("browser-extension/portal-adapters.js");
 const queueEndpoint = read("supabase/functions/velora-browser-agent-queue/index.ts");
 const consolePage = read("browser-agent-console.html");
+const submissionHub = read("submission-hub.html");
+const submissionQueue = read("supabase/functions/velora-submission-agent-queue/index.ts");
 const queueMigration = read("supabase/migrations/20261220231500_durable_browser_execution_queue.sql");
 const receiptMigration = read("supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql");
 
@@ -132,7 +134,9 @@ test("portal agent flags receipt-page candidates without self-certifying submiss
   assert.match(agent, /receiptCandidate/);
   assert.match(background, /receiptCandidate/);
   assert.match(consolePage, /latestReport\.receiptCandidate/);
-  assert.match(consolePage, /Record detected receipt/);
+  assert.match(consolePage, /Record receipt candidate \(unverified\)/);
+  assert.match(consolePage, /sendReport\("receipt_candidate"/);
+  assert.doesNotMatch(consolePage, /sendReport\("receipt_detected"/);
 });
 
 test("unified submission cases normalize jobs, grants, tenders, freelance and suppliers", () => {
@@ -222,4 +226,22 @@ test("worker receipt observations remain unverified candidates, never confirmed 
   assert.match(queueEndpoint, /receipt_candidate/);
   assert.doesNotMatch(queueEndpoint, /const allowed=\[.*receipt_detected/);
   assert.match(background, /outcome = "receipt_candidate"/);
+});
+
+test("both submission consoles record portal confirmations only as unverified candidates", () => {
+  for (const page of [consolePage, submissionHub]) {
+    assert.match(page, /Record receipt candidate \\(unverified\\)/);
+    assert.match(page, /receipt_candidate/);
+    assert.doesNotMatch(page, /report\\("receipt_detected"/);
+    assert.match(page, /receipt-phrase/);
+    assert.match(page, /confirmation_phrase/);
+  }
+});
+
+test("unified submission queue loads the authenticated profile before building its package", () => {
+  const profileRead = submissionQueue.indexOf('from("application_profiles").select("full_name,email,phone,location")');
+  const packageBuild = submissionQueue.indexOf("const pkg={");
+  assert.ok(profileRead >= 0 && packageBuild > profileRead, "profile must be fetched before package construction");
+  assert.match(submissionQueue, /if\(profileError\)return reply/);
+  assert.match(submissionQueue, /fullName:profile\?\.full_name/);
 });
