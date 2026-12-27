@@ -2,22 +2,26 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
-const ORIGIN = "https://odorhenry002.github.io";
-const cors = {
-  "Access-Control-Allow-Origin": ORIGIN,
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
-};
-const reply = (status: number, body: Record<string, unknown>) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const ALLOWED_ORIGINS = new Set([
+  "https://odorhenry002.github.io",
+  "https://velora-intelligence-site.vercel.app",
+]);
 const clean = (v: unknown, max = 1000) => String(v ?? "").trim().slice(0, max);
 const validUrl = (v: string) => { try { const u = new URL(v); return u.protocol === "https:"; } catch { return false; } };
 
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin") || "";
+  const cors = {
+    "Access-Control-Allow-Origin": ALLOWED_ORIGINS.has(origin) ? origin : "null",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+  const reply = (status: number, body: Record<string, unknown>) =>
+    new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  if (!ALLOWED_ORIGINS.has(origin)) return reply(403, { error: "Origin not allowed" });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply(405, { error: "POST required" });
-  if (req.headers.get("origin") !== ORIGIN) return reply(403, { error: "Origin not allowed" });
 
   const url = Deno.env.get("SUPABASE_URL") || "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
