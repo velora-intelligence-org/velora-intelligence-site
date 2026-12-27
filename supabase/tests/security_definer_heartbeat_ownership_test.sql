@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 -- Fixture-only PostgreSQL 17 contract test. This reproduces the current
 -- heartbeat authorization predicate and a claimant-bound candidate guard.
 -- It does not connect to Supabase or modify production objects.
@@ -7,7 +7,7 @@ begin;
 do $roles$
 begin
   if not exists(select 1 from pg_roles where rolname='authenticated') then
-    create role authenticated nologin;
+    execute 'create role authenticated nologin';
   end if;
 end
 $roles$;
@@ -41,7 +41,7 @@ create policy automation_jobs_select_member on public.automation_jobs
     where m.organization_id=automation_jobs.organization_id
       and m.user_id=auth.uid()));
 grant usage on schema public to authenticated;
-grant select on public.automation_jobs to authenticated;
+grant select on public.organization_members,public.automation_jobs to authenticated;
 
 create function public.heartbeat_current(p_job_id uuid,p_worker_id text)
 returns boolean language plpgsql security definer set search_path=''
@@ -95,34 +95,36 @@ values('cccccccc-cccc-4ccc-8ccc-cccccccccccc',
 -- row under the current member SELECT policy, including its worker ID.
 set role authenticated;
 select set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
-do $visibility$
-declare v_worker text;
+do $test$
 begin
-  select locked_by into v_worker from public.automation_jobs
-  where id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-  if v_worker is distinct from 'worker-user-a' then
+  if not exists(select 1 from public.automation_jobs
+    where id='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+      and locked_by='worker-user-a') then
     raise exception 'FAIL: same-organization member could not see fixture worker ID';
   end if;
+
+  -- Current production predicate accepts B's heartbeat for A's task.
+  if not public.heartbeat_current(
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc','worker-user-a'
+  ) then
+    raise exception 'FAIL: expected current predicate to permit reproduced heartbeat';
+  end if;
+
+  -- Claimant-bound predicate must reject B.
+  if public.heartbeat_claimant_bound(
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc','worker-user-a'
+  ) then
+    raise exception 'FAIL: claimant-bound predicate accepted another member';
+  end if;
+
+  perform set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+  if not public.heartbeat_claimant_bound(
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc','worker-user-a'
+  ) then
+    raise exception 'FAIL: claimant-bound predicate rejected the actual claimant';
+  end if;
 end
-$visibility$;
-
--- The current production predicate accepts B's heartbeat for A's task.
-select case when public.heartbeat_current(
- 'cccccccc-cccc-4ccc-8ccc-cccccccccccc','worker-user-a'
-) then 'PASS: reproduced cross-member heartbeat on current predicate'
-else raise_exception('FAIL: expected current predicate to permit reproduced heartbeat') end;
-
--- The claimant-bound predicate must reject B and accept A.
-select case when not public.heartbeat_claimant_bound(
- 'cccccccc-cccc-4ccc-8ccc-cccccccccccc','worker-user-a'
-) then 'PASS: claimant-bound predicate rejects other workspace member'
-else raise_exception('FAIL: claimant-bound predicate accepted other member') end;
-
-select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
-select case when public.heartbeat_claimant_bound(
- 'cccccccc-cccc-4ccc-8ccc-cccccccccccc','worker-user-a'
-) then 'PASS: claimant-bound predicate accepts actual claimant'
-else raise_exception('FAIL: claimant-bound predicate rejected claimant') end;
+$test$;
 
 reset role;
 rollback;
