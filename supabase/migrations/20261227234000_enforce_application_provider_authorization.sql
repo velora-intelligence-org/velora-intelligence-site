@@ -283,6 +283,38 @@ revoke all on function public.velora_claim_submission_tasks(text,integer) from p
 grant execute on function public.velora_claim_submission_tasks(text,integer) to authenticated;
 
 
+-- Application and submission-case records are personal work products.
+-- Organization membership alone must not let another member replace a CV, alter
+-- tailored content, change the owner, or mutate a submission case.
+CREATE OR REPLACE FUNCTION public.velora_guard_personal_application_ownership()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path=''
+AS $function$
+BEGIN
+  IF coalesce(auth.role(),'') IN ('anon','authenticated') THEN
+    IF auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM OLD.created_by THEN
+      RAISE insufficient_privilege USING message='Only the application owner may update this record';
+    END IF;
+    IF NEW.created_by IS DISTINCT FROM OLD.created_by
+       OR NEW.organization_id IS DISTINCT FROM OLD.organization_id THEN
+      RAISE insufficient_privilege USING message='Application ownership and workspace binding are immutable';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS velora_guard_job_application_owner ON public.job_applications;
+CREATE TRIGGER velora_guard_job_application_owner
+BEFORE UPDATE ON public.job_applications
+FOR EACH ROW EXECUTE FUNCTION public.velora_guard_personal_application_ownership();
+
+DROP TRIGGER IF EXISTS velora_guard_submission_case_owner ON public.velora_submission_cases;
+CREATE TRIGGER velora_guard_submission_case_owner
+BEFORE UPDATE ON public.velora_submission_cases
+FOR EACH ROW EXECUTE FUNCTION public.velora_guard_personal_application_ownership();
+
 -- Owner/admin decisions are committed with their audit event in one transaction.
 -- Atomically record an application-task approval decision and its audit event.
 -- This migration must be tested in staging before any production application.
