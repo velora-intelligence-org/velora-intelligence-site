@@ -49,3 +49,5 @@ values
 \ir transactional_importer_finalization_test.sql
 \ir ../migrations/20261226170000_fail_closed_importer_finalization_gate.sql
 \ir importer_finalization_fail_closed_gate_test.sql
+\ir ../migrations/20261226180000_add_private_source_attestation_canonical_encoder.sql
+\ir source_attestation_sql_canonical_test.sql
