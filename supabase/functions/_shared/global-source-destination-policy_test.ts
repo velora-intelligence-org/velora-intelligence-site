@@ -23,6 +23,51 @@ Deno.test("rejects IPv4 private, shared, loopback, link-local and special-use ra
   }
 });
 
+Deno.test("rejects first and last addresses of every IPv4 deny prefix", () => {
+  const deniedBoundaries = [
+    ["0.0.0.0", "0.255.255.255"],
+    ["10.0.0.0", "10.255.255.255"],
+    ["100.64.0.0", "100.127.255.255"],
+    ["127.0.0.0", "127.255.255.255"],
+    ["169.254.0.0", "169.254.255.255"],
+    ["172.16.0.0", "172.31.255.255"],
+    ["192.0.0.0", "192.0.0.255"],
+    ["192.0.2.0", "192.0.2.255"],
+    ["192.88.99.0", "192.88.99.255"],
+    ["192.168.0.0", "192.168.255.255"],
+    ["198.18.0.0", "198.19.255.255"],
+    ["198.51.100.0", "198.51.100.255"],
+    ["203.0.113.0", "203.0.113.255"],
+    ["224.0.0.0", "239.255.255.255"],
+    ["240.0.0.0", "255.255.255.255"],
+  ];
+  for (const [first, last] of deniedBoundaries) {
+    assertEquals(isGloballyRoutableDestination(first), false, `first: ${first}`);
+    assertEquals(isGloballyRoutableDestination(last), false, `last: ${last}`);
+  }
+});
+
+Deno.test("accepts representative IPv4 addresses immediately outside deny prefixes", () => {
+  const accepted = [
+    "1.0.0.0", "9.255.255.255", "11.0.0.0",
+    "100.63.255.255", "100.128.0.0",
+    "126.255.255.255", "128.0.0.0",
+    "169.253.255.255", "169.255.0.0",
+    "172.15.255.255", "172.32.0.0",
+    "191.255.255.255", "192.0.1.0",
+    "192.0.1.255", "192.0.3.0",
+    "192.88.98.255", "192.88.100.0",
+    "192.167.255.255", "192.169.0.0",
+    "198.17.255.255", "198.20.0.0",
+    "198.51.99.255", "198.51.101.0",
+    "203.0.112.255", "203.0.114.0",
+    "223.255.255.255",
+  ];
+  for (const address of accepted) {
+    assertEquals(isGloballyRoutableDestination(address), true, address);
+  }
+});
+
 Deno.test("rejects IPv6 non-global, translation, transition and special-use ranges", () => {
   const denied = [
     "::", "::1", "::ffff:8.8.8.8", "64:ff9b::808:808",
