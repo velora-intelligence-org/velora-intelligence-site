@@ -149,7 +149,7 @@ EVIDENCE: ${String(opp.evidence_excerpt || "").slice(0,1200)}`;
         if (saveErr || !saved?.length) throw new Error("Draft save failed or application state changed: " + (saveErr?.message || "no row updated"));
         const { error: queueErr } = await db.from("application_preparation_jobs").update({
           status: "ready", locked_at: null, locked_by: null, last_error: null, updated_at: new Date().toISOString()
-        }).eq("id", job.job_id).eq("status", "preparing").eq("locked_by", worker);
+        }).eq("id", job.job_id).eq("organization_id", job.organization_id).eq("status", "preparing").eq("locked_by", worker);
         if (queueErr) throw new Error("Draft saved but queue status update failed: " + queueErr.message);
         try {
           await db.from("application_provider_capacity_events").insert({
@@ -174,7 +174,7 @@ EVIDENCE: ${String(opp.evidence_excerpt || "").slice(0,1200)}`;
           status: terminal ? "failed" : "queued",
           available_at: retryAt || new Date().toISOString(),
           locked_at: null, locked_by: null, last_error: message, updated_at: new Date().toISOString()
-        }).eq("id", job.job_id).eq("status", "preparing").eq("locked_by", worker);
+        }).eq("id", job.job_id).eq("organization_id", job.organization_id).eq("status", "preparing").eq("locked_by", worker);
         const eventType = quota ? "quota_exhausted" : temporaryDemand ? "temporary_capacity_error" : "permanent_error";
         try {
           await db.from("application_provider_capacity_events").insert({
