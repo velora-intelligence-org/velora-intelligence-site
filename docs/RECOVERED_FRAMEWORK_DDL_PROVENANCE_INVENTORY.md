@@ -292,3 +292,45 @@ This census supersedes the earlier sentence in the preceding section that said o
 ### Disposition
 
 Treat this as a public-schema privilege-hardening workstream, not a targeted two-table fix. The next safe engineering step is an isolated PostgreSQL test fixture that captures the intended role/table privilege matrix and owner-specific default ACL behavior. Before writing a revoke migration, enumerate application dependencies on every affected grant, review the Supabase platform-managed defaults with the project owner, and validate API/RPC behavior in a disposable environment. No production privileges, default ACLs, functions, policies, rows, or schema objects were changed by this census.
+
+
+## Supabase default-privilege interpretation and execution-path correction (2026-12-27)
+
+This section supersedes any earlier wording in this inventory that treats the `supabase_admin` default ACL as an application-owned setting that should be revoked, or implies that `anon` and `authenticated` can connect directly to PostgreSQL.
+
+### Platform documentation
+
+Supabase's current documentation distinguishes the defaults by object creator:
+
+- [Securing your API: default privileges and revocation](https://supabase.com/docs/guides/api/securing-your-api) explains that when automatic table exposure is disabled, the non-RLS table privileges `TRUNCATE`, `REFERENCES`, `TRIGGER`, and (PostgreSQL 17+) `MAINTAIN` can still remain in default privileges. The Data API does not use those privileges directly, although SQL executing under an API role may.
+- [Supabase Postgres roles](https://supabase.com/docs/guides/database/postgres/roles) documents `anon` and `authenticated` as PostgREST execution roles, not direct-login database users.
+- [Supabase KB: supabase_admin default privileges](https://supabase.com/kb/troubleshooting/cant-change-the-default-privileges-of-supabase_admin-in-the-public-schema-448af9) explains that `supabase_admin` owns platform-managed defaults and these are not an application-level default-ACL remediation target.
+- [Database functions security guidance](https://supabase.com/docs/guides/database/functions) recommends `SECURITY INVOKER` by default and careful review of every `SECURITY DEFINER` function, including explicit authorization and execution grants.
+
+### Additional live catalog verification
+
+A read-only owner-attribution query found that all **150 inspected public ordinary/partitioned tables are owned by `postgres`**. The effective privilege counts by owner therefore remain:
+
+| API role | Tables owned by postgres | TRUNCATE | REFERENCES | TRIGGER | MAINTAIN |
+|---|---:|---:|---:|---:|---:|
+| anon | 150 | 68 | 68 | 68 | 68 |
+| authenticated | 150 | 87 | 87 | 87 | 87 |
+| service_role | 150 | 150 | 150 | 150 | 150 |
+
+The `postgres` default ACL currently includes `D`, `x`, `t`, and `m` for `anon` and `authenticated` on new public tables, while the default ACL does not grant ordinary row CRUD to those roles. This is consistent with Supabase's documented behavior when automatic exposure of new tables is disabled: the residual non-RLS privileges may remain. The variation in effective grants on existing tables shows that per-object ACLs have also been changed on some tables.
+
+The `supabase_admin` default ACL is present in the catalog, but none of the 150 inspected public tables is currently owned by `supabase_admin`. Do not propose changing its platform-managed defaults. If a future public object is created by that role, treat its grants as platform-managed and escalate through supported Supabase guidance rather than issuing speculative ALTER DEFAULT PRIVILEGES statements.
+
+A separate read-only scan of public `SECURITY INVOKER` function definitions found no candidate containing the literal patterns `TRUNCATE`, `EXECUTE`, or `format(`. This is a bounded text scan, not proof that no unsafe execution path exists: indirect calls, obfuscated/dynamically assembled SQL, other schemas, extension functions and other execution contexts remain outside its coverage.
+
+The ten previously identified `SECURITY DEFINER` functions that reference the two opportunity tables are owned by `postgres`, executable by `authenticated`, not executable by `anon`, set an empty search path, and explicitly reject a null `auth.uid()`. Because they execute with the owner's privileges, their internal table operations do not run with the caller's table grants. They still require independent per-function review for tenant/ownership predicates, argument validation, and indirect calls; the catalog grants alone do not establish a vulnerability.
+
+### Corrected remediation boundary
+
+1. Do not attempt to change `supabase_admin` platform-managed defaults.
+2. Review and, if approved, narrow only the `postgres`-owned default privileges using Supabase's documented procedure. Preserve the intended explicit per-table Data API grants; default ACL changes affect future objects only.
+3. For existing tables, derive a per-table least-privilege matrix from actual application routes and policies before revoking any grants. Do not blanket-revoke ordinary row permissions.
+4. Test the post-change `postgres` defaults and a newly created postgres-owned probe table in an isolated PostgreSQL 17/Supabase environment. Separately test actual PostgREST/RPC reachability; do not infer it from `has_table_privilege`.
+5. Do not claim an exploit path unless a reachable execution route is demonstrated in a disposable environment.
+
+No production privileges, default ACLs, functions, policies, rows, or schema objects were changed by this follow-up.
