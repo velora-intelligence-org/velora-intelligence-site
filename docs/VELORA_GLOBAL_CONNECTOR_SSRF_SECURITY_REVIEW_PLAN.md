@@ -59,3 +59,9 @@ This is **not yet a complete, automatically synchronized registry policy** and d
 ## Explicit non-claims
 
 This document does not implement DNS pinning, prove Supabase Edge Runtime socket permissions, establish complete IP-range coverage, or authorize production changes. The current connector remains vulnerable until a reviewed transport implementation and its runtime tests land.
+
+## Supabase Edge Runtime TCP/TLS probe (2026-12-27)
+
+An isolated integration probe has been added under `supabase/tests/edge-runtime-tcp-probe/`. Its CI harness starts the official Supabase Edge Runtime container, runs the probe as a user worker, and connects to a loopback TLS test server by numeric IP while verifying the certificate for the original DNS hostname (`source.test`) and checking the HTTP Host header. The test CA and server certificate are generated ephemerally by the harness; no production secrets or services are used.
+
+The probe is deliberately a **runtime capability test**, not the production transport implementation. It does not yet test DNS answer pinning end-to-end, production destination-policy integration, redirect handling, complete HTTP framing, timeout/size enforcement, or DNS-rebinding resistance. The CI result must be observed before claiming runtime compatibility. Passing this probe would justify continuing with the transport implementation, not approve deployment or source activation.
