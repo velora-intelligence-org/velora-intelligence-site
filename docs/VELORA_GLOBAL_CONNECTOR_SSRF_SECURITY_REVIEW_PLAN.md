@@ -1,6 +1,6 @@
 # Global Source Connector SSRF Security Review Plan
 
-Status: **BLOCKED — candidate DNS-pinned transport implemented on the draft PR; runtime integration and independent security review are still required. No production deployment or activation is authorized.**
+Status: **BLOCKED — candidate DNS-pinned transport and controlled Supabase Edge Runtime integration tests are implemented and passing CI; independent security review and further production-specific validation remain required. No production deployment or activation is authorized.**
 
 Scope: `supabase/functions/velora-global-source-connector-engine/index.ts` on the CanadaBuys alignment branch. The current implementation resolves a hostname, checks returned A/AAAA strings with ad-hoc predicates, then calls ordinary `fetch(url)`. The DNS result checked by the application is therefore not cryptographically or transport-bound to the address used by the HTTP connection. This leaves a DNS-rebinding / time-of-check-to-time-of-use gap.
 
@@ -58,7 +58,7 @@ This is **not yet a complete, automatically synchronized registry policy** and d
 
 ## Explicit non-claims
 
-This document does not implement DNS pinning, prove Supabase Edge Runtime socket permissions, establish complete IP-range coverage, or authorize production changes. The current connector remains vulnerable until a reviewed transport implementation and its runtime tests land.
+This document does not establish complete IP-range coverage, verify DNS behavior against production resolvers, prove production egress routing to arbitrary external addresses, or authorize production changes. The candidate transport remains blocked until independent security review, complete rebinding/timeout/framing coverage, and staged operational verification are complete.
 
 
 ## Candidate pinned transport implementation (2026-12-27)
@@ -73,12 +73,12 @@ A candidate transport now exists in `supabase/functions/_shared/pinned-https-tra
 - Connect, TLS, DNS, response-idle and total deadlines are bounded. Responses are capped at 1 MB plus a 32 KB header allowance.
 - HTTP/1.1 response parsing rejects duplicate headers, obsolete folded headers, ambiguous Transfer-Encoding/Content-Length, unsupported transfer/content encodings, malformed or truncated chunk framing, invalid Content-Length, oversized bodies, and non-UTF-8 source bodies.
 
-The parser has focused Deno regression tests. A first full validation run on commit `1eba6728d7bf3562851b106a3438d7b8d0a67812` passed all six CI jobs, including the transport type-check and six HTTP framing tests. A subsequent DNS fail-closed change and expanded runtime harness are on newer commits and still require fresh CI.
+The parser has focused Deno regression tests. The full validation run **#1758** (`52156313354`) passed all six jobs on commit `e7c2e9cb2ef4387d332a42c2456bf5f456e6cec7`. This includes the DNS fail-closed change, transport type-check, six HTTP framing tests, and expanded Supabase Edge Runtime integration harness.
 
-The Edge Runtime harness is being expanded to invoke the actual candidate transport using injected DNS/socket fixtures. It is designed to assert that the transport selects only the validated numeric address, retains the original TLS hostname, rejects a mismatched certificate, blocks mixed public/private DNS answers before connection, and fails closed on resolver errors. The fixture connector maps the validated test IP to a local TLS listener; therefore this test validates transport control flow and TLS behavior, not a live production DNS resolver or a real external socket route.
+The Edge Runtime harness invokes the candidate transport using injected DNS/socket fixtures. It asserts that the transport selects only the validated numeric address, retains the original TLS hostname, rejects a mismatched certificate, blocks mixed public/private DNS answers before connection, and fails closed on resolver errors. The fixture connector maps the validated test IP to a local TLS listener; therefore this validates transport control flow and TLS behavior inside the Supabase Edge Runtime, not a live production DNS resolver or a real external socket route.
 
 ## Supabase Edge Runtime TCP/TLS probe (2026-12-27)
 
-An isolated integration probe has been added under `supabase/tests/edge-runtime-tcp-probe/`. Its CI harness starts the official Supabase Edge Runtime container, runs the probe as a user worker, and connects to a loopback TLS test server by numeric IP while verifying the certificate for the original DNS hostname (`source.test`) and checking the HTTP Host header. The test CA and server certificate are generated ephemerally by the harness; no production secrets or services are used.
+An isolated integration probe under `supabase/tests/edge-runtime-tcp-probe/` starts the official Supabase Edge Runtime container and runs the candidate transport against a local TLS fixture. The harness verifies numeric destination selection, original-hostname certificate verification, Host header handling, mismatch rejection, mixed public/private DNS rejection, and resolver-error fail-closed behavior. The test CA and server certificate are generated ephemerally; no production secrets or services are used.
 
-The probe is deliberately a **runtime capability test**, not the production transport implementation. It does not yet test DNS answer pinning end-to-end, production destination-policy integration, redirect handling, complete HTTP framing, timeout/size enforcement, or DNS-rebinding resistance. The CI result must be observed before claiming runtime compatibility. Passing this probe would justify continuing with the transport implementation, not approve deployment or source activation.
+The probe is deliberately a **controlled integration test**, not a production egress test. Its resolver and connector are injected so it can deterministically test the transport's address selection and TLS identity without contacting external systems. HTTP framing and bounded response handling have separate Deno tests. Remaining gaps include real DNS resolver behavior, live external socket pinning, more exhaustive malformed-response fuzzing, timeout/cancellation edge cases, independent security review, and staged production verification. Passing CI does not approve deployment or source activation.
