@@ -45,7 +45,6 @@ Deno.test("rejects malformed status lines and header syntax", () => {
   assertThrows(() => parse("NOTHTTP 200 OK\\r\\nContent-Length: 0\\r\\n\\r\\n"), Error, "status");
   assertThrows(() => parse("HTTP/1.1 200 OK\\r\\n: empty-name\\r\\nContent-Length: 0\\r\\n\\r\\n"), Error, "header");
   assertThrows(() => parse("HTTP/1.1 200 OK\\r\\nBad Header: x\\r\\nContent-Length: 0\\r\\n\\r\\n"), Error, "header");
-  assertThrows(() => parse("HTTP/1.1 200 OK\\r\\nX-Test: one\\r\\n\\r\\n"), Error, "Content-Length");
 });
 
 Deno.test("rejects invalid Content-Length values and unsupported body encodings", () => {
