@@ -328,12 +328,12 @@ Deno.test("keeps encoded path delimiters inside the request target", async () =>
 
 Deno.test("rejects control bytes in HTTP response header and chunk trailer values", () => {
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\r\nX-Test: safe\\x01unsafe\r\nContent-Length: 0\r\n\r\n"),
+    () => parse("HTTP/1.1 200 OK\r\nX-Test: safe\x01unsafe\r\nContent-Length: 0\r\n\r\n"),
     Error,
     "header syntax",
   );
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Test: safe\\x7funsafe\r\n\r\n"),
+    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Test: safe\x7funsafe\r\n\r\n"),
     Error,
     "trailers",
   );
