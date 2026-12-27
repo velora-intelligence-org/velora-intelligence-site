@@ -78,11 +78,12 @@ test("PostgreSQL regression fixture covers forged insert, member denial, trusted
   assert.match(sqlTest, /owner review audit evidence missing/);
 });
 
-test("interactive importers use a service-role writer for trusted source-registry metadata", () => {
+test("interactive importers preflight reviewed source rights and never self-register or self-enable sources", () => {
   for (const source of registryWriters) {
     assert.match(source, /SUPABASE_SERVICE_ROLE_KEY/);
-    assert.match(source, /registryDb\.from\(["']sector_source_registry["']\)/);
-    assert.doesNotMatch(source, /\bdb\.from\(["']sector_source_registry["']\)/);
+    assert.match(source, /registryDb\s*=\s*createClient/);
+    assert.match(source, /assertScheduledSourceAllowed/);
+    assert.doesNotMatch(source, /\.from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/);
   }
 });
 
