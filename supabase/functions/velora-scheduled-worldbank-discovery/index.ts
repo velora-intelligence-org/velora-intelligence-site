@@ -1,6 +1,6 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { captureRunLedgerFailure } from "../velora-scheduled-ted-discovery/run-ledger.ts";
-import { sha256ResponseBytes } from "../_shared/source-run-attestation.ts";
+import { sha256ResponseBytes, signSourceRunManifest, sourceRunManifestFields } from "../_shared/source-run-attestation.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API_BASE = "https://search.worldbank.org/api/v2/procnotices";
@@ -87,11 +87,14 @@ export default {
    const skip=0;
    const records:Record<string,unknown>[]=[];
    let rawResponseDigest:string|null=null;
+   const fetchedAtMs=Date.now();
+   let responseHttpStatus=200;
    for(let page=0;page<pagesToFetch;page++) {
     const pageSkip=skip+page*pageSize;
     const response=await fetch(API_BASE+"?format=json&rows="+pageSize+"&os="+pageSkip+"&srt=noticedate&order=desc",{
      headers,signal:AbortSignal.timeout(45000)
     });
+    responseHttpStatus=response.status;
     const rawBytes=new Uint8Array(await response.arrayBuffer());
     if(!response.ok)throw new Error("World Bank API page "+(page+1)+" HTTP "+response.status+": "+new TextDecoder().decode(rawBytes).slice(0,500));
     rawResponseDigest=await sha256ResponseBytes(rawBytes);
@@ -177,23 +180,30 @@ export default {
     }));
 
 
-   // Record the publisher response as append-only source evidence before opportunity provenance.
-   // The digest covers the raw notice records returned by the official API; it does not prove eligibility.
+   // The exact raw response digest is signed with this run's identity and outcome.
    if(!rawResponseDigest)throw new Error("World Bank raw publisher response digest is missing.");
    const evidenceDigest = rawResponseDigest;
-   const { data: evidenceId, error: evidenceError } = await db.rpc("record_source_verification_evidence", {
-    p_source_name: SOURCE,
-    p_official_endpoint: SOURCE_URL,
-    p_adapter_version: ADAPTER_VERSION,
-    p_evidence_digest: evidenceDigest
-   });
-   if(evidenceError || !evidenceId)throw evidenceError ?? new Error("World Bank verification evidence writer returned no evidence ID.");
-
-
 
    // Provenance and run success commit in one database transaction.
    if(!runId)throw new Error("World Bank run ID is missing at finalization.");
-   const {data:finalized,error:finalizationError}=await db.rpc("finalize_worldbank_import_run",{
+   const keyId=Deno.env.get("VELORA_SOURCE_ATTESTATION_KEY_ID");
+   const keyHex=Deno.env.get("VELORA_SOURCE_ATTESTATION_KEY_HEX");
+   if(!keyId||!keyHex)throw new Error("World Bank source-run attestation key is not configured; run remains unfinalized.");
+   const completedAtMs=Date.now();
+   const manifest={
+    protocolVersion:"1" as const,keyId,organizationId:ORG_ID,
+    sourceRegistryId:permission.id,runId,importerKey:"worldbank",
+    sourceName:SOURCE,officialEndpoint:SOURCE_URL,adapterVersion:ADAPTER_VERSION,
+    responseSha256:evidenceDigest,fetchedAtMs,completedAtMs,httpStatus:responseHttpStatus,
+    fetchedCount:records.length,parsedCount:records.length,candidateCount:rows.length,
+    insertedCount:inserted,duplicateCount:Math.max(0,rows.length-inserted),
+    rejectedCount:Math.max(0,records.length-rows.length),errorCount:0,
+    nonce:crypto.randomUUID().replaceAll("-","")
+   };
+   const attestationFields=sourceRunManifestFields(manifest);
+   const attestationSignature=await signSourceRunManifest(manifest,keyHex);
+   const {data:finalized,error:finalizationError}=await db.rpc("finalize_worldbank_import_run_attested",{ 
+    p_fields:attestationFields,p_signature_hex:attestationSignature,
     p_run_id:runId,
     p_notices:verificationNotices,
     p_fetched_count:records.length,
