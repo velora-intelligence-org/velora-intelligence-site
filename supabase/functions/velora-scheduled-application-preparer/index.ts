@@ -23,13 +23,8 @@ export default {
     if (profileErr) return json({ error: "Could not verify the application preparation setting." }, 500);
     if (preparationEnabled !== true) {
       return json({ ok: true, paused: true, reason: "profile_disabled", claimed: 0,
-        note: "Application preparation is disabled in the owner's profile. No jobs were claimed and no AI provider was called." });
+        note: "No applicant has enabled automatic preparation. No jobs were claimed and no AI provider was called." });
     }
-    const groqKey = Deno.env.get("GROQ_API_KEY");
-    const geminiKey = Deno.env.get("GEMINI_API_KEY");
-    const groqModel = Deno.env.get("GROQ_MODEL") || "openai/gpt-oss-20b";
-    const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
-    if (!groqKey && !geminiKey) return json({ error: "No AI provider is configured." }, 503);
     const body = await req.json().catch(() => ({}));
     const batch = Math.max(1, Math.min(1, Number(body.batch_size) || 1));
     const worker = "scheduled-" + crypto.randomUUID();
@@ -38,6 +33,25 @@ export default {
     });
     if (claimErr) return json({ error: "Queue claim failed", detail: claimErr.message }, 500);
     const claimed = jobs || [];
+    if (claimed.length === 0) return json({ ok: true, claimed: 0, results: [], note: "No eligible preparation jobs are ready." });
+    const groqKey = Deno.env.get("GROQ_API_KEY");
+    const geminiKey = Deno.env.get("GEMINI_API_KEY");
+    const groqModel = Deno.env.get("GROQ_MODEL") || "openai/gpt-oss-20b";
+    const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
+    if (!groqKey && !geminiKey) {
+      const released = await Promise.all(claimed.map((job: any) => db.from("application_preparation_jobs").update({
+        status: "queued",
+        attempts: Math.max(0, (Number(job.attempt) || 1) - 1),
+        available_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        locked_at: null,
+        locked_by: null,
+        last_error: "NO_AI_PROVIDER_CONFIGURED: claim released without consuming an attempt.",
+        updated_at: new Date().toISOString()
+      }).eq("id", job.job_id).eq("organization_id", job.organization_id).eq("status", "preparing").eq("locked_by", worker)));
+      const releaseError = released.find((result: any) => result.error)?.error;
+      if (releaseError) return json({ error: "AI provider is not configured and the claimed job could not be safely released." }, 500);
+      return json({ error: "No AI provider is configured.", claimed: 0, released: claimed.length }, 503);
+    }
     const processJob = async (job: any) => {
       const appId = job.application_id;
       try {
