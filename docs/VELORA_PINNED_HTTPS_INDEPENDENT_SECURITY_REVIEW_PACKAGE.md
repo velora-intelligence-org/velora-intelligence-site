@@ -4,7 +4,7 @@
 
 **PR:** https://github.com/velora-intelligence-org/velora-intelligence-site/pull/128  
 **Repository:** `velora-intelligence-org/velora-intelligence-site`  
-**Review target:** review the current PR #128 head and its complete cumulative diff. Current review target: `162c568105f858e855d943ba552c72d42fbce318`. Re-check the PR head before beginning review; do not rely on an earlier commit SHA.  
+**Review target:** PR #128 exact source head `2bb4a6fb1d85548beee1bd231a430132894a619a`. Review the complete cumulative diff at that head. Re-check the PR head before beginning and if it advances.  
 **Primary files:**
 - `supabase/functions/_shared/pinned-https-transport.ts`
 - `supabase/functions/_shared/global-source-destination-policy.ts`
@@ -41,7 +41,7 @@ The CI harness runs the candidate transport inside the official Supabase Edge Ru
 
 The test connector deliberately maps the asserted validated IP to a local TLS fixture. Therefore, these tests demonstrate transport control flow and TLS behavior inside the Edge Runtime, but **do not** demonstrate production DNS resolver behavior, actual external egress routing, or a real external socket connection to the selected public IP. They are not a production-network test.
 
-Earlier six-job CI runs `52160010584` and `52160124495` passed on earlier source heads. The earlier exact-head CI run `52161438493` ran against the previous merge commit `95b85e10bd33a5c0891f0815c3b5f450d4c4c71b`; five of six jobs passed, while `validate-source` failed because the control-byte regression fixture encoded literal backslash sequences instead of actual control bytes. The fixture was corrected in current source commit `162c568105f858e855d943ba552c72d42fbce318`. No GitHub Actions run has yet been returned for this corrected head, so its CI status is pending and must not be represented as passing. Earlier run `52160442550` passed all six jobs on source head `df8f2dec1ef0152d937ed16259e6f6e01fba24c0`, before subsequent changes. This run includes the IPv4 deny-prefix first/last boundary tests and immediately-outside representative cases, the global destination policy test and explicit type-check, strict HTTP framing and transport lifecycle tests, the production Edge Function type-check, and the Supabase Edge Runtime TCP/TLS fixture. The run is evidence of CI success only; the local-fixture limitation described above remains. Re-check the PR head and CI if the branch advances.
+Exact-current-head GitHub Actions run `52162553806` completed successfully on source head `2bb4a6fb1d85548beee1bd231a430132894a619a`, with all six jobs passing: source validation, PostgreSQL migration tests, Supabase Edge Runtime TCP/TLS fixture, Shopify Vault runtime, Shopify migration, and Shopify OAuth E2E. Source validation includes the deterministic DNS-pinned transport boundary/lifecycle tests, strict destination-policy tests and type-checks, and production Edge Function type-checks. A preceding run `52161438493` had five of six jobs pass; its `validate-source` failure was a test-fixture encoding defect (literal escaped control bytes rather than actual control bytes), corrected in commit `162c568105f858e855d943ba552c72d42fbce318`. The corrected exact head is now fully green in run `52162553806`. This is CI evidence only; the local-fixture Edge Runtime limitation described above remains. Re-check the PR head and CI if the branch advances.
 
 ## 3. Address policy: scope and limitations
 
@@ -100,15 +100,14 @@ Please review the code, tests and assumptions—not only this summary—and reco
 
 ## 5. Additional tests required before release consideration
 
-The present test evidence is not exhaustive. Deterministic injected-dependency tests now cover cancellation during connect and late connect/TLS completion cleanup, TLS setup failure, TLS handshake timeout, TLS write timeout, and response-read idle timeout. The destination-policy test suite asserts first/last addresses of every allowlisted IPv6 allocation prefix and representative unallocated gaps. It now also asserts first/last addresses of every configured IPv4 deny prefix and representative addresses immediately outside those ranges. These prefix-boundary tests were committed in `7cecff48d4c0bdcc70af596e0cb6696e842eec94`; the fixture correction for `2410::/12` was committed in `e6a8cc0793f47cd9dacd20d2882133e76ffe7fad`, and the `/23` upper-bound corrections were committed in `666d1a21d492086d5b370b2624d3dae270a8a75e`. The test file now also has an explicit CI type-check added in `ebf5df324d6a64f5494eaff089b2c4282b09c0a8`. CI runs `52160010584` and `52160124495` passed all six jobs on earlier heads. Run `52161438493` on the previous merge commit had five of six jobs pass; its one test-fixture failure was corrected in `162c568105f858e855d943ba552c72d42fbce318`. Fresh exact-head CI is pending. Additional tests still required include:
-- explicit cancellation at DNS, TLS, write and read phases (where the runtime contract supports it);
-- DNS, partial-write, repeated-zero-read and total-deadline races;
-- socket-close ordering and exactly-once cleanup under simultaneous timeout/cancellation/completion;
-- malformed and adversarial HTTP status/header/framing combinations;
-- chunk-size overflow, very long chunk extensions/trailers, and allocation/size-limit boundaries;
-- malformed UTF-8, truncated response, excessive headers and body exactly at/over configured limits;
-- URL edge cases (IPv6, IDN, trailing-dot hostname, encoded path/query, unusual host syntax);
-- all IPv4/IPv6 policy boundaries and generated/property-based cases.
+The present test evidence is not exhaustive. Deterministic injected-dependency tests now cover cancellation during connect, late connect/TLS completion cleanup, TLS setup failure, TLS handshake timeout, TLS write timeout, and response-read idle timeout. The destination-policy suite asserts first/last addresses of IPv6 allocation prefixes and configured IPv4 deny prefixes, plus representative unallocated gaps and addresses immediately outside denied ranges. These tests are included in the passing exact-head CI run `52162553806` on `2bb4a6fb1d85548beee1bd231a430132894a619a`. They do not prove every race or policy boundary. Remaining test work includes:
+- DNS resolver promises that outlive timeouts and total-deadline races;
+- partial-write, repeated-zero-read and simultaneous timeout/cancellation/completion ordering;
+- proof of exactly-once cleanup under adversarial race schedules;
+- fuzz/property-based malformed HTTP status/header/framing combinations, chunk-size overflow, long extensions/trailers, and size-limit boundaries;
+- malformed UTF-8, truncation, excessive headers, and bodies exactly at/over configured limits;
+- URL edge cases (IPv6 literals, IDN, trailing-dot hostname, encoded path/query, unusual host syntax);
+- broader generated IPv4/IPv6 policy cases and independent comparison against current IANA registries.
 
 Record the exact test command, runtime image/version, commit SHA, and output. Do not treat test fixtures as proof of live production egress.
 
@@ -135,4 +134,4 @@ Outstanding:
 - exhaustive deadline-race, cancellation-phase, HTTP-parser fuzzing, URL-edge-case and IP-policy boundary testing remains incomplete;
 - staged operational verification and final-head CI/release gates remain.
 
-PR #128 must remain draft and unmerged until findings are resolved and an independent reviewer records a decision. The current source head at this package refresh is `162c568105f858e855d943ba552c72d42fbce318`; fresh exact-head CI is pending and no independent review is recorded as of this handoff refresh. No production deployment, source activation, cron change, production SQL, or paid upgrade is authorized by this package. Passing CI is necessary evidence, not release approval.
+PR #128 must remain draft and unmerged until findings are resolved and an independent reviewer records a decision. The current source head at this package refresh is `2bb4a6fb1d85548beee1bd231a430132894a619a`; exact-head CI run `52162553806` passed all six jobs. No independent review is recorded as of this handoff refresh. No production deployment, source activation, cron change, production SQL, or paid upgrade is authorized by this package. Passing CI is necessary evidence, not release approval.
