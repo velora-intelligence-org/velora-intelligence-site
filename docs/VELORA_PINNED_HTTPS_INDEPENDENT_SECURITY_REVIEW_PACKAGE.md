@@ -4,7 +4,7 @@
 
 **PR:** https://github.com/velora-intelligence-org/velora-intelligence-site/pull/128  
 **Repository:** `velora-intelligence-org/velora-intelligence-site`  
-**Review target:** review the current PR #128 head and its complete cumulative diff. At the time of this handoff refresh, PR head was `e6a8cc0793f47cd9dacd20d2882133e76ffe7fad`. Re-check the PR head before beginning review; do not rely on an earlier commit SHA.  
+**Review target:** review the current PR #128 head and its complete cumulative diff. At the time of this handoff refresh, PR head is `ebf5df324d6a64f5494eaff089b2c4282b09c0a8`. Re-check the PR head before beginning review; do not rely on an earlier commit SHA.  
 **Primary files:**
 - `supabase/functions/_shared/pinned-https-transport.ts`
 - `supabase/functions/_shared/global-source-destination-policy.ts`
@@ -41,7 +41,7 @@ The CI harness runs the candidate transport inside the official Supabase Edge Ru
 
 The test connector deliberately maps the asserted validated IP to a local TLS fixture. Therefore, these tests demonstrate transport control flow and TLS behavior inside the Edge Runtime, but **do not** demonstrate production DNS resolver behavior, actual external egress routing, or a real external socket connection to the selected public IP. They are not a production-network test.
 
-The six-job CI run `52158010125` completed successfully on PR head `0c94ea1da88e694442ca475aa43106f4d9388e90`. It includes type-checking the lifecycle test file, deterministic transport boundary tests, and the Supabase Edge Runtime TCP/TLS fixture. The later IPv6 policy-boundary test additions have not yet been validated by a new CI run. Re-check CI on the exact head under review.
+Six-job CI run `52160010584` completed successfully on code commit `666d1a21d492086d5b370b2624d3dae270a8a75e`. It includes the corrected IPv6 allocation-boundary tests, deterministic transport tests and the Supabase Edge Runtime TCP/TLS fixture. A follow-up CI run `52160124495` also completed successfully for PR #128 after adding an explicit `deno check --no-lock` step for `global-source-destination-policy_test.ts`; its workflow run reports synthetic merge head `b5bf558c0ab6dceeb1512e3cac4aae9e71530fee`, while the PR source head is `ebf5df324d6a64f5494eaff089b2c4282b09c0a8`. Both runs passed all six jobs. Re-check CI on the exact head under review.
 
 ## 3. Address policy: scope and limitations
 
@@ -100,7 +100,7 @@ Please review the code, tests and assumptions—not only this summary—and reco
 
 ## 5. Additional tests required before release consideration
 
-The present test evidence is not exhaustive. Deterministic injected-dependency tests now cover cancellation during connect and late connect/TLS completion cleanup, TLS setup failure, TLS handshake timeout, TLS write timeout, and response-read idle timeout. The destination-policy test suite has also been extended to assert the first and last address of every allowlisted IPv6 allocation prefix and reject representative unallocated gaps. These new prefix-boundary tests were committed in `7cecff48d4c0bdcc70af596e0cb6696e842eec94`, with a follow-up correction to the unallocated-gap fixture in `e6a8cc0793f47cd9dacd20d2882133e76ffe7fad`. The latest six-job CI pass (`52158010125`) predates these new boundary tests; no CI run has yet been observed for the latest head. Additional tests still required include:
+The present test evidence is not exhaustive. Deterministic injected-dependency tests now cover cancellation during connect and late connect/TLS completion cleanup, TLS setup failure, TLS handshake timeout, TLS write timeout, and response-read idle timeout. The destination-policy test suite has also been extended to assert the first and last address of every allowlisted IPv6 allocation prefix and reject representative unallocated gaps. These prefix-boundary tests were committed in `7cecff48d4c0bdcc70af596e0cb6696e842eec94`; the fixture correction for `2410::/12` was committed in `e6a8cc0793f47cd9dacd20d2882133e76ffe7fad`, and the `/23` upper-bound corrections were committed in `666d1a21d492086d5b370b2624d3dae270a8a75e`. The test file now also has an explicit CI type-check added in `ebf5df324d6a64f5494eaff089b2c4282b09c0a8`. CI runs `52160010584` and `52160124495` both passed all six jobs; the latter includes the explicit test-file type-check. Additional tests still required include:
 - explicit cancellation at DNS, TLS, write and read phases (where the runtime contract supports it);
 - DNS, partial-write, repeated-zero-read and total-deadline races;
 - socket-close ordering and exactly-once cleanup under simultaneous timeout/cancellation/completion;
@@ -135,4 +135,4 @@ Outstanding:
 - exhaustive deadline-race, cancellation-phase, HTTP-parser fuzzing, URL-edge-case and IP-policy boundary testing remains incomplete;
 - staged operational verification and final-head CI/release gates remain.
 
-PR #128 must remain draft and unmerged until findings are resolved and an independent reviewer records a decision. No production deployment, source activation, cron change, production SQL, or paid upgrade is authorized by this package. Passing CI is necessary evidence, not release approval.
+PR #128 must remain draft and unmerged until findings are resolved and an independent reviewer records a decision. The current source head is `ebf5df324d6a64f5494eaff089b2c4282b09c0a8`; no independent review is recorded as of this handoff refresh. No production deployment, source activation, cron change, production SQL, or paid upgrade is authorized by this package. Passing CI is necessary evidence, not release approval.
