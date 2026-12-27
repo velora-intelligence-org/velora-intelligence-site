@@ -122,7 +122,7 @@ do $assert$
 declare
   v_bad_id uuid;
   v_good_id uuid;
-  v_verified_at timestamptz := '2026-12-26 08:00:00+00';
+  v_verified_at timestamptz := pg_catalog.clock_timestamp() - interval '1 hour';
 begin
   update public.sector_source_registry set freshness_sla_hours=24
   where id='00000000-0000-0000-0000-000000000001';
