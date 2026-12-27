@@ -10,9 +10,12 @@ end $$;
 
 create schema auth;
 create table auth.users(id uuid primary key);
-create function auth.uid() returns uuid language sql stable as $$
+create function auth.uid() returns uuid language sql stable as $
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-$$;
+$;
+create function auth.role() returns text language sql stable as $
+  select nullif(current_setting('request.jwt.claim.role', true), '')
+$;
 create table public.organizations(id uuid primary key, owner_id uuid not null references auth.users(id));
 create table public.organization_members (organization_id uuid, user_id uuid, role text not null default 'member');
 create table public.application_profiles (user_id uuid, automation_enabled boolean, run_when_online boolean, auto_submit_enabled boolean, require_approval_for_portal boolean);
@@ -110,6 +113,35 @@ insert into public.automation_jobs(
 
 \ir ../supabase/migrations/20261227234000_enforce_application_provider_authorization.sql
 
+GRANT UPDATE ON public.job_applications,public.velora_submission_cases TO authenticated;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
+SELECT set_config('request.jwt.claim.sub','99999999-9999-4999-8999-999999999999',false);
+DO $member_document_guard$
+BEGIN
+  UPDATE public.job_applications SET cv_document_id='99999999-9999-4999-8999-999999999999'
+  WHERE id='33333333-3333-4333-8333-333333333333';
+  RAISE EXCEPTION 'Workspace member changed another user CV link';
+EXCEPTION WHEN insufficient_privilege THEN NULL;
+END;
+$member_document_guard$;
+DO $member_case_guard$
+BEGIN
+  UPDATE public.velora_submission_cases SET verified_submission_url='https://attacker.invalid/'
+  WHERE id='44444444-4444-4444-8444-444444444444';
+  RAISE EXCEPTION 'Workspace member changed another user submission case';
+EXCEPTION WHEN insufficient_privilege THEN NULL;
+END;
+$member_case_guard$;
+RESET ROLE;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',false);
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+UPDATE public.job_applications SET tailored_cv_draft='Owner-updated truthful tailored draft'
+WHERE id='33333333-3333-4333-8333-333333333333';
+RESET ROLE;
+
+
 do $$
 declare v_count integer;
 begin
@@ -122,6 +154,7 @@ begin
     raise exception 'Higher-risk submission case lost its explicit approval checkpoint';
   end if;
   perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+  perform set_config('request.jwt.claim.role', 'authenticated', false);
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0001',1);
   if v_count <> 1 then raise exception 'Verified routine application was not claimable without per-application approval'; end if;
   select count(*) into v_count from public.velora_claim_submission_tasks('test-worker-0002',1);
