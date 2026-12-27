@@ -4,7 +4,7 @@
 
 **PR:** https://github.com/velora-intelligence-org/velora-intelligence-site/pull/128  
 **Repository:** `velora-intelligence-org/velora-intelligence-site`  
-**Review target:** PR #128 exact source head `2bb4a6fb1d85548beee1bd231a430132894a619a`. Review the complete cumulative diff at that head. Re-check the PR head before beginning and if it advances.  
+**Review target:** PR #150 current-main transport candidate. Review the complete cumulative diff for `global-source-destination-policy.ts`, `pinned-https-transport.ts`, deterministic lifecycle tests, and the local Supabase Edge Runtime probe. This PR does not wire the transport into an active source connector; that integration remains in stacked PR #128. Re-check the PR #150 head before beginning and if it advances.  
 **Primary files:**
 - `supabase/functions/_shared/pinned-https-transport.ts`
 - `supabase/functions/_shared/global-source-destination-policy.ts`
@@ -134,4 +134,4 @@ Outstanding:
 - exhaustive deadline-race, cancellation-phase, HTTP-parser fuzzing, URL-edge-case and IP-policy boundary testing remains incomplete;
 - staged operational verification and final-head CI/release gates remain.
 
-PR #128 must remain draft and unmerged until findings are resolved and an independent reviewer records a decision. The current source head at this package refresh is `2bb4a6fb1d85548beee1bd231a430132894a619a`; exact-head CI run `52162553806` passed all six jobs. No independent review is recorded as of this handoff refresh. No production deployment, source activation, cron change, production SQL, or paid upgrade is authorized by this package. Passing CI is necessary evidence, not release approval.
+PR #150 must remain draft and unmerged until findings are resolved and an independent reviewer records a decision. Its current-main exact-head CI is pending. PR #128 remains a separate stacked integration candidate and must be reconciled after source-rights PR #119. No independent review is recorded as of this handoff refresh. No production deployment, source activation, cron change, production SQL, or paid upgrade is authorized by this package. Passing CI is necessary evidence, not release approval.
