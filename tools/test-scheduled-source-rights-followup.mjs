@@ -10,7 +10,7 @@ const cases = [
 ];
 for (const [name, path, fetchMarker] of cases) {
   const source = read(path);
-  const gate = name === "CanadaBuys" ? source.indexOf("await assertCanadaBuysAllowed") :
+  const gate = name.startsWith("CanadaBuys") ? source.indexOf("await assertCanadaBuysAllowed") :
     name === "Opportunity source verifier" ? source.indexOf("assertOpportunityOriginAllowed(row.db") :
     name === "Nigeria Open Contracting" ? source.indexOf("assertScheduledSourceAllowed(db, ORG, s.name") :
     name === "South Africa eTenders" ? source.indexOf("assertScheduledSourceAllowed(db, ORG_ID, SOURCE, SOURCE_URL") :
