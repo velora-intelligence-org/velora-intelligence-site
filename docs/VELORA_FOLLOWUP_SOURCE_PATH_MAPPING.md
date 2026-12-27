@@ -27,15 +27,15 @@ The production intake row for source ID `74766e20-30b4-48e5-9360-f59a970c10c3` w
 ## Separate adjacent scheduled engine
 
 - `velora-global-source-connector-engine-15m` (job 29), schedule `*/15 * * * *`, is active and targets deployed `velora-global-source-connector-engine` version 5.
-- It is a separate generic source-intake engine, not one of the five publisher paths above. It only selects `approved_for_testing` rows with permitted rights, automation allowed and no authentication requirement, but on a successful adapter test it currently changes intake `status` to `connected`. That control-plane transition needs its own explicit review before expanding the five-path change; it has not been changed here.
+- This adjacent generic source-intake engine was also restored into the repository and gated on the exact source-registry row before RSS/JSON publisher requests. It now requires both `ingest` and `read_public_records` permissions and no longer changes intake `status` or `connector_state` after an adapter test. It records operational telemetry only; the source remains in its existing authorization state pending a separately approved control-plane transition.
 
 ## Rights and activation protections in this follow-on
 
 - Scheduled importers must call the shared, read-only `velora_assert_source_ingestion_allowed` gate before publisher requests.
 - The gate requires the exact source registry row, approved rights, enabled state, public-no-key access, healthy state, and every requested field in `permitted_fields`.
 - The CanadaBuys connector and reconciliation handler additionally require the separate source-intake row to remain explicitly connected, permitted, automation-enabled, unauthenticated, and permitted for both ingestion and public-record reads.
-- The restored FreeTender, Nigeria and South Africa importers no longer create, enable, disable, or mark source-registry rows healthy/degraded. They record run outcomes only.
-- The CanadaBuys CSV importer no longer changes source-intake `status`, `connector_state`, or `adapter_config`. It may update operational timestamps and run telemetry after a successful import; it cannot grant rights or activate the source.
+- The restored FreeTender, Nigeria, South Africa and generic RSS/JSON importers no longer create, enable, disable, or mark source-registry rows healthy/degraded. They record run outcomes only.
+- The CanadaBuys CSV importer no longer changes source-intake `status`, `connector_state`, or `adapter_config`. The generic source-intake engine also no longer changes `status` or `connector_state`. It may update operational timestamps and run telemetry after a successful import; it cannot grant rights or activate the source.
 - The opportunity verifier records a rights-denial outcome and does not fetch when the exact registry row is missing, ambiguous, or unapproved.
 
 No production cron job has been disabled or repointed. No Edge Function has been deployed. The 86-row source-registry reset impact and PR #119's independent security/operational review remain separate release gates.
