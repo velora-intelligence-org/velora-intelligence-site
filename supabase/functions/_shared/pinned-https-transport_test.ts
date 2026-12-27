@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "jsr:@std/assert@1";
+import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import { parseHttpResponse } from "./pinned-https-transport.ts";
 
 const encoder = new TextEncoder();
@@ -88,4 +88,80 @@ Deno.test("enforces the response header and body byte limits", () => {
   wire.set(header);
   wire.set(oversizedBody, header.length);
   assertThrows(() => parseHttpResponse(wire), Error, "size limit");
+});
+
+
+function fakeSocket(onClose: () => void): Deno.TcpConn {
+  return {
+    close: onClose,
+    read: async () => null,
+    write: async (bytes: Uint8Array) => bytes.length,
+  } as unknown as Deno.TcpConn;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+Deno.test({
+  name: "connect timeout closes a socket that resolves after the deadline",
+  timeout: 5_000,
+  fn: async () => {
+    let closeCount = 0;
+    const response = fetchPinnedHttps("https://8.8.8.8/", "*/*", {
+      connect: async () => {
+        await delay(3_050);
+        return fakeSocket(() => closeCount++);
+      },
+    });
+    await assertRejects(() => response, Error, "timeout");
+    await delay(80);
+    assertEquals(closeCount, 1);
+  },
+});
+
+Deno.test("cancellation closes a socket returned by a late connect", async () => {
+  let closeCount = 0;
+  const controller = new AbortController();
+  const response = fetchPinnedHttps("https://8.8.8.8/", "*/*", {
+    connect: async () => {
+      await delay(30);
+      return fakeSocket(() => closeCount++);
+    },
+  }, controller.signal);
+  setTimeout(() => controller.abort(), 5);
+  await assertRejects(() => response);
+  await delay(50);
+  assertEquals(closeCount, 1);
+});
+
+Deno.test("cancellation closes the raw socket and a TLS connection returned late", async () => {
+  let rawCloseCount = 0;
+  let tlsCloseCount = 0;
+  const controller = new AbortController();
+  const raw = fakeSocket(() => rawCloseCount++);
+  const response = fetchPinnedHttps("https://8.8.8.8/", "*/*", {
+    connect: async () => raw,
+    startTls: async () => {
+      await delay(30);
+      return fakeSocket(() => tlsCloseCount++) as unknown as Deno.TlsConn;
+    },
+  }, controller.signal);
+  setTimeout(() => controller.abort(), 5);
+  await assertRejects(() => response);
+  await delay(50);
+  assertEquals(rawCloseCount, 1);
+  assertEquals(tlsCloseCount, 1);
+});
+
+Deno.test("TLS setup failure closes the established raw socket", async () => {
+  let rawCloseCount = 0;
+  const response = fetchPinnedHttps("https://8.8.8.8/", "*/*", {
+    connect: async () => fakeSocket(() => rawCloseCount++),
+    startTls: async () => {
+      throw new Error("synthetic TLS failure");
+    },
+  });
+  await assertRejects(() => response, Error, "synthetic TLS failure");
+  assertEquals(rawCloseCount, 1);
 });
