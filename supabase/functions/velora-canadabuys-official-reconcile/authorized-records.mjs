@@ -53,8 +53,22 @@ function validateDateText(value, field) {
   const text = String(value ?? "").trim();
   if (!text) return "";
   // Preserve publisher date text; do not infer a timezone or an open/closed state.
-  if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(text)) {
-    throw new Error(field + " must be an ISO date or ISO date-time string.");
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
+  if (!match) throw new Error(field + " must be an ISO date or ISO date-time string.");
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, , zone] = match;
+  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+  const daysInMonth = month >= 1 && month <= 12 ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 0;
+  if (day < 1 || day > daysInMonth) throw new Error(field + " contains an invalid calendar date.");
+  if (hourText !== undefined) {
+    const hour = Number(hourText), minute = Number(minuteText), second = Number(secondText ?? "0");
+    if (hour > 23 || minute > 59 || second > 59) throw new Error(field + " contains an invalid time.");
+    if (zone && zone !== "Z") {
+      const offset = /([+-])(\d{2}):?(\d{2})$/.exec(zone);
+      if (offset && (Number(offset[2]) > 14 || Number(offset[3]) > 59 ||
+          (Number(offset[2]) === 14 && Number(offset[3]) !== 0))) {
+        throw new Error(field + " contains an invalid timezone offset.");
+      }
+    }
   }
   return text;
 }
