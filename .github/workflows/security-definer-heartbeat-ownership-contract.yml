@@ -1,0 +1,47 @@
+name: SECURITY DEFINER heartbeat ownership contract
+
+on:
+  push:
+    branches:
+      - integration/recovered-framework-ddl-provenance-inventory
+  pull_request:
+    branches:
+      - integration/recovered-framework-migration-contract-tests
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-17-heartbeat-ownership:
+    name: PostgreSQL 17 isolated heartbeat ownership fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: velora_heartbeat_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d velora_heartbeat_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Verify isolated heartbeat ownership behavior
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: velora_heartbeat_test
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_definer_heartbeat_ownership_test.sql
