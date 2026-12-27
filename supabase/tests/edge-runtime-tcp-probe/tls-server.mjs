@@ -11,7 +11,7 @@ const server = tls.createServer({ key, cert, SNICallback(_servername, cb) {
   socket.on("data", (chunk) => {
     request += chunk.toString("latin1");
     if (!request.includes("\r\n\r\n")) return;
-    if (!request.startsWith("GET /probe HTTP/1.1\r\n") || !request.includes("Host: source.test\r\n")) {
+    if (!request.startsWith("GET /probe HTTP/1.1\r\n") || !request.includes("Host: source.example.com\r\n")) {
       socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
       return;
     }
