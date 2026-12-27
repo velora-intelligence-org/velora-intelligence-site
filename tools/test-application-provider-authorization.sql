@@ -10,12 +10,12 @@ end $$;
 
 create schema auth;
 create table auth.users(id uuid primary key);
-create function auth.uid() returns uuid language sql stable as $
+create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-$;
-create function auth.role() returns text language sql stable as $
+$$;
+create function auth.role() returns text language sql stable as $$
   select nullif(current_setting('request.jwt.claim.role', true), '')
-$;
+$$;
 create table public.organizations(id uuid primary key, owner_id uuid not null references auth.users(id));
 create table public.organization_members (organization_id uuid, user_id uuid, role text not null default 'member');
 create table public.application_profiles (user_id uuid, automation_enabled boolean, run_when_online boolean, auto_submit_enabled boolean, require_approval_for_portal boolean);
