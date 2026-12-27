@@ -18,8 +18,8 @@ BEGIN
   IF has_function_privilege('authenticated',v_signature,'EXECUTE') THEN
     RAISE EXCEPTION 'authenticated must not execute source-run recorder';
   END IF;
-  IF NOT has_function_privilege('service_role',v_signature,'EXECUTE') THEN
-    RAISE EXCEPTION 'service_role must execute source-run recorder';
+  IF has_function_privilege('service_role',v_signature,'EXECUTE') THEN
+    RAISE EXCEPTION 'service_role must not execute legacy member-authenticated source-run recorder';
   END IF;
 END $test$;
 SELECT 'source-run recorder service-role ACL test passed' AS result;
