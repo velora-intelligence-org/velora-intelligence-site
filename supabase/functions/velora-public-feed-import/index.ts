@@ -112,6 +112,7 @@ Deno.serve(async (req) => {
     const xml = await response.text();
     if (!/<rss|<feed/i.test(xml)) throw new Error("USTDA response was not recognisable XML feed data.");
 
+    const now = new Date().toISOString();
     const itemBlocks = [...xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)].map((m) => m[0]).slice(0, 60);
     const rows = [];
     for (const block of itemBlocks) {
