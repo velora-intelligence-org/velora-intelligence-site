@@ -8,8 +8,12 @@ const reset = read("supabase/migrations/20261226210000_snapshot_and_reset_unprov
 const health = read("supabase/functions/velora-source-registry-health-check/index.ts");
 const sqlTest = read("supabase/tests/opportunity_verification_write_guards_test.sql");
 const canadaBuys = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
+const canadaBuysCsv = read("supabase/functions/velora-canadabuys-csv-connector/index.ts");
+const sourceIntakeHelper = read("supabase/functions/_shared/source-intake-preflight.ts");
+const freeTender = read("supabase/functions/velora-scheduled-freetender-discovery/index.ts");
+const nigeria = read("supabase/functions/velora-nigeria-open-contracting-discovery/index.ts");
+const southAfrica = read("supabase/functions/velora-south-africa-etenders-discovery/index.ts");
 const verifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
-const scheduler = read("backend/supabase/activate-scheduler.sql");
 const mapping = read("docs/VELORA_FOLLOWUP_SOURCE_PATH_MAPPING.md");
 
 const importers = [
@@ -56,16 +60,48 @@ assert.match(health, /manual_sources_probed: 0/);
 assert.doesNotMatch(health, /row\.access_mode === "manual"\)\s*\{\s*method = "HEAD"/);
 
 
-assert.match(canadaBuys, /from\\("global_discovery_sources"\\)/);
-assert.match(canadaBuys, /source_code",SOURCE_INTAKE_CODE/);
-assert.match(canadaBuys, /integration_status","connected"/);
-assert.match(canadaBuys, /is_enabled",true/);
-assert.match(canadaBuys, /assertScheduledSourceAllowed\\(db,ORG_ID,SOURCE_NAME,CSV_URL/);
-const intakeGate = canadaBuys.indexOf("const intakeAuthorizationId=await assertCanadaBuysSourceIntakeAllowed(db)");
-const canadaRightsGate = canadaBuys.indexOf("const registryId=await assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL");
-const canadaFetch = canadaBuys.indexOf("const dataset=await fetchDataset()");
-assert.ok(intakeGate >= 0 && canadaRightsGate > intakeGate && canadaFetch > canadaRightsGate,
-  "CanadaBuys must pass separate source-intake authorization and exact registry rights before downloading the CSV");
+assert.match(sourceIntakeHelper, /from\("velora_global_source_intake"\)/);
+assert.match(sourceIntakeHelper, /\.eq\("rights_status", "permitted"\)/);
+assert.match(sourceIntakeHelper, /\.eq\("automation_allowed", true\)/);
+assert.match(sourceIntakeHelper, /\.eq\("status", "connected"\)/);
+assert.match(sourceIntakeHelper, /\.eq\("connector_state", "connected"\)/);
+assert.match(sourceIntakeHelper, /\.contains\("permitted_actions", requiredActions\)/);
+
+assert.match(canadaBuys, /assertGlobalSourceIntakeAllowed/);
+assert.match(canadaBuys, /assertScheduledSourceAllowed/);
+const reconcileIntakeGate = canadaBuys.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,SOURCE_NAME,CSV_URL");
+const reconcileRightsGate = canadaBuys.indexOf("assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL");
+const reconcileFetch = canadaBuys.indexOf("const dataset=await fetchDataset()");
+assert.ok(reconcileIntakeGate >= 0 && reconcileRightsGate > reconcileIntakeGate && reconcileFetch > reconcileRightsGate,
+  "CanadaBuys reconciliation must pass both intake and registry authorization before CSV download");
+assert.doesNotMatch(canadaBuys, /from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/);
+
+assert.match(canadaBuysCsv, /assertGlobalSourceIntakeAllowed/);
+assert.match(canadaBuysCsv, /assertScheduledSourceAllowed/);
+const csvIntakeGate = canadaBuysCsv.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,SOURCE_NAME,CSV_URL");
+const csvRightsGate = canadaBuysCsv.indexOf("assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL");
+const csvFetch = canadaBuysCsv.indexOf("res=await fetch(CSV_URL");
+assert.ok(csvIntakeGate >= 0 && csvRightsGate > csvIntakeGate && csvFetch > csvRightsGate,
+  "Scheduled CanadaBuys CSV connector must pass both intake and registry authorization before fetch");
+assert.doesNotMatch(canadaBuysCsv, /from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/);
+assert.doesNotMatch(canadaBuysCsv, /status:"connected"|connector_state:"connected"|adapter_config:\{format:/,
+  "CanadaBuys importer must not self-activate or rewrite adapter configuration");
+
+const scheduledImporters = [
+  ["FreeTender", freeTender, "assertScheduledSourceAllowed(db,ORG_ID,SOURCE,SOURCE_URL", "await fetch(SOURCE_URL"],
+  ["Nigeria Open Contracting", nigeria, "assertScheduledSourceAllowed(db,ORG,s.name,s.url", "await fetch(u"],
+  ["South Africa eTenders", southAfrica, "assertScheduledSourceAllowed(db, ORG_ID, SOURCE, SOURCE_URL", "await fetch(url"]
+];
+for (const [name, source, gateText, fetchText] of scheduledImporters) {
+  const gate = source.indexOf(gateText);
+  const request = source.indexOf(fetchText);
+  assert.ok(gate >= 0 && request > gate, name + " must check the exact source registry row before publisher requests");
+  assert.doesNotMatch(source, /from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/,
+    name + " must not create, enable, disable, or mutate source-registry trust/health state");
+}
+assert.match(nigeria, /source_registry_id:registryId/);
+assert.match(southAfrica, /source_registry_id: registryId/);
+assert.match(freeTender, /source_registry_id:registryId/);
 
 assert.match(verifier, /assertScheduledSourceAllowed/);
 assert.match(verifier, /source_rights_preflight_denied/);
@@ -76,10 +112,13 @@ assert.match(verifier, /sourceRegistryUrl,/);
 const verifierGate = verifier.indexOf("sourceRegistryId = await assertScheduledSourceAllowed");
 const verifierFetch = verifier.indexOf("const response = await fetch(url.toString()");
 assert.ok(verifierGate >= 0 && verifierFetch > verifierGate,
-  "Opportunity verifier must pass exact source rights before each publisher request");
-assert.match(mapping, /FreeTender[\s\S]*no repository-declared cron job or cron URL/i);
-assert.match(mapping, /Nigeria Open Contracting[\s\S]*user-authenticated POST endpoint/i);
-assert.match(mapping, /South Africa eTenders[\s\S]*No South Africa eTenders-specific Edge Function or repository-declared cron URL/i);
-assert.doesNotMatch(scheduler, /FreeTender|Nigeria Open Contracting|South Africa eTenders/i);
+  "Opportunity verifier must resolve exactly one canonical registry URL and pass rights before each publisher request");
 
-console.log("PASS: scheduled source-rights preflight contracts (" + importers.length + " importers + CanadaBuys + verifier)");
+assert.match(mapping, /velora-canadabuys-csv-import-daily[\s\S]*velora-canadabuys-csv-connector/);
+assert.match(mapping, /velora-freetender-discovery-30m[\s\S]*velora-scheduled-freetender-discovery/);
+assert.match(mapping, /velora-nigeria-open-contracting-30m[\s\S]*velora-nigeria-open-contracting-discovery/);
+assert.match(mapping, /velora-south-africa-etenders-daily[\s\S]*velora-south-africa-etenders-discovery/);
+assert.match(mapping, /velora-sector-opportunity-source-verifier-15m[\s\S]*velora-sector-opportunity-source-verifier/);
+assert.match(mapping, /velora-global-source-connector-engine-15m/);
+
+console.log("PASS: source-rights preflight contracts (" + importers.length + " existing importers + five uncovered paths)");
