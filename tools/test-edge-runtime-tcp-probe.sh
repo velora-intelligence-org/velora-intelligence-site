@@ -26,9 +26,9 @@ grep -q TLS_PROBE_READY "$TMP/tls.log"
 RUNTIME_ID="velora-edge-runtime-tcp-probe-$RANDOM"
 docker run -d --rm --name "$RUNTIME_ID" --network host \
   -v "$ROOT/supabase/tests/edge-runtime-tcp-probe:/probe:ro" \
-  public.ecr.aws/supabase/edge-runtime:v1.84.1 start --main-service /probe --port "$RUNTIME_PORT" >/dev/null
+  public.ecr.aws/supabase/edge-runtime:v1.84.1 start --main-service /probe/main --port "$RUNTIME_PORT" >/dev/null
 for _ in $(seq 1 60); do
-  if curl -fsS "http://127.0.0.1:$RUNTIME_PORT/" >/dev/null 2>&1; then break; fi
+  code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$RUNTIME_PORT/" || true); if [[ "$code" == "405" ]]; then break; fi
   sleep 1
 done
 node --input-type=module - "$RUNTIME_PORT" "$TLS_PORT" "$TMP/ca.crt" <<'NODE'
