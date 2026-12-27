@@ -115,7 +115,7 @@ begin
   v_fields[13] := '200';
   v_fields[16] := '4';
   begin
-    perform public.record_source_run_attestation(v_fields,'5908aa667184b6268454df37f4299c71e27ea54f0f7d60bff340b8828af83afa');
+    perform public.record_source_run_attestation(v_fields,'ce7113b93cd560bdcd086f034a94e052534434e74ae36b4aa2e26a017ee12aad');
     raise exception 'inconsistent signed outcome counts were accepted';
   exception when invalid_parameter_value then null;
   end;
