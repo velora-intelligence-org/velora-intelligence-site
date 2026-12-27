@@ -39,8 +39,8 @@ Deno.test("does not mutate source registry rows", () => {
 });
 
 Deno.test("sanitizes isolated UTF-16 surrogates while preserving valid pairs and multilingual text", () => {
-  assertEquals(sanitizeUnicode("bad" + String.fromCharCode(0xd800) + "title"), "bad\uFFFDtitle");
-  assertEquals(sanitizeUnicode("bad" + String.fromCharCode(0xdc00) + "description"), "bad\uFFFDdescription");
+  assertEquals(sanitizeUnicode("bad" + String.fromCharCode(0xd800) + "title"), "bad" + String.fromCharCode(0xfffd) + "title");
+  assertEquals(sanitizeUnicode("bad" + String.fromCharCode(0xdc00) + "description"), "bad" + String.fromCharCode(0xfffd) + "description");
   assertEquals(sanitizeUnicode("valid " + String.fromCharCode(0xd83d, 0xde80) + " emoji"), "valid 🚀 emoji");
   assertEquals(sanitizeUnicode("日本語 العربية हिन्दी français"), "日本語 العربية हिन्दी français");
   assertEquals(sanitizeUnicode("plain ASCII"), "plain ASCII");
