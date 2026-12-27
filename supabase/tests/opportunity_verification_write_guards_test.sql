@@ -167,6 +167,7 @@ create policy operations_activity_select_member on public.operations_activity_ev
 create policy operations_activity_insert_member on public.operations_activity_events for insert to authenticated
  with check ((actor_user_id is null or actor_user_id=(select auth.uid())) and exists(select 1 from public.organization_members m where m.organization_id=operations_activity_events.organization_id and m.user_id=(select auth.uid())));
 grant select,insert on public.operations_activity_events to authenticated;
+grant insert on public.operations_activity_events to service_role;
 create or replace function public.capture_operations_activity()
 returns trigger language plpgsql set search_path to ''
 as $function$
