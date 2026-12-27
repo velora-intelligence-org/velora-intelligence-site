@@ -75,6 +75,7 @@ jobs:
         run: |
           createdb -h localhost -U postgres source_reservation_test
           psql -v ON_ERROR_STOP=1 -f tools/test-source-ingestion-reservations.sql
+          bash tools/test-source-ingestion-reservation-concurrency.sh
       - name: Test source-run recorder is service-role-only
         env:
           PGHOST: localhost
