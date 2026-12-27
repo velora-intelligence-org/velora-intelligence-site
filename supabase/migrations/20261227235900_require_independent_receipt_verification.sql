@@ -49,6 +49,8 @@ begin
          or v_payment_evidence->>'paystack_domain' is distinct from 'live'
          or nullif(v_payment_evidence->>'transaction_id', '') is null
          or nullif(v_payment_evidence->>'amount_minor', '') is null
+         or nullif(v_payment_evidence->>'amount_major', '') is null
+         or (v_payment_evidence->>'amount_major')::numeric is distinct from new.amount
          or v_payment_evidence->>'currency' is distinct from new.currency_code then
         raise exception 'Service-role receipt verification requires a matching live Paystack order and transaction evidence';
       end if;
