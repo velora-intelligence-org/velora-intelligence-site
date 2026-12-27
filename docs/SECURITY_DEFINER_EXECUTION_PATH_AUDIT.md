@@ -313,3 +313,36 @@ Cross-cutting issues requiring resolution before production release:
 5. **Independent review remains mandatory.** The PR still requires independent security review, the actual Data API exposed-schema configuration, full privileged RPC caller/tenant review, and the production-vs-repository schema/migration provenance reconciliation.
 
 No production function, source configuration, scheduler, row, secret, ACL, RLS policy, migration, external submission, merge or deployment was changed by this review.
+
+
+## Reconciliation against the existing source-rights PR chain (2026-12-27)
+
+A read-only comparison of the deployed function inventory, production `cron.job` rows, and current PR heads maps the previously identified source-rights gaps to existing repository work. **These are code-level repairs only until their PRs are independently reviewed, merged in dependency order, and deliberately deployed.** The live deployed handlers and schedules have not been changed.
+
+| Deployed path / finding | Existing repository coverage | Production scheduler evidence (read-only) | Remaining disposition |
+|---|---|---|---|
+| Grants.gov discovery, TED discovery, USTDA discovery, AfDB project procurement, AfDB corporate solicitations, Grants.gov detail enrichment; old handlers self-enable or lack rights preflight | PR **#119** adds exact read-only source-rights preflight to all six, removes importer self-activation/health writes, and adds health-check restrictions plus PostgreSQL/static contracts. Exact head `d9cf9c3`; validation run `52127967303` passed. | Active cron jobs: #2 TED, #9 Grants.gov discovery, #10 Grants.gov detail enrichment. No matching AfDB or USTDA cron command was found in the inspected `cron.job` rows. | Keep #119 unmerged pending independent security and 86-row reset-impact review. Deployed functions remain old until a separately approved deployment. AfDB/USTDA code paths still need exact invocation/configuration confirmation if scheduled elsewhere. |
+| FreeTender, Nigeria OCDS/Kaduna, South Africa eTenders, CanadaBuys CSV, sector opportunity verifier | PR **#124** is the current follow-on based on PR #119's exact head. It restores/gates these five paths; CanadaBuys also checks the separate intake authorization; it adds source-intake tests and production scheduler mapping. Exact head `22a836c`; validation run `52133971080` passed all five jobs. | Active cron jobs: #12 FreeTender, #13 Nigeria, #14 verifier, #35 CanadaBuys CSV, #36 South Africa eTenders. Job #33 CanadaBuys official reconciliation is inactive. | PR #124 remains draft pending independent security review and reconciliation of the CanadaBuys stale free-text review note. Do not deploy before PR #119's base and the full stacked review gate are resolved. |
+| Generic RSS/JSON source connector engine | PR **#124** restores it and adds exact source-registry preflight plus both required intake actions; removes intake status/connector-state promotion. | Active cron job #29 invokes the generic connector engine every 15 minutes. | High priority: deployed v5 is active until a separately approved deployment of the gated implementation. |
+| Remote-work feeds and World Bank discovery; exact source allowlist, registry preflight, and freelance workspace fallback | PR **#90** gates scheduled remote-work and World Bank sources, restores the deployed remote-work v24 implementation into Git, and removes arbitrary first-membership fallback from freelance discovery. Exact head `8dfa467`; validation run `51914955414` passed. | Active cron jobs: #5 remote-work discovery and #11 World Bank discovery. | PR #90 is draft and still requires independent review/staging. The deployed handlers remain unchanged. |
+| Legacy `scheduled-opportunity-discovery` v11 remote-feed importer | No active `cron.job` command targeting this function was found in the inspected production cron inventory. The active scheduled remote-work path is `velora-scheduled-remote-work-discovery` v24, covered by PR #90. | No matching cron job found. | Do not assume the legacy function is scheduled or active from its existence alone. Keep it out of any scheduler mapping unless another invocation mechanism is discovered; separately search application/manual callers before decommissioning it. |
+| Source-registry health checker | PR #119 restricts health probes to disabled, reviewed public-no-key sources with non-empty permitted field scope; manual-only sources are not probed. | No matching cron job found in the inspected cron inventory. | Confirm any manual/other invocation mechanism and exact deployed version before relying on the new gate. |
+
+### Dependency and overlap warning
+
+- PR #119 head is `d9cf9c3edc9049a59459e1db0107763cbd15087c`.
+- PR #124 explicitly targets PR #119's exact head and is the current stacked follow-on for the five restored scheduled paths and generic connector.
+- PR #123 is an older overlapping follow-on whose base SHA is `1bee67b206ea0ed07c8ae666acf57fdb72dc0855`, not PR #119's current head. It duplicates the same five restored scheduled paths now represented in PR #124. Do not merge #123 independently or use it as the current dependency base; reconcile/close or retarget it only through an authorized maintainer decision after reviewing its unique commits.
+- PR #90 targets `main` independently and covers remote-work/World Bank behavior. Preserve it as a separate review unit unless an explicit conflict/dependency is identified.
+- PR #119, #123, #124 and #90 each have passing source-validation runs on their recorded heads. Passing CI does not constitute independent security review, production deployment, or proof of runtime behavior.
+- The latest PR #129 commit `752eb2d` now also has both isolated PostgreSQL workflows passing: heartbeat ownership contract run `52149724529` and public-table default-ACL contract run `52149724568`.
+
+### Immediate safe sequence
+
+1. Obtain independent security review of PR #119's source-rights RPC, migration/reset impact, permitted-field semantics and six importer call sites.
+2. Resolve PR #123's stale overlapping base/duplicate scope without merging it independently.
+3. Review PR #124 against PR #119's exact current head, including the active job #29 generic engine and the CanadaBuys structured-vs-free-text authorization discrepancy.
+4. Review PR #90's exact remote-feed allowlist, World Bank gate and freelance workspace membership behavior.
+5. After review and ordered merges, perform staged deployment verification of each active scheduled path before any production deployment or source activation. Do not change cron schedules or deploy from this audit.
+
+No production function, cron row, source configuration, row, secret, ACL, RLS policy, migration, external submission, merge or deployment was changed by this reconciliation.
