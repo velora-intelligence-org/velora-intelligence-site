@@ -2,8 +2,9 @@ import tls from "node:tls";
 import fs from "node:fs";
 const key = fs.readFileSync(process.env.TLS_KEY);
 const cert = fs.readFileSync(process.env.TLS_CERT);
-const server = tls.createServer({ key, cert, SNICallback(servername, cb) {
-  if (servername !== "source.test") return cb(new Error("unexpected SNI: " + servername));
+const server = tls.createServer({ key, cert, SNICallback(_servername, cb) {
+  // Always present the source.test certificate. The client must reject it
+  // when it verifies a different requested hostname.
   cb(null, undefined);
 }}, (socket) => {
   let request = "";
