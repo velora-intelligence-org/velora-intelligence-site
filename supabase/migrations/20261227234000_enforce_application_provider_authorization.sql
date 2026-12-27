@@ -46,7 +46,8 @@ WHERE j.task_family='application_submission'
 -- Keep unverified, unsupported, stale or provider-mismatched applications as
 -- genuine exceptions; do not treat them as ordinary auto-submit work.
 UPDATE public.automation_jobs j
-SET status='waiting_human',locked_at=NULL,locked_by=NULL,
+SET status='waiting_human',requires_human_approval=true,approved_by=NULL,approved_at=NULL,
+    locked_at=NULL,locked_by=NULL,
     approval_reason='Manual exception: current-open status, exact provider permission, route or adapter verification is missing.',
     output=coalesce(j.output,'{}'::jsonb)||jsonb_build_object('execution_state','human_checkpoint','submission_allowed',false),
     updated_at=now()
