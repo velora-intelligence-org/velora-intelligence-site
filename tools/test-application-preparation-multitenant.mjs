@@ -24,6 +24,10 @@ const queueDeferrals = worker.match(/status: "queued",\s*available_at: "2099-12-
 assert.equal(queueDeferrals.length, 2, "both owner opt-out and source-verification deferrals must return claimed jobs to queued");
 
 assert.match(worker, /NEEDS APPLICANT'S INPUT/);
+const noJobsIndex = worker.indexOf("if (claimed.length === 0)");
+const providerCheckIndex = worker.indexOf("if (!groqKey && !geminiKey)");
+assert.ok(noJobsIndex >= 0 && providerCheckIndex > noJobsIndex, "empty queues must not fail because provider keys are absent");
+
 
 assert.match(sqlTest, /disabled, stale, unverified or non-member application/i);
 assert.match(sqlTest, /Preparation should pause when no applicant has opted in/);
