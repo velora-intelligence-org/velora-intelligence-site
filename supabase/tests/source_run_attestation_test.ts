@@ -276,10 +276,10 @@ Deno.test("V2 canonical JSON rejects sparse arrays and non-index array propertie
 
 Deno.test("V2 canonical JSON rejects PostgreSQL-incompatible strings and accessors", () => {
   const invalidValues: CanonicalJson[] = [
-    "embedded\\u0000nul",
-    "unpaired high \\ud800",
-    "unpaired low \\udc00",
-    { ["bad\\u0000key"]: "value" },
+    "embedded\u0000nul",
+    "unpaired high \ud800",
+    "unpaired low \udc00",
+    { ["bad\u0000key"]: "value" },
   ];
   for (const resultSummary of invalidValues) {
     let rejected = false;
