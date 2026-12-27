@@ -128,6 +128,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         .from("sector_source_registry").select("source_url,permitted_fields")
         .eq("organization_id", ORG_ID)
         .eq("source_name", String(row.source_name || ""))
+        .eq("enabled", true)
         .maybeSingle();
       if (registryIdentityError || !registryIdentity?.source_url) {
         throw new Error("Exact source registry identity was not found.");
