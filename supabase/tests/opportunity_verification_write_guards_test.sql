@@ -217,9 +217,16 @@ begin
      and cardinality(eligible_countries)=0 and status='new') then
    raise exception 'FAIL: clean opportunity negative control changed during reset';
  end if;
- if exists(select 1 from public.sector_source_registry_legacy_snapshot
-   where source_registry_id='99999999-9999-4999-8999-999999999999') then
-   raise exception 'FAIL: already-unreviewed source was unnecessarily snapshotted';
+ -- The migration intentionally snapshots the complete source registry,
+ -- including clean rows, so rollback/audit history remains comprehensive.
+ if not exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='99999999-9999-4999-8999-999999999999'
+     and enabled is false and access_mode='manual'
+     and rights_status='unreviewed' and health_status='not_tested'
+     and cardinality(permitted_fields)=0 and coverage_scope='unspecified'
+     and cardinality(country_codes)=0 and cardinality(language_codes)=0
+     and refresh_interval_minutes is null and rate_limit_policy is null) then
+   raise exception 'FAIL: clean source historical snapshot was not preserved accurately';
  end if;
  if not exists(select 1 from public.sector_source_registry
    where id='99999999-9999-4999-8999-999999999999'
