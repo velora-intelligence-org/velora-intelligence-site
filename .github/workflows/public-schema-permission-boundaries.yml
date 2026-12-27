@@ -9,6 +9,7 @@ permissions:
   contents: read
 jobs:
   permission-boundaries:
+    name: public schema permission boundary tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
