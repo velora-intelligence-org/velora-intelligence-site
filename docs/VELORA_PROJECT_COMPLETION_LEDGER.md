@@ -32,7 +32,7 @@ This is the single working ledger for release blockers. A status is not complete
 
 ## PR dependency observations
 
-The open-PR search returned **45** records. This is the current count for this snapshot; it supersedes the directive's expected count of 44.
+The initial open-PR search returned **45** existing engineering PRs, not the 44 stated in the directive. This ledger was subsequently opened as PR #145, bringing the current open count to **46** (45 existing engineering PRs plus this documentation PR).
 
 Known high-priority chains and overlaps:
 
@@ -44,7 +44,7 @@ Known high-priority chains and overlaps:
 - Revenue: #98 contains Paystack/provider-confirmed receipt work; it remains unmerged and no production revenue was found.
 - Other main-based security work includes #114, #115, #117 and #118; each needs its own caller/tenant/CI review.
 
-This is a partial dependency map, not the final disposition of all 45 PRs. The full per-PR owner, exact diff, exact-head CI, independent review and supersession register remains L-02.
+This is a partial dependency map, not the final disposition of all 45 PRs. The full per-PR owner, exact diff, exact-head CI, independent review and supersession register for the 45 existing engineering PRs remains L-02.
 
 ## CI and engineering correction register
 
