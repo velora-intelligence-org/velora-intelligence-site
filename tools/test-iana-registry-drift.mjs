@@ -41,6 +41,12 @@ test("enforces IPv6 prefix-length bounds", () => {
   assert.throws(() => validateRegistryCsv([header,row].join("\n"), REGISTRIES[2]), /invalid IPv6 CIDR/);
 });
 
+test("accepts IANA CIDR values with footnote markers", () => {
+  const header = REGISTRIES[0].columns.join(",");
+  const row = '192.0.0.0/24 [2],IETF Protocol Assignments,RFC 6890,2010-01,N/A,False,False,False,False,False';
+  assert.deepEqual(validateRegistryCsv([header,row].join("\n"), REGISTRIES[0]), { rowCount: 1, prefixes: 1 });
+});
+
 test("rejects unexpected schema changes", () => {
   assert.throws(() => validateRegistryCsv("Address Block,Name\n192.0.2.0/24,Doc", REGISTRIES[0]), /missing required column/);
 });
