@@ -1,0 +1,115 @@
+# SECURITY DEFINER and Edge Function execution-path audit
+
+**Audit date:** 2026-12-27  
+**Project:** Supabase `gecptrxvdjwdtlktmmry` (read-only catalog/source inspection)  
+**Repository workstream:** PR #129, `integration/recovered-framework-ddl-provenance-inventory`  
+**Purpose:** establish privileged execution paths before proposing any production privilege revocation.
+
+## Scope and limits
+
+This is a read-only audit of PostgreSQL function metadata/definitions and deployed Edge Function inventory/source. No application rows were queried. No production DDL, DML, ACL, RLS, trigger, function, secret, Edge Function, scheduler, or project setting was changed.
+
+The Supabase connector does not expose the Management API's project PostgREST configuration endpoint. The SQL setting `pgrst.db_schemas` returned NULL; this is not authoritative evidence of the exposed-schema list. Therefore, this report does not claim that all `public` functions are reachable through PostgREST.
+
+## Database function inventory
+
+The live catalog reports **45 SECURITY DEFINER functions** in the application schemas inspected:
+
+| Schema | Count | EXECUTE by anon | EXECUTE by authenticated | EXECUTE by service_role |
+|---|---:|---:|---:|---:|
+| `private` | 4 | 0 | 1 | 3 |
+| `public` | 41 | 0 | 10 | 27 |
+| **Total** | **45** | **0** | **11** | **30** |
+
+Role columns are overlapping privilege counts, not additive unique-function totals. The ACL expansion showed no explicit PUBLIC EXECUTE grants in this SECURITY DEFINER inventory. All functions are postgres-owned. Function settings and ACLs were read from `pg_proc`; this is a current-state snapshot.
+
+### Authenticated-executable SECURITY DEFINER RPCs
+
+The 11 functions with authenticated EXECUTE are:
+
+| Function | Required caller-path review |
+|---|---|
+| `private.is_org_member(uuid,text[])` | Membership predicate helper; uses `auth.uid()` and optional role list. Review every caller for correct organization/row predicate. |
+| `public.record_sector_source_run(...)` | Checks non-null `auth.uid()` and `private.is_org_member(p_organization_id)`; validates required identifiers, status/trigger values, non-negative counts and timestamps; writes a run row scoped to supplied organization. |
+| `public.velora_claim_browser_application_tasks(text,integer)` | Browser worker claim path; verify caller identity, worker ownership and job/organization boundaries in function body and Edge Function. |
+| `public.velora_claim_submission_tasks(text,integer)` | Submission worker claim path; verify user ownership and prevent unauthorized task acquisition. |
+| `public.velora_get_preparation_queue_metrics(uuid)` | Metrics path; verify supplied organization is bound to caller membership and returned aggregates do not cross tenants. |
+| `public.velora_heartbeat_browser_application_task(uuid,text)` | Heartbeat path; verify job is claimed by the supplied worker and that caller is authorized for that worker/job. |
+| `public.velora_heartbeat_submission_task(uuid,text)` | Submission heartbeat path; verify claimed-job ownership and case/organization boundaries. |
+| `public.velora_report_browser_application_task(uuid,text,jsonb,text)` | Browser result path; validate worker claim, outcome enum, report shape, evidence and allowed state transitions. |
+| `public.velora_report_submission_task(uuid,text,text,jsonb)` | Submission result path; validate worker claim, result, evidence, and no false submitted/receipt state. |
+| `public.velora_sync_submission_case_documents()` | Checks `auth.uid()`; updates only cases and source applications owned by that user. |
+| `public.velora_sync_submission_cases()` | Checks `auth.uid()`; selects source application records by creator/user ID and upserts normalized cases. Review all source-table ownership and organization consistency. |
+
+The worker claim/heartbeat/report RPCs are directly invoked by the authenticated browser/submission Edge Function paths. The sync RPCs are invoked by the submission queue Edge Function after validating the user's session. The source-run recorder is a member-authenticated write path. The membership helper is called from policies/functions and must not be treated as a general authorization decision without its caller's row/tenant predicates.
+
+### Service-role-only privileged functions
+
+The other 30 SECURITY DEFINER functions are not executable by anon or authenticated in the current catalog snapshot. They include queue claim/finish helpers, commerce sync queue operations, OAuth token storage/read/revocation, payment/commerce helpers, source verification/reconciliation, and scheduler operations. Their intended execution boundary is trusted server-side service-role code or database-owned trigger/event-trigger execution.
+
+High-sensitivity examples:
+
+- `velora_store_platform_oauth_tokens(...)`, `velora_read_platform_oauth_tokens(...)`, and `velora_revoke_platform_oauth_tokens(...)` are service-role-only. The store function checks that the supplied user is the workspace owner or an owner/admin member before writing Vault-backed token data. Edge Function callers must authenticate the actor and derive the user/org context from validated records, not trust arbitrary request fields.
+- `velora_consume_submission_authorization(...)` is service-role-only. Its authorization consumption must be paired with the submission-case, organization, provider and route authorization checks in the calling server path.
+- Queue claim/finish functions bind mutations to the stored worker ID and running job state. Worker IDs are not a substitute for authenticating the server caller; retain service-role-only EXECUTE.
+- Source-verification and reconciliation functions write trust/status metadata. Confirm their callers only pass source records from the expected official-source verification path.
+
+No function was granted to anon in this SECURITY DEFINER inventory. This is a positive control, not proof of safety for every service-role caller.
+
+### Trigger and event-trigger functions
+
+Catalog attachment checks identify:
+- `public.add_organization_creator()`: attached to a table trigger; not an ordinary RPC route.
+- `public.handle_new_auth_user()`: attached to an auth/user trigger; not an ordinary RPC route.
+- `public.rls_auto_enable()`: attached as an event-trigger function; not an ordinary RPC route.
+
+Their trigger/event-trigger invocation context and owner privileges must be reviewed separately from PostgREST EXECUTE reachability. Do not infer an API endpoint from a function's existence or its internal EXECUTE ACL.
+
+## Edge Function inventory and execution boundary
+
+The project inventory returned **72 Edge Functions**:
+- 40 configured with gateway JWT verification enabled;
+- 32 configured with gateway JWT verification disabled.
+
+Gateway JWT verification disabled does not by itself mean unauthenticated execution: webhook and scheduled endpoints may authenticate with signed webhook payloads or scheduler secrets inside the handler. Conversely, gateway JWT enabled does not replace workspace/row authorization in the handler.
+
+A source-level scan of the deployed function set found functions that use service-role/secret keys as well as functions using user-scoped clients. The following representative privileged paths were inspected in detail:
+
+| Edge Function | Observed control / database path | Required follow-up |
+|---|---|---|
+| `velora-browser-agent-queue` | Calls `auth.getUser()`, then authenticated browser claim/heartbeat/report RPCs. | Confirm worker ID cannot be reused across users and every claimed task is bound to the authenticated owner/organization. |
+| `velora-submission-agent-queue` | Calls `auth.getUser()`, syncs cases/documents and uses authenticated submission claim/heartbeat/report RPCs. | Confirm all state transitions, route permission and receipt evidence checks are enforced by the RPC and server workflow. |
+| `velora-platform-connection` | Authenticates user, checks workspace owner/admin, then invokes service-role-only OAuth token RPCs. | Review provider allowlist, OAuth state/PKCE, redirect binding, scopes and organization/user binding end-to-end. |
+| `velora-action-dispatcher` | Validates user and workspace owner; requires approved action; checks email policy; blocks portal submit when no executable adapter is registered. | Preserve explicit approval and disabled-email controls; verify every action type has a server-side authorization check. |
+| `paystack-webhook` | Gateway JWT disabled; verifies Paystack HMAC-SHA512 signature and timestamp against raw body. | Verify idempotency, event-to-order binding and replay behavior against current Paystack contract. |
+| `paystack-verify` | Authenticates user, loads only that user's order, calls Paystack transaction verification, checks live domain/status/reference/amount and updates the order. | Ensure ledger receipt creation is idempotent and only follows verified order state. |
+| `velora-referral-revenue-engine` | Authenticates and restricts to workspace owner, then uses service-role writes to revenue ledger. | **Finding:** receipt input currently sets status `verified` from a supplied payment reference plus HTTPS evidence URL; it does not verify the payment with Paystack in that path. Treat such entries as unverified until independent payment reconciliation. |
+| `velora-discovery-dispatcher` | Uses service-role client and scheduler secret or validated user path. | Trace every scheduled source invocation to source-rights preflight and per-source authorization. |
+| `velora-opportunity-source-verifier` | Uses service-role client after user authentication in the inspected source. | Confirm it cannot elevate source provenance into current-open status without a fresh status check. |
+| `velora-task-queue-control` | Uses service-role client and user authentication. | Verify each action is owner/admin scoped and cannot change another tenant's queue. |
+
+The inventory is not a proof that every deployed handler is safe. The next pass must record all 72 function versions, JWT mode, authentication branch, client role, RPC/table/storage calls, and the exact database function dependencies in a machine-checkable matrix. In particular, inspect all 32 gateway-JWT-disabled handlers for an explicit webhook signature, scheduler secret, OAuth state or user-session guard appropriate to their role.
+
+## Data API configuration: unresolved
+
+The actual exposed-schema list and automatic-new-table-exposure setting remain unconfirmed. The repository `supabase/config.toml` does not contain the project-level Data API exposed-schema setting. The read-only SQL attempt `current_setting('pgrst.db_schemas', true)` returned NULL and must not be interpreted as the schema list.
+
+Obtain the authoritative project PostgREST configuration through Supabase Management API:
+`GET /v1/projects/{ref}/postgrest`
+for project ref `gecptrxvdjwdtlktmmry`, using an authorized Management API token in a secure environment. Do not place the token in source control, chat, issue comments or logs. The current Supabase connector does not expose this endpoint. The Dashboard Data API settings are an alternative authoritative inspection surface.
+
+Record the exact exposed schema array and automatic exposure toggle with timestamp and reviewer. Until then, PostgREST RPC reachability remains an open question.
+
+## Revocation design gate
+
+Do not write or apply a production privilege-revocation migration based only on this inventory. Before proposing one:
+
+1. Confirm the authoritative exposed-schema configuration.
+2. Complete the 72-function matrix and trace every database call to a function/table and authentication/authorization branch.
+3. Inspect every SECURITY DEFINER definition and every indirect caller, including argument validation, tenant/owner checks, search path, dynamic SQL, and state-transition controls.
+4. Verify the 11 authenticated-executable RPCs individually, including cross-user and cross-organization negative tests.
+5. Preserve service-role-only execution for trusted workers, webhook/reconciliation and Vault operations; test that no user-facing route depends on broad service-role behavior.
+6. Reconcile all 68 anon and 87 authenticated table-level non-RLS privilege grants with actual API exposure, application dependencies and ACL provenance.
+7. Implement isolated PostgreSQL 17 tests and obtain independent security review before any production change.
+
+**Disposition:** security and release gates remain open. This report is a read-only inventory and review plan, not a production security certification. No production privilege changes, migration, Edge Function deployment, source activation, merge or release occurred.
