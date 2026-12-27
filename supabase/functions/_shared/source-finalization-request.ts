@@ -83,7 +83,10 @@ function canonicalJson(value: CanonicalJson, depth = 0): string {
   }
   if (Array.isArray(value)) {
     const ownKeys = Reflect.ownKeys(value);
-    if (ownKeys.some((key) => typeof key !== "string" || key !== "length" && !/^(0|[1-9][0-9]*)$/.test(key))) {
+    if (ownKeys.some((key) => typeof key !== "string" || key !== "length" && (
+      !/^(0|[1-9][0-9]*)$/.test(key) || !Number.isSafeInteger(Number(key)) ||
+      Number(key) >= value.length || String(Number(key)) !== key
+    ))) {
       throw new Error("Canonical JSON arrays cannot contain symbols or non-index properties");
     }
     const items: string[] = [];
