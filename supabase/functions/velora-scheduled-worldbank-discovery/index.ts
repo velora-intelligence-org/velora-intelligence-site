@@ -1,5 +1,6 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { captureRunLedgerFailure } from "../velora-scheduled-ted-discovery/run-ledger.ts";
+import { sha256ResponseBytes } from "../_shared/source-run-attestation.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API_BASE = "https://search.worldbank.org/api/v2/procnotices";
@@ -36,11 +37,6 @@ function str(v: unknown): string {
   return Object.entries(o).map(([language, localized]) => { const text = str(localized); return text ? language + ": " + text : ""; }).filter(Boolean).join("; ");
  }
  return "";
-}
-async function sha256Hex(value: unknown): Promise<string> {
- const bytes = new TextEncoder().encode(JSON.stringify(value));
- const digest = await crypto.subtle.digest("SHA-256", bytes);
- return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 function dateIso(v: unknown): string|null {
  const s=str(v).trim(); if(!s)return null;
@@ -90,13 +86,16 @@ export default {
    const pagesToFetch=1;
    const skip=0;
    const records:Record<string,unknown>[]=[];
+   let rawResponseDigest:string|null=null;
    for(let page=0;page<pagesToFetch;page++) {
     const pageSkip=skip+page*pageSize;
     const response=await fetch(API_BASE+"?format=json&rows="+pageSize+"&os="+pageSkip+"&srt=noticedate&order=desc",{
      headers,signal:AbortSignal.timeout(45000)
     });
-    const raw=await response.text();
-    if(!response.ok)throw new Error("World Bank API page "+(page+1)+" HTTP "+response.status+": "+raw.slice(0,500));
+    const rawBytes=new Uint8Array(await response.arrayBuffer());
+    if(!response.ok)throw new Error("World Bank API page "+(page+1)+" HTTP "+response.status+": "+new TextDecoder().decode(rawBytes).slice(0,500));
+    rawResponseDigest=await sha256ResponseBytes(rawBytes);
+    const raw=new TextDecoder().decode(rawBytes);
     const payload=JSON.parse(raw);
     const totalValue=Number(payload.total);
     datasetCount=Number.isFinite(totalValue)&&totalValue>=0?totalValue:null;
@@ -180,7 +179,8 @@ export default {
 
    // Record the publisher response as append-only source evidence before opportunity provenance.
    // The digest covers the raw notice records returned by the official API; it does not prove eligibility.
-   const evidenceDigest = await sha256Hex({ source: SOURCE, endpoint: API_BASE, records });
+   if(!rawResponseDigest)throw new Error("World Bank raw publisher response digest is missing.");
+   const evidenceDigest = rawResponseDigest;
    const { data: evidenceId, error: evidenceError } = await db.rpc("record_source_verification_evidence", {
     p_source_name: SOURCE,
     p_official_endpoint: SOURCE_URL,
