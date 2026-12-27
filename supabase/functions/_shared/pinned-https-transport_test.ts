@@ -297,3 +297,30 @@ Deno.test("rejects malformed and non-global numeric IP literals without DNS fall
     assertEquals(connectCount, 0);
   }
 });
+
+
+Deno.test("keeps encoded path delimiters inside the request target", async () => {
+  let request = "";
+  let responseSent = false;
+  const tls = {
+    close: () => {},
+    write: async (bytes: Uint8Array) => {
+      request += new TextDecoder().decode(bytes);
+      return bytes.length;
+    },
+    read: async (buffer: Uint8Array) => {
+      if (responseSent) return null;
+      responseSent = true;
+      const bytes = encoder.encode("HTTP/1.1 200 OK\\r\\nContent-Length: 0\\r\\n\\r\\n");
+      buffer.set(bytes);
+      return bytes.length;
+    },
+  } as unknown as Deno.TlsConn;
+  await fetchPinnedHttps("https://8.8.8.8/safe%0d%0aInjected:%20yes?x=%0d%0a", "*/*", {
+    connect: async () => fakeSocket(() => {}),
+    startTls: async () => tls,
+  });
+  assertEquals(request.startsWith("GET /safe%0d%0aInjected:%20yes?x=%0d%0a HTTP/1.1\\r\\n"), true);
+  assertEquals(request.includes("\\r\\nInjected:"), false);
+  assertEquals((request.match(/\\r\\nHost:/g) || []).length, 1);
+});
