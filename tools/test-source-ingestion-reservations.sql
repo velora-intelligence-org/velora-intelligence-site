@@ -111,4 +111,7 @@ begin
 end
 $test$;
 
+delete from public.sector_source_runs;
+update public.sector_source_ingestion_reservations
+set reserved_until = now() - interval '1 second';
 select 'atomic source ingestion reservation test passed' as result;
