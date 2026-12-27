@@ -158,3 +158,42 @@ Added `supabase/tests/security_definer_heartbeat_ownership_test.sql` and workflo
 
 This is an isolated contract fixture that reproduces the observed predicate shape. It is not a test against production DDL or the live Supabase project, and it does not prove a production exploit. The environment used for this audit has no local PostgreSQL client or Docker runtime, so the fixture has **not** been executed locally. The GitHub Actions workflow was added to run it on PostgreSQL 17; no workflow run has yet been observed for the latest commit.
 
+
+
+## CI result and deployed-handler spot checks (2026-12-27)
+
+### Isolated PostgreSQL 17 fixture results
+
+The latest branch head `fe561f09edfbbc36c1ca3d8e9f5aacf66f5864f2` now has successful GitHub Actions runs for both isolated PostgreSQL 17 fixtures:
+
+- Public table default-ACL contract: run `52146661919`, job `PostgreSQL 17 default-ACL semantics (isolated fixture)`, conclusion **success**.
+- SECURITY DEFINER heartbeat ownership contract: run `52146661913`, job `PostgreSQL 17 isolated heartbeat ownership fixture`, conclusion **success**.
+
+Both jobs completed their PostgreSQL service initialization and their respective `psql -v ON_ERROR_STOP=1` fixture step. This supersedes the earlier statement that no workflow run had been observed. These are fixture-only CI results; they do not validate production DDL, production PostgREST reachability, live Supabase behavior, or a deployed fix.
+
+### Additional deployed source observations
+
+The current deployed Edge Function versions were re-fetched read-only. The following observations refine, but do not replace, the broader 72-function inventory:
+
+| Function (deployed version) | Gateway JWT | Observed handler control | Disposition |
+|---|---:|---|---|
+| `paystack-webhook` v18 | off | Verifies the raw request body with Paystack HMAC-SHA512; enforces a five-minute timestamp window for the timestamped signature; calls Paystack transaction verification and reconciles against the stored order before ledger upsert. | Positive controls observed. Keep webhook signature, order binding, idempotency and live/test-domain checks in regression coverage. |
+| `velora-referral-revenue-engine` v2 | off | Calls `auth.getUser()`, restricts the actor to the configured owner, and confirms organization ownership. Its receipt-write branch accepts a non-empty payment reference plus HTTPS evidence URL, then assigns `status='verified'` and `verified_at` without a Paystack transaction verification call in that branch. | Confirmed revenue-integrity gap remains. An owner-authenticated write is not independent payment verification. Do not count these entries as collected revenue until reconciled against Paystack or another authoritative payment provider. |
+| `velora-platform-connection` v2 | off | Authenticates a bearer session inside the handler; checks organization owner/admin; uses one-time hashed OAuth state, expiry, PKCE, configured provider settings, required scopes, identity endpoint, and service-role-only token RPCs. | Positive controls observed in the inspected path. Complete provider configuration/redirect and per-action authorization review before relying on it for any provider. |
+| `velora-email-auto-sender` v22 | off | Wrapped with the `velora_scheduler` secret; checks owner/org and communication policy; skips when email or auto-send is disabled or approval is required; rejects actions requiring human approval; uses compare-and-set queue claiming; records uncertain sends without automatic retry. | No sending authorization established by this inspection. The deployed policy remains the controlling gate; retain disabled state until separate legal/operational approval. |
+| `velora-google-oauth-callback` v10 | off | Validates one-time hashed OAuth state and expiry, atomically consumes it, checks PKCE verifier, validates configured Google account identity and required scopes, encrypts refresh token before storage. | Positive controls observed. Review state-creation tenant/actor binding and token-row uniqueness/RLS separately. |
+| `commerce-connection-start` v7 | off | Requires bearer user session, fixed allowed Origin, Shopify-only provider, validated shop domain, owner/admin membership, one-time state with expiry, and checks a server-side callback-ready flag before starting OAuth. | Authorization intentionally fails closed while callback-ready is false. Verify callback HMAC/state consumption and Vault storage before enabling. |
+| `velora-scheduled-worldbank-discovery` v17 | off | Uses the `velora_scheduler` secret wrapper, checks source registry permission before publisher access, records a source run, and leaves eligibility/current-open status unverified. | Positive source-rights/status controls observed in this importer. |
+| `velora-scheduled-ted-discovery` v14 | off | Uses the `velora_scheduler` secret wrapper, checks source registry permission before publisher access, persists cursor state, and leaves eligibility unverified. | Positive source-rights/status controls observed in this importer. |
+
+This is a bounded spot check of eight deployed handlers, not the completed machine-checkable matrix of all 32 gateway-JWT-disabled handlers. No Edge Function source was modified or deployed.
+
+### Current release blockers
+
+1. The actual project Data API exposed-schema array and automatic-new-table-exposure toggle remain unknown; `current_setting('pgrst.db_schemas', true)` returning NULL is not authoritative.
+2. The cross-member heartbeat gap remains an observed production predicate weakness, but reachability still depends on the unconfirmed PostgREST/API surface and worker behavior.
+3. The referral revenue engine can mark a receipt verified without independently verifying payment. Existing ledger rows created through that path must not be treated as verified cash receipts without reconciliation.
+4. The full 72-function call/dependency matrix and independent security review remain incomplete.
+5. The two Vercel deployment checks are still blocked by the free-tier daily deployment quota; no paid upgrade is authorized or proposed.
+
+No production ACL, RLS policy, function, trigger, row, secret, scheduler, Edge Function, migration, source activation, external submission, merge or deployment was changed by this follow-up.
