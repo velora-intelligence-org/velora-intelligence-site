@@ -242,7 +242,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   let runUpdateError: unknown = null;
   if (sourceRunId) {
     const { error: runError } = await row.db.from("sector_source_runs").update({
-      status: httpStatus === null ? "failed" : "succeeded",
+      status: httpStatus === null ? "failed" : (httpStatus === 200 || httpStatus === 206) ? "succeeded" : "partial",
       fetched_count: 1, candidate_count: 1, inserted_count: 0, duplicate_count: 0,
       error_count: httpStatus === null ? 1 : 0,
       error_summary: httpStatus === null ? detail.slice(0, 1000) : null,
