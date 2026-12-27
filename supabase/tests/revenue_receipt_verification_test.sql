@@ -115,6 +115,18 @@ begin
     raise exception 'FAIL: valid Paystack receipt was not accepted';
   end if;
   begin
+    update public.global_revenue_ledger set amount=101 where title='Paystack live receipt';
+    raise exception 'FAIL: verified receipt amount was mutable';
+  exception when others then
+    if sqlerrm not like '%financial evidence is immutable%' then raise; end if;
+  end;
+  begin
+    update public.global_revenue_ledger set status='reported' where title='Paystack live receipt';
+    raise exception 'FAIL: verified receipt status was downgraded';
+  exception when others then
+    if sqlerrm not like '%cannot be downgraded%' then raise; end if;
+  end;
+  begin
     insert into public.global_revenue_ledger(
       organization_id, created_by, entry_type, title, amount, currency_code, status,
       payment_reference, evidence_notes
