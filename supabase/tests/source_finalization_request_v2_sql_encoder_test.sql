@@ -1,0 +1,19 @@
+\\set ON_ERROR_STOP on
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(11);
+
+select is(velora_private.canonical_jsonb_v2('null'::jsonb), 'null', 'JSON null remains JSON null');
+select is(velora_private.canonical_jsonb_v2('"null"'::jsonb), '"null"', 'JSON string null remains distinct');
+select is(velora_private.canonical_jsonb_v2('{"z":1,"a":2}'::jsonb), '{"a":2,"z":1}', 'object keys use lexical ordering');
+select is(velora_private.canonical_jsonb_v2('[3,1,2]'::jsonb), '[3,1,2]', 'array order is preserved');
+select is(velora_private.canonical_jsonb_v2('{"outer":{"b":true,"a":false}}'::jsonb), '{"outer":{"a":false,"b":true}}', 'nested object keys are canonicalized');
+select is(velora_private.canonical_jsonb_v2('"café ☃"'::jsonb), '"café ☃"', 'valid non-ASCII text is preserved');
+select is(velora_private.canonical_jsonb_v2(pg_catalog.to_jsonb('a"b'::text)), '"a\"b"', 'quotes are JSON escaped');
+select is(velora_private.canonical_jsonb_v2('0'::jsonb), '0', 'zero has canonical integer form');
+select is(velora_private.canonical_jsonb_v2('-9007199254740991'::jsonb), '-9007199254740991', 'minimum safe integer accepted');
+select is(velora_private.canonical_jsonb_v2('9007199254740991'::jsonb), '9007199254740991', 'maximum safe integer accepted');
+select throws_ok($$select velora_private.canonical_jsonb_v2('1.25'::jsonb)$$, '22023', 'V2 canonical JSON numbers must be safe integers', 'fractional numbers rejected');
+
+select * from finish();
+rollback;
