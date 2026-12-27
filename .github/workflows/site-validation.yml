@@ -94,6 +94,8 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/global-source-destination-policy_test.ts
       - name: Type-check DNS-pinned HTTPS transport
         run: deno check --no-lock supabase/functions/_shared/pinned-https-transport.ts supabase/functions/velora-global-source-connector-engine/index.ts
+      - name: Type-check DNS-pinned HTTPS transport lifecycle tests
+        run: deno check --no-lock supabase/functions/_shared/pinned-https-transport_test.ts
       - name: Test strict HTTP framing for DNS-pinned HTTPS transport
         run: deno test --no-check supabase/functions/_shared/pinned-https-transport_test.ts
       - name: Type-check deterministic DNS-pinned HTTPS transport boundary tests
