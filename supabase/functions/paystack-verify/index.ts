@@ -171,6 +171,7 @@ Deno.serve(async (req: Request) => {
         paystack_domain: tx.domain,
         transaction_id: tx.id ?? null,
         amount_minor: tx.amount,
+        amount_major: majorAmount,
         currency: tx.currency,
         channel: tx.channel ?? null,
         paid_at: paidAt,
