@@ -30,7 +30,7 @@ async function load(){
  for(const c of shown){
   const card=document.createElement("article");card.className="case";
   const title=document.createElement("div");title.innerHTML='<span class="tag">'+names[c.application_type]+'</span><strong></strong>';title.querySelector("strong").textContent=c.title;card.appendChild(title);
-  const meta=document.createElement("p");meta.className="small muted";meta.textContent=(c.counterparty||"Counterparty not set")+" · "+(c.country||"Country not set")+" · "+c.status+" · source: "+c.source_table;card.appendChild(meta);
+  const meta=document.createElement("p");meta.className="small muted";const displayStatus=c.status==="submitted"&&c.execution_report?.human_confirmed_submission===true?"submitted — user-confirmed; provider receipt not independently verified":c.status;meta.textContent=(c.counterparty||"Counterparty not set")+" · "+(c.country||"Country not set")+" · "+displayStatus+" · source: "+c.source_table;card.appendChild(meta);
   if(["receipt_candidate","filled_waiting_review","human_checkpoint","submission_unknown"].includes(c.status)){
    const handoff=document.createElement("div");handoff.className="panel";
    const handoffTitle=document.createElement("strong");handoffTitle.textContent="Confirm an actual portal submission";handoff.appendChild(handoffTitle);
