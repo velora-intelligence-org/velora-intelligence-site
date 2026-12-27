@@ -14,7 +14,8 @@ const importers = [
   ["USTDA discovery", "supabase/functions/velora-scheduled-ustda-discovery/index.ts", "const response=await fetch(FEED_URL"],
   ["AfDB project procurement", "supabase/functions/velora-afdb-procurement-import/index.ts", "const response=await fetch(FEED_URL"],
   ["AfDB corporate solicitations", "supabase/functions/velora-afdb-corporate-solicitations-import/index.ts", "const response=await fetch(FEED_URL"],
-  ["Grants.gov detail enrichment", "supabase/functions/velora-grantsgov-detail-enrichment/index.ts", "const { data: pending, error: pendingError }"]
+  ["Grants.gov detail enrichment", "supabase/functions/velora-grantsgov-detail-enrichment/index.ts", "const { data: pending, error: pendingError }"],
+  ["Sector opportunity source verifier", "supabase/functions/velora-sector-opportunity-source-verifier/index.ts", "const response = await fetch(url.toString()"]
 ];
 
 assert.match(helper, /velora_assert_source_ingestion_allowed/);
@@ -44,7 +45,7 @@ assert.match(sqlTest, /FAIL: authenticated user executed service-only source pre
 for (const [name, path, beforeMarker] of importers) {
   const source = read(path);
   assert.match(source, /assertScheduledSourceAllowed/ , name + " must import the shared preflight");
-  const gate = source.indexOf("assertScheduledSourceAllowed(db");
+  const gate = source.search(/assertScheduledSourceAllowed\\((?:db|row\\.db),/);
   const marker = source.indexOf(beforeMarker);
   assert.ok(gate >= 0 && marker >= 0 && gate < marker, name + " must gate before publisher fetch or downstream opportunity query");
   assert.doesNotMatch(source, /from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/,
