@@ -105,6 +105,8 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   let detail = "";
   let host = url?.hostname.toLowerCase() || null;
   let verified = false;
+  let sourceRegistryId = "";
+  let closureSignals: string[] = [];
 
   const domains = approvedDomains(String(row.source_name || ""));
   if (!url || url.protocol !== "https:" || url.username || url.password) {
@@ -117,7 +119,6 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     outcome = "source_domain_not_approved";
     detail = "The URL host does not match the approved domain for this registered source; no network request was made.";
   } else {
-    let sourceRegistryId = "";
     try {
       sourceRegistryId = await assertScheduledSourceAllowed(
         row.db, ORG_ID, String(row.source_name || ""), String(row.source_url || ""),
@@ -159,9 +160,16 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         const lowerText = text.toLocaleLowerCase();
         const lowerTitle = storedTitle.toLocaleLowerCase();
         const normalizedTitle = normalizeText(storedTitle);
+        const normalizedPage = normalizeText(text);
         titleMatch = storedTitle.length >= 8 &&
           (lowerText.includes(lowerTitle) ||
-           (normalizedTitle.length >= 12 && normalizeText(text).includes(normalizedTitle)));
+           (normalizedTitle.length >= 12 && normalizedPage.includes(normalizedTitle)));
+        closureSignals = [
+          "no longer accepting applications", "position has been filled",
+          "this position has been filled", "job is no longer available",
+          "applications are closed", "tender has been cancelled",
+          "procurement has been cancelled", "vacancy is closed"
+        ].filter(signal => normalizedPage.includes(normalizeText(signal)));
         if (titleMatch) {
           outcome = "reachable_title_match";
           detail = "Approved publisher URL is reachable and its bounded page content contains the stored title.";
@@ -192,14 +200,24 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     http_status: httpStatus,
     content_type: contentType || null,
     title_match: titleMatch,
+    closure_signals: closureSignals,
     detail,
     definition: VERIFICATION_DEFINITION
   };
-  const { error } = await row.db.from("sector_opportunities").update({
+  const opportunityPatch: Record<string, unknown> = {
     source_verified: verified,
     match_explanation: { ...prior, source_verification: verification },
     updated_at: checkedAt
-  }).eq("id", row.id).eq("organization_id", ORG_ID).eq("source_verified", false);
+  };
+  // Closure phrases plus an exact title match can mark not-open; reachability alone
+  // never establishes verified_open. Existing status decisions are preserved.
+  if (titleMatch && closureSignals.length > 0 &&
+      (row.current_status_verification === "unverified" || row.current_status_verification == null)) {
+    opportunityPatch.current_status_verification = "verified_not_open";
+    opportunityPatch.current_status_checked_at = checkedAt;
+  }
+  const { error } = await row.db.from("sector_opportunities").update(opportunityPatch)
+    .eq("id", row.id).eq("organization_id", ORG_ID).eq("source_verified", false);
 
   return {
     id: row.id,
@@ -227,7 +245,7 @@ export default {
     const pageSize = 250;
     while (pending.length < limit) {
       const { data: page, error: queryError } = await db.from("sector_opportunities")
-        .select("id,title,source_url,source_name,match_explanation,deadline_at,status")
+        .select("id,title,source_url,source_name,match_explanation,deadline_at,status,current_status_verification,current_status_checked_at")
         .eq("organization_id", ORG_ID)
         .eq("source_verified", false)
         .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action"])
