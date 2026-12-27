@@ -781,9 +781,6 @@ $retention$;
 
 select 'PASS: opportunity verification and source-rights write guards' as result;
 
-insert into auth.users(id) values
- ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
- ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 insert into public.organizations(id,owner_id)
 values ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
 insert into public.organization_members(organization_id,user_id,role) values
