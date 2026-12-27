@@ -108,15 +108,17 @@ export default {
     const limit = Math.max(1, Math.min(MAX_LIMIT, Number.isFinite(Number(body.limit)) ? Math.floor(Number(body.limit)) : MAX_LIMIT));
     const db = ctx.supabaseAdmin;
     const { data: rows, error } = await db.from("sector_source_registry")
-      .select("id,source_name,source_url,access_mode,health_status")
+      .select("id,source_name,source_url,access_mode,health_status,rights_status,permitted_fields")
       .eq("organization_id", ORG_ID)
       .eq("health_status", "not_tested")
       .eq("enabled", false)
+      .eq("access_mode", "public_no_key")
+      .in("rights_status", ["open_data", "permission_granted", "licensed"])
       .order("source_name", { ascending: true })
       .limit(200);
     if (error) return Response.json({ error: error.message }, { status: 500 });
     const all = rows || [];
-    const checkable = all.filter((row: any) => CHECKABLE_ACCESS_MODES.has(String(row.access_mode)) || row.access_mode === "manual");
+    const checkable = all.filter((row: any) => CHECKABLE_ACCESS_MODES.has(String(row.access_mode)) && Array.isArray(row.permitted_fields) && row.permitted_fields.length > 0);
     const selected = checkable.slice(0, limit);
     const skippedManual = all.filter((row: any) => row.access_mode === "manual").length;
     const skippedAuth = all.filter((row: any) => ["api_key_required", "oauth_required", "licensed"].includes(String(row.access_mode))).length;
@@ -151,12 +153,13 @@ export default {
       healthy: results.filter((x) => x.outcome === "healthy").length,
       degraded: results.filter((x) => x.outcome === "degraded").length,
       auth_required: results.filter((x) => x.outcome === "auth_required").length,
-      manual_sources_probed: results.filter((x) => x.access_mode === "manual").length,
+      manual_sources_probed: 0,
+      skipped_manual_only: skippedManual,
       skipped_authorized_or_licensed: skippedAuth,
       remaining_public_no_key_not_tested: Math.max(0, checkable.length - selected.length),
       enabled_sources_changed: 0,
       results,
-      note: "HTTP reachability probe only. Manual-only pages receive HEAD or one-byte Range checks; no page content is ingested. TED and Grants.gov are tested with their documented POST methods. Credentialed/licensed sources are not fetched. This does not confirm reuse rights, notice status, deadline or eligibility, and never enables a source."
+      note: "HTTP reachability probe only. Only disabled public_no_key sources with approved rights and non-empty permitted fields are probed. Manual-only, unreviewed, and credentialed sources are never fetched. This does not confirm notice status, deadline or eligibility, and never enables a source."
     });
   })
 };
