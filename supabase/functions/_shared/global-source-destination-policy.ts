@@ -26,6 +26,19 @@ const IPV4_DENY = [
   "255.255.255.255/32",
 ] as const;
 
+// Allocated IPv6 global-unicast prefixes from the IANA assignment registry
+// updated 2025-10-10. Unlisted space inside 2000::/3 is reserved for future use.
+const IPV6_ALLOCATED = [
+  "2001:200::/23", "2001:400::/23", "2001:600::/23", "2001:800::/22",
+  "2001:c00::/23", "2001:e00::/23", "2001:1200::/23", "2001:1400::/22",
+  "2001:1800::/23", "2001:1a00::/23", "2001:1c00::/22", "2001:2000::/19",
+  "2001:4000::/23", "2001:4200::/23", "2001:4400::/23", "2001:4600::/23",
+  "2001:4800::/23", "2001:4a00::/23", "2001:4c00::/23", "2001:5000::/20",
+  "2001:8000::/19", "2001:a000::/20", "2001:b000::/20", "2003::/18",
+  "2400::/12", "2410::/12", "2600::/12", "2610::/23", "2620::/23",
+  "2630::/12", "2800::/12", "2a00::/12", "2a10::/12", "2c00::/12",
+] as const;
+
 const IPV6_DENY = [
   "::/128",
   "::1/128",
@@ -70,7 +83,7 @@ export function isGloballyRoutableDestination(value: string): boolean {
     if (address.zoneId || address.isIPv4MappedAddress()) return false;
     // Permit only currently allocated global-unicast space, then apply
     // conservative exclusions for special-purpose and transition prefixes.
-    return address.match(ipaddr.parseCIDR("2000::/3")) && !matchesAny(address, IPV6_DENY);
+    return matchesAny(address, IPV6_ALLOCATED) && !matchesAny(address, IPV6_DENY);
   }
 
   if (!ipaddr.IPv4.isValidFourPartDecimal(value)) return false;
