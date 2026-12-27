@@ -4,7 +4,7 @@
 
 **PR:** https://github.com/velora-intelligence-org/velora-intelligence-site/pull/128  
 **Repository:** `velora-intelligence-org/velora-intelligence-site`  
-**Review target commit:** `1126cdbf06d0e156575757afb03af2629cb7c5ce` (documentation-only head; transport implementation and integration harness are present in the preceding code commit `64d2ec9dc39ff85bd96406648f328ff5c634628c`).  
+**Review target:** review the current PR #128 head and its complete cumulative diff. At the time this handoff was refreshed, PR head was `0c94ea1da88e694442ca475aa43106f4d9388e90`. Re-check the PR head before beginning review; do not rely on an earlier commit SHA.  
 **Primary files:**
 - `supabase/functions/_shared/pinned-https-transport.ts`
 - `supabase/functions/_shared/global-source-destination-policy.ts`
@@ -41,7 +41,7 @@ The CI harness runs the candidate transport inside the official Supabase Edge Ru
 
 The test connector deliberately maps the asserted validated IP to a local TLS fixture. Therefore, these tests demonstrate transport control flow and TLS behavior inside the Edge Runtime, but **do not** demonstrate production DNS resolver behavior, actual external egress routing, or a real external socket connection to the selected public IP. They are not a production-network test.
 
-The six-job CI run `52156486670` completed successfully on code commit `64d2ec9dc39ff85bd96406648f328ff5c634628c`. The current PR head `1126cdbf06d0e156575757afb03af2629cb7c5ce` contains subsequent documentation-only changes; do not describe that as a fresh full CI run on the documentation head.
+The six-job CI run `52158010125` completed successfully against the current PR head at the time of this handoff (`0c94ea1da88e694442ca475aa43106f4d9388e90`). It includes type-checking the lifecycle test file, deterministic transport boundary tests, and the Supabase Edge Runtime TCP/TLS fixture. Earlier run `52157942209` also passed all six jobs on the preceding cumulative PR state. Re-check CI on the exact head under review.
 
 ## 3. Address policy: scope and limitations
 
@@ -73,8 +73,9 @@ Please review the code, tests and assumptions—not only this summary—and reco
 ### B. TCP/TLS lifecycle and cancellation
 - Verify connect timeout cleanup, including a socket that resolves after the timeout.
 - Verify TLS-handshake timeout closes the underlying socket and does not leave an operation or resource alive.
-- Assess whether the transport needs an explicit caller cancellation signal. Current interface has no AbortSignal/cancellation parameter; determine whether cancellation is required by the caller/runtime contract.
-- Test deadline behavior under slow DNS, connect, TLS, partial writes, slow reads, repeated zero-byte reads, and races at the deadline boundary.
+- The current interface accepts an optional `AbortSignal` and propagates it through DNS, connect, TLS, writes and reads. Verify cancellation at each phase and determine whether every production caller actually supplies a signal where appropriate.
+- Deterministic tests now cover late connect completion after timeout, connect cancellation, late TLS completion after cancellation, TLS setup failure cleanup, TLS handshake timeout/late TLS cleanup, TLS write timeout cleanup, and response-read idle timeout cleanup. Re-run and independently assess these tests; they are not exhaustive race proofs.
+- Test deadline behavior under slow DNS, partial writes, repeated zero-byte reads, total-deadline expiry and races at deadline boundaries.
 - Confirm every failure path closes both TLS and raw sockets exactly once and does not leave background work running.
 
 ### C. HTTP parser and response limits
@@ -99,10 +100,10 @@ Please review the code, tests and assumptions—not only this summary—and reco
 
 ## 5. Additional tests required before release consideration
 
-The present test evidence is not exhaustive. Add deterministic tests with injected resolver/socket dependencies for:
-- cancellation at DNS, connect, TLS, write and read phases;
-- DNS, connect, TLS, partial-write, idle-read and total-deadline races;
-- late connect completion and late TLS completion after timeout;
+The present test evidence is not exhaustive. Deterministic injected-dependency tests now cover cancellation during connect and late connect/TLS completion cleanup, TLS setup failure, TLS handshake timeout, TLS write timeout, and response-read idle timeout. The CI also type-checks the lifecycle test file. Additional tests still required include:
+- explicit cancellation at DNS, TLS, write and read phases (where the runtime contract supports it);
+- DNS, partial-write, repeated-zero-read and total-deadline races;
+- socket-close ordering and exactly-once cleanup under simultaneous timeout/cancellation/completion;
 - malformed and adversarial HTTP status/header/framing combinations;
 - chunk-size overflow, very long chunk extensions/trailers, and allocation/size-limit boundaries;
 - malformed UTF-8, truncated response, excessive headers and body exactly at/over configured limits;
@@ -131,7 +132,7 @@ Use controlled infrastructure and explicit authorization. Do not probe arbitrary
 Outstanding:
 - independent security review has not been submitted;
 - production DNS and external egress validation have not been completed;
-- exhaustive timeout, cancellation and malformed-response testing remains incomplete;
+- exhaustive deadline-race, cancellation-phase, HTTP-parser fuzzing, URL-edge-case and IP-policy boundary testing remains incomplete;
 - staged operational verification and final-head CI/release gates remain.
 
 PR #128 must remain draft and unmerged until findings are resolved and an independent reviewer records a decision. No production deployment, source activation, cron change, production SQL, or paid upgrade is authorized by this package. Passing CI is necessary evidence, not release approval.
