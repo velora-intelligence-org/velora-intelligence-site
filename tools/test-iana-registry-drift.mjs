@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCsv, validateRegistryCsv, REGISTRIES, digestDriftError } from "./check-iana-registry-drift.mjs";
+import { parseCsv, validateRegistryCsv, REGISTRIES, digestDriftError, validateIanaUrl, validateIanaResponse } from "./check-iana-registry-drift.mjs";
 
 test("CSV parser handles quoted commas, escaped quotes and embedded newlines", () => {
   assert.deepEqual(parseCsv('a,b\n1,"hello, ""world""\nagain"\n'), [["a","b"],["1",'hello, "world"\nagain']]);
@@ -56,4 +56,35 @@ test("pinned SHA-256 baselines pass unchanged content and fail on content drift"
     assert.equal(digestDriftError(registry, registry.expectedSha256), null);
     assert.match(digestDriftError(registry, "0".repeat(64)), /SHA-256 changed/);
   }
+});
+
+test("rejects a quote appearing inside an unquoted CSV field", () => {
+  assert.throws(() => parseCsv('a,b\\nvalue"bad,tail\\n'), /quote inside an unquoted field/);
+});
+
+test("rejects non-delimiter characters after a closing CSV quote", () => {
+  assert.throws(() => parseCsv('a,b\\n"quoted"x,tail\\n'), /characters after a closing quote/);
+});
+
+test("strict CSV parser accepts CRLF records and quoted CRLF fields", () => {
+  assert.deepEqual(parseCsv('a,b\\r\\n1,"two\\r\\nlines"\\r\\n'), [["a","b"],["1","two\\nlines"]]);
+});
+
+test("IANA request URLs must be HTTPS on an approved host without credentials", () => {
+  assert.equal(validateIanaUrl("https://www.iana.org/assignments/").hostname, "www.iana.org");
+  assert.throws(() => validateIanaUrl("http://www.iana.org/assignments/"), /HTTPS/);
+  assert.throws(() => validateIanaUrl("https://example.com/registry.csv"), /approved IANA host/);
+  assert.throws(() => validateIanaUrl("https://user:pass@www.iana.org/"), /credential-free HTTPS/);
+});
+
+test("rejects absent or malformed final response URLs", () => {
+  const request = "https://www.iana.org/assignments/";
+  assert.throws(() => validateIanaResponse(request, { url: "" }), /no final response URL/);
+  assert.throws(() => validateIanaResponse(request, { url: "not a URL" }), /missing or malformed/);
+});
+
+test("rejects redirects outside the approved IANA HTTPS hosts", () => {
+  const request = "https://www.iana.org/assignments/";
+  assert.throws(() => validateIanaResponse(request, { url: "https://attacker.example/registry.csv" }), /approved IANA host/);
+  assert.equal(validateIanaResponse(request, { url: "https://data.iana.org/assignments/registry.csv" }).hostname, "data.iana.org");
 });
