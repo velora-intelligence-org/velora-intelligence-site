@@ -10,6 +10,7 @@ on:
       - security/run-bound-source-attestation-ci
       - security/past-completion-attestation-vectors
       - security/signed-source-importer-integration
+      - security/run-binding-regression-and-ci
     paths:
       - "supabase/functions/velora-discovery-dispatcher/index.ts"
       - "supabase/functions/velora-ted-procurement-import/index.ts"
