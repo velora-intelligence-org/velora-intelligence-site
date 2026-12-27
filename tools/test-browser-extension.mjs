@@ -217,6 +217,8 @@ test("worker receipt observations remain unverified candidates, never confirmed 
   assert.match(receiptMigration, /receipt_verified',false/);
   assert.match(receiptMigration, /guard_job_application_execution_fields/);
   assert.match(receiptMigration, /guard_submission_case_receipt_fields/);
+  assert.match(receiptMigration, /a\.created_by=v_user/);
+  assert.match(receiptMigration, /c\.created_by=v_user/);
   assert.match(queueEndpoint, /receipt_candidate/);
   assert.doesNotMatch(queueEndpoint, /const allowed=\[.*receipt_detected/);
   assert.match(background, /outcome = "receipt_candidate"/);
