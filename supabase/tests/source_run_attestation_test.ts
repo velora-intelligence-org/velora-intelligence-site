@@ -259,3 +259,57 @@ Deno.test("V2 TED nullable token and literal string remain distinct", () => {
     throw new Error("Null TED total notice count collided with numeric zero");
   }
 });
+
+
+Deno.test("V2 canonical JSON rejects sparse arrays and non-index array properties", () => {
+  const sparse = new Array(1) as unknown as CanonicalJson[];
+  const extra = [] as unknown as CanonicalJson[] & { metadata?: string };
+  extra.metadata = "not JSON array content";
+  for (const notices of [sparse, extra]) {
+    let rejected = false;
+    try {
+      canonicalWorldBankFinalizationRequest({ ...worldBankRequest, notices });
+    } catch { rejected = true; }
+    if (!rejected) throw new Error("Sparse or extended array unexpectedly accepted");
+  }
+});
+
+Deno.test("V2 canonical JSON rejects PostgreSQL-incompatible strings and accessors", () => {
+  const invalidValues: CanonicalJson[] = [
+    "embedded\\u0000nul",
+    "unpaired high \\ud800",
+    "unpaired low \\udc00",
+    { ["bad\\u0000key"]: "value" },
+  ];
+  for (const resultSummary of invalidValues) {
+    let rejected = false;
+    try {
+      canonicalWorldBankFinalizationRequest({
+        ...worldBankRequest, resultSummary,
+      });
+    } catch { rejected = true; }
+    if (!rejected) throw new Error("PostgreSQL-incompatible canonical string unexpectedly accepted");
+  }
+
+  const accessor = {} as { unsafe?: string };
+  Object.defineProperty(accessor, "unsafe", {
+    enumerable: true,
+    get: () => "side effect",
+  });
+  let rejectedAccessor = false;
+  try {
+    canonicalWorldBankFinalizationRequest({
+      ...worldBankRequest, resultSummary: accessor as CanonicalJson,
+    });
+  } catch { rejectedAccessor = true; }
+  if (!rejectedAccessor) throw new Error("Accessor-backed object unexpectedly accepted");
+
+  const symbolKeyed = { visible: true, [Symbol("hidden")]: false } as unknown as CanonicalJson;
+  let rejectedSymbol = false;
+  try {
+    canonicalWorldBankFinalizationRequest({
+      ...worldBankRequest, resultSummary: symbolKeyed,
+    });
+  } catch { rejectedSymbol = true; }
+  if (!rejectedSymbol) throw new Error("Symbol-keyed object unexpectedly accepted");
+});
