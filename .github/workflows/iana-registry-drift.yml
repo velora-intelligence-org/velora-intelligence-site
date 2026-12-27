@@ -1,5 +1,7 @@
 name: Velora IANA registry drift monitor
 on:
+  push:
+    branches: [feat/iana-registry-drift-monitor]
   schedule:
     - cron: "23 6 * * 1"
   workflow_dispatch:
