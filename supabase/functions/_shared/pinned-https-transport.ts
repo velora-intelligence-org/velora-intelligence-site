@@ -203,7 +203,7 @@ export function parseHttpResponse(raw: Uint8Array): Response {
   return new Response(status === 204 || status === 304 ? null : new TextDecoder("utf-8", { fatal: true }).decode(body), { status, headers });
 }
 
-async function writeAll(conn: { write(bytes: Uint8Array): Promise<number> }, bytes: Uint8Array, deadline: number): Promise<void> {
+async function writeAll(conn: { write(bytes: Uint8Array): Promise<number> }, bytes: Uint8Array, deadline: number, signal?: AbortSignal): Promise<void> {
   let offset = 0;
   while (offset < bytes.length) {
     const count = await within(conn.write(bytes.subarray(offset)), remaining(deadline, "write"), "write", signal);
@@ -266,7 +266,7 @@ export async function fetchPinnedHttps(url: string, accept: string, dependencies
       "",
       "",
     ].join("\r\n");
-    await writeAll(tls, new TextEncoder().encode(request), deadline);
+    await writeAll(tls, new TextEncoder().encode(request), deadline, signal);
 
     const chunks: Uint8Array[] = [];
     let total = 0;
