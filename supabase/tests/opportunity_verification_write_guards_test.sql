@@ -780,27 +780,6 @@ end
 $retention$;
 
 select 'PASS: opportunity verification and source-rights write guards' as result;
-),
-  add constraint sector_source_registry_coverage_scope_check
-    check (coverage_scope in ('unspecified','global','regional','single_country','multi_country')),
-  add constraint sector_source_registry_created_by_fkey
-    foreign key (created_by) references auth.users(id),
-  add constraint sector_source_registry_health_status_check
-    check (health_status in ('not_tested','healthy','degraded','auth_required','rate_limited','disabled','error')),
-  add constraint sector_source_registry_organization_id_source_name_source_u_key
-    unique (organization_id,source_name,source_url),
-  add constraint sector_source_registry_refresh_interval_minutes_check
-    check (refresh_interval_minutes is null or refresh_interval_minutes > 0),
-  add constraint sector_source_registry_rights_status_check
-    check (rights_status in ('unreviewed','open_data','permission_granted','licensed','manual_only','restricted','unknown')),
-  add constraint sector_source_registry_sector_check
-    check (sector in ('real_estate','aviation','energy','construction','technology','finance','agriculture','healthcare','transport','maritime','manufacturing','mining','telecoms','education','professional_services','hospitality','public_sector')),
-  add constraint sector_source_registry_source_type_check
-    check (source_type in ('official_api','public_feed','public_portal','licensed_provider','manual_evidence')),
-  add constraint sector_source_registry_source_url_check
-    check (source_url ~ '^https://'),
-  add constraint sector_source_registry_terms_url_check
-    check (terms_url is null or terms_url ~ '^https://');
 
 insert into auth.users(id) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
