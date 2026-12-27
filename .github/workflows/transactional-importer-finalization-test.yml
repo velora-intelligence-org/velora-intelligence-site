@@ -10,6 +10,7 @@ on:
       - security/run-bound-source-attestation-ci
       - security/guard-source-run-success-insert
       - security/immutable-attested-source-runs
+      - security/fresh-attestation-test-vectors
     paths:
       - "supabase/migrations/20261226160000_transactional_importer_finalization.sql"
       - "supabase/migrations/20261226180000_add_private_source_attestation_canonical_encoder.sql"
