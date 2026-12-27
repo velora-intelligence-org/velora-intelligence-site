@@ -127,7 +127,7 @@ EVIDENCE: ${String(opp.evidence_excerpt || "").slice(0,1200)}`;
         const { data: saved, error: saveErr } = await db.from("job_applications").update({
           tailored_cv_draft: cv, cover_letter_draft: cover, application_draft: output,
           status: "Ready for review",
-          next_action: "Review the draft, verify the listing is still open and confirm all eligibility facts; submit through the official route only after approval.",
+          next_action: "Continue automated eligibility, source-freshness, official-route and provider-permission checks. Escalate only missing candidate facts, legally required declarations or signatures, contracts or spending, provider-required human steps, or genuine exceptions. This preparation worker does not submit.",
           updated_at: new Date().toISOString()
         }).eq("id", app.id).eq("organization_id", ORG_ID).eq("created_by", OWNER_ID).eq("status", "Queued").select("id");
         if (saveErr || !saved?.length) throw new Error("Draft save failed or application state changed: " + (saveErr?.message || "no row updated"));
