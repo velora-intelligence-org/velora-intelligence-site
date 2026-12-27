@@ -96,6 +96,29 @@ begin
       if not private.is_org_member(new.organization_id, array['owner','admin']) then
         raise exception 'Only a different workspace owner or admin can verify a reported receipt';
       end if;
+      if new.id is distinct from old.id
+         or new.organization_id is distinct from old.organization_id
+         or new.entry_type is distinct from old.entry_type
+         or new.title is distinct from old.title
+         or new.amount is distinct from old.amount
+         or new.currency_code is distinct from old.currency_code
+         or new.counterparty_name is distinct from old.counterparty_name
+         or new.deal_id is distinct from old.deal_id
+         or new.prospect_id is distinct from old.prospect_id
+         or new.client_id is distinct from old.client_id
+         or new.parent_entry_id is distinct from old.parent_entry_id
+         or new.event_date is distinct from old.event_date
+         or new.due_date is distinct from old.due_date
+         or new.invoice_reference is distinct from old.invoice_reference
+         or new.commission_rate is distinct from old.commission_rate
+         or new.payment_reference is distinct from old.payment_reference
+         or new.evidence_url is distinct from old.evidence_url
+         or new.evidence_notes is distinct from old.evidence_notes
+         or new.notes is distinct from old.notes
+         or new.created_at is distinct from old.created_at
+         or new.store_order_id is distinct from old.store_order_id then
+        raise exception 'Independent receipt review cannot change the reported payment evidence';
+      end if;
 
       new.verified_at := now();
       new.verified_by := auth.uid();
