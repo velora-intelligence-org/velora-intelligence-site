@@ -83,6 +83,7 @@ begin
       from public.store_orders o
       where o.id = new.store_order_id
         and o.paystack_reference = new.payment_reference
+        and o.user_id = new.created_by
         and o.status = 'paid'
         and o.currency_code = new.currency_code
         and o.amount_kobo::numeric = (v_payment_evidence->>'amount_minor')::numeric;
