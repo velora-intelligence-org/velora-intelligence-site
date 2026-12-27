@@ -7,7 +7,7 @@
 <section class="panel"><h1>One execution system. Five application categories.</h1><p class="muted">Normalize grants, tenders, freelance work, supplier outreach and jobs into one durable case record. Verify the official destination, attach the right documents, then claim through the shared queue. This release fills and reviews; it does not click Submit.</p><div id="auth" class="status">Checking sign-in…</div><div id="counts" class="grid small"></div><button id="sync">Sync existing opportunities and applications</button><button id="refresh" class="secondary">Refresh cases</button></section>
 <section class="panel"><div class="row"><h2>Submission cases</h2><select id="filter" style="max-width:220px"><option value="all">All categories</option><option value="grant">Grants</option><option value="tender">Tenders</option><option value="freelance">Freelance</option><option value="supplier">Suppliers</option><option value="job">Jobs</option></select></div><p class="muted small">The source opportunity is preserved. Each case has its own verified route, adapter state, documents, queue task and evidence trail.</p><div id="cases">Loading cases…</div></section>
 <section class="panel"><h2>Shared browser execution</h2><button id="claim" disabled>Claim next ready case</button><button id="open" class="secondary" disabled>Open official form</button><div id="active" class="status">No task claimed.</div><h3>Portal report</h3><div id="report" class="status">No report yet.</div><div class="grid"><div><label for="receipt">Portal confirmation reference</label><input id="receipt" placeholder="Reference issued by the portal"></div><div><label for="receipt-url">Confirmation URL</label><input id="receipt-url" placeholder="https://official-portal.example/confirmation"></div><div><label for="receipt-phrase">Portal success message displayed</label><input id="receipt-phrase" placeholder="Exact visible confirmation message"></div></div><button id="filled" disabled>Finish filling (not submitted)</button><button id="blocked" class="secondary" disabled>Human checkpoint</button><button id="unknown" class="secondary" disabled>Outcome uncertain — block retry</button><button id="receipt-btn" class="secondary" disabled>Record receipt candidate (unverified)</button></section>
-<section class="panel small"><strong>Safety rules</strong><ul><li>One idempotent queue task per normalized source record.</li><li>Only verified HTTPS destination forms can enter the execution queue.</li><li>Only documents owned by the signed-in user can be attached.</li><li>Screening answers require user confirmation and evidence references.</li><li>CAPTCHA, MFA, declarations, consent, signatures and fees remain human checkpoints.</li><li>Worker-reported confirmations remain unverified candidates; Submitted requires the completed human-confirmation handoff.</li><li>Uncertain submissions are not automatically retried.</li><li>Adapter verification is separate from route verification. Unvalidated adapters cannot auto-submit.</li></ul></section>
+<section class="panel small"><strong>Safety rules</strong><ul><li>One idempotent queue task per normalized source record.</li><li>Only verified HTTPS destination forms can enter the execution queue.</li><li>Only documents owned by the signed-in user can be attached.</li><li>Screening answers require user confirmation and evidence references.</li><li>CAPTCHA, MFA, declarations, consent, signatures and fees remain human checkpoints.</li><li>Worker-reported confirmations remain unverified candidates; the case creator must explicitly confirm an actual portal submission before the case is marked Submitted.</li><li>Uncertain submissions are not automatically retried.</li><li>Adapter verification is separate from route verification. Unvalidated adapters cannot auto-submit.</li></ul></section>
 </main>
 <script type="module">
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm";
@@ -31,6 +31,35 @@ async function load(){
   const card=document.createElement("article");card.className="case";
   const title=document.createElement("div");title.innerHTML='<span class="tag">'+names[c.application_type]+'</span><strong></strong>';title.querySelector("strong").textContent=c.title;card.appendChild(title);
   const meta=document.createElement("p");meta.className="small muted";meta.textContent=(c.counterparty||"Counterparty not set")+" · "+(c.country||"Country not set")+" · "+c.status+" · source: "+c.source_table;card.appendChild(meta);
+  if(["receipt_candidate","filled_waiting_review","human_checkpoint","submission_unknown"].includes(c.status)){
+   const handoff=document.createElement("div");handoff.className="panel";
+   const handoffTitle=document.createElement("strong");handoffTitle.textContent="Confirm an actual portal submission";handoff.appendChild(handoffTitle);
+   const handoffNote=document.createElement("p");handoffNote.className="small muted";handoffNote.textContent="Only use this after you personally checked the official portal. This records your attestation; it does not independently verify the receipt.";handoff.appendChild(handoffNote);
+   const handoffRef=document.createElement("input");handoffRef.value=c.submission_reference||"";handoffRef.placeholder="Portal-issued confirmation reference";handoff.appendChild(field("Confirmation reference",handoffRef));
+   const handoffUrl=document.createElement("input");handoffUrl.type="url";handoffUrl.value=c.submission_evidence_url||"";handoffUrl.placeholder="https://official-portal.example/confirmation";handoff.appendChild(field("HTTPS confirmation URL",handoffUrl));
+   const handoffEvidence=document.createElement("textarea");handoffEvidence.rows=2;handoffEvidence.placeholder="Describe the confirmation shown by the official portal (at least 20 characters).";handoff.appendChild(field("What you personally confirmed",handoffEvidence));
+   const confirmButton=document.createElement("button");confirmButton.textContent="Confirm I submitted this application";
+   confirmButton.addEventListener("click",async()=>{
+    const reference=handoffRef.value.trim(),confirmationUrl=handoffUrl.value.trim(),note=handoffEvidence.value.trim();
+    if(!reference&&!confirmationUrl){alert("Enter a portal-issued reference or HTTPS confirmation URL.");return;}
+    if(confirmationUrl&&!confirmationUrl.startsWith("https://")){alert("Confirmation URL must use HTTPS.");return;}
+    if(note.length<20){alert("Describe the portal confirmation in at least 20 characters.");return;}
+    if(!window.confirm("Confirm that you personally completed this submission on the official portal? Velora will record your attestation, not an independently verified receipt."))return;
+    confirmButton.disabled=true;
+    try{
+     const {data,error}=await db.rpc("velora_confirm_submission_case_handoff",{
+      p_case_id:c.id,p_human_confirmed:true,
+      p_confirmation_reference:reference||null,p_confirmation_url:confirmationUrl||null,
+      p_confirmation_note:note
+     });
+     if(error)throw error;
+     await load();
+     alert(data?.receipt_verified===false?"Your human-confirmed submission was recorded. The receipt remains unverified by the provider.":"Submission confirmation recorded.");
+    }catch(e){alert(e.message||"Could not record the human-confirmed submission.");}
+    finally{confirmButton.disabled=false;}
+   });
+   handoff.appendChild(confirmButton);card.appendChild(handoff);
+  }
   if(c.deadline_at){const dl=document.createElement("p");dl.className="small";dl.textContent="Deadline: "+new Date(c.deadline_at).toLocaleString();card.appendChild(dl);}
   const grid=document.createElement("div");grid.className="grid";card.appendChild(grid);
   const narrative=document.createElement("textarea");narrative.rows=5;narrative.value=c.narrative||"";narrative.placeholder="Prepare the truthful application narrative, proposal or supplier introduction.";card.appendChild(field("Application narrative / proposal",narrative));
