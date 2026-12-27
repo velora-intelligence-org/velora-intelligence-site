@@ -221,6 +221,8 @@ test("worker receipt observations remain unverified candidates, never confirmed 
   assert.match(receiptMigration, /receipt_verified',false/);
   assert.match(receiptMigration, /guard_job_application_execution_fields/);
   assert.match(receiptMigration, /guard_submission_case_receipt_fields/);
+  assert.match(receiptMigration, /velora_confirm_submission_case_handoff/);
+  assert.match(receiptMigration, /receipt_independently_verified\x27,false/);
   assert.match(receiptMigration, /a\.created_by=v_user/);
   assert.match(receiptMigration, /c\.created_by=v_user/);
   assert.match(queueEndpoint, /receipt_candidate/);
@@ -235,6 +237,8 @@ test("both submission consoles record portal confirmations only as unverified ca
     assert.ok(!page.includes('receipt_detected"'));
     assert.ok(page.includes("receipt-phrase"));
     assert.ok(page.includes("confirmation_phrase"));
+    assert.ok(page.includes("velora_confirm_submission_case_handoff") || page===consolePage);
+    if(page===submissionHub){assert.ok(page.includes("Confirm I submitted this application"));assert.ok(page.includes("p_human_confirmed:true"));assert.ok(page.includes("window.confirm"));}
   }
 });
 
