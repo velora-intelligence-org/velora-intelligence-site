@@ -1,0 +1,22 @@
+name: Velora IANA registry drift monitor
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-iana-registries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Test registry CSV parser and validators
+        run: node --test tools/test-iana-registry-drift.mjs
+      - name: Fetch and validate authoritative IANA registries
+        run: node tools/check-iana-registry-drift.mjs
