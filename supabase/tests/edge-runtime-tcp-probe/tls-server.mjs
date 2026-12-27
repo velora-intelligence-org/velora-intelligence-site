@@ -3,7 +3,7 @@ import fs from "node:fs";
 const key = fs.readFileSync(process.env.TLS_KEY);
 const cert = fs.readFileSync(process.env.TLS_CERT);
 const server = tls.createServer({ key, cert, SNICallback(_servername, cb) {
-  // Always present the source.test certificate. The client must reject it
+  // Always present the source.example.com certificate. The client must reject it
   // when it verifies a different requested hostname.
   cb(null, undefined);
 }}, (socket) => {
