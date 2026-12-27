@@ -21,6 +21,12 @@ assert.match(migration, /SET status='waiting_human',requires_human_approval=true
 assert.match(migration, /'waiting_human',65,true/);
 assert.match(migration, /j\.requires_human_approval is true and j\.approved_by is not null and j\.approved_at is not null/);
 assert.match(migration, /velora_decide_automation_job_approval/);
+assert.match(migration, /private\.guard_application_provider_attestations/);
+assert.match(migration, /guard_job_application_provider_attestations/);
+assert.match(migration, /guard_submission_case_provider_attestations/);
+assert.match(migration, /Verified provider routes and adapter evidence are server-controlled attestations/);
+assert.match(migration, /adapter_verification_evidence='\{\}'::jsonb/);
+
 assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.velora_decide_automation_job_approval[\s\S]*TO service_role/);
 assert.match(edge, /admin\.rpc\("velora_decide_automation_job_approval"/);
 assert.match(edge, /authData\.user\.id/);
