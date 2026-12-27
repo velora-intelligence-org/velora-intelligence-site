@@ -74,6 +74,15 @@ jobs:
         run: |
           createdb -h localhost -U postgres application_provider_auth_test
           psql -h localhost -U postgres -d application_provider_auth_test -v ON_ERROR_STOP=1 -f tools/test-application-provider-authorization.sql
+      - name: Test multi-tenant application preparation queue
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres application_preparation_multitenant_test
+          psql -h localhost -U postgres -d application_preparation_multitenant_test -v ON_ERROR_STOP=1 -f tools/test-application-preparation-multitenant.sql
 
   validate-source:
     runs-on: ubuntu-latest
@@ -111,6 +120,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Check application provider authorization and owner approval contracts
         run: node tools/test-application-provider-authorization.mjs
+      - name: Check multi-tenant application preparation contracts
+        run: node tools/test-application-preparation-multitenant.mjs
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
