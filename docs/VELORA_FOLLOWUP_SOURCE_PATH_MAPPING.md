@@ -15,7 +15,7 @@ This is a repository mapping, not a live Supabase deployment inventory. It does 
 
 ## FreeTender
 
-- No FreeTender-specific Edge Function directory or repository-declared cron URL was found in the checked-in `supabase/functions` inventory or `backend/supabase/activate-scheduler.sql`.
+- No FreeTender-specific Edge Function directory or repository-declared cron job or cron URL was found in the checked-in `supabase/functions` inventory or `backend/supabase/activate-scheduler.sql`.
 - The opportunity verifier's source-domain policy explicitly denies automatic checks for source names containing `freetender`; this is a denial rule, not a connector.
 - No deployed function name is inferred. If a production cron job exists outside the checked-in scheduler, its `cron.job` row and target URL must be obtained read-only before changing it.
 
