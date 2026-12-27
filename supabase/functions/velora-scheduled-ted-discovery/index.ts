@@ -84,11 +84,11 @@ export default {
     const db = ctx.supabaseAdmin;
     // Fail closed: scheduled fetches require an approved, enabled, healthy registry row.
     const { data: sourceGate, error: sourceGateError } = await db.from("sector_source_registry")
-      .select("enabled,rights_status,health_status")
+      .select("id,enabled,rights_status,health_status,adapter_version")
       .eq("organization_id", ORG_ID).eq("source_name", SOURCE).eq("source_url", SOURCE_URL)
       .maybeSingle();
     if (sourceGateError) return Response.json({ ok:false, skipped:true, error:"Could not verify TED source permission gate." }, { status:503 });
-    if (!sourceGate || sourceGate.enabled !== true || sourceGate.rights_status !== "open_data" || !["healthy", "degraded"].includes(sourceGate.health_status)) {
+    if (!sourceGate || sourceGate.enabled !== true || sourceGate.rights_status !== "open_data" || sourceGate.adapter_version !== ADAPTER_VERSION || !["healthy", "degraded"].includes(sourceGate.health_status)) {
       return Response.json({ ok:true, skipped:true, reason:"TED source is not enabled, healthy, and approved for open-data reuse; no API request was made." });
     }
     const body = await req.json().catch(() => ({}));
@@ -106,7 +106,7 @@ export default {
 
     try {
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
-        organization_id: ORG_ID, source_name: SOURCE, importer_key: "ted",
+        organization_id: ORG_ID, source_registry_id: sourceGate.id, source_name: SOURCE, importer_key: "ted",
         trigger_type: triggerType, status: "running", idempotency_key: runKey,
         attempt_number: 1, started_at: now, created_by: null
       }).select("id").single();
