@@ -51,19 +51,33 @@ fi
 node --input-type=module - "$RUNTIME_PORT" "$TLS_PORT" "$TMP/ca.crt" <<'NODE'
 import fs from "node:fs";
 const [runtimePort, tlsPort, caPath] = process.argv.slice(2);
-const response = await fetch(`http://127.0.0.1:${runtimePort}/`, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ port: Number(tlsPort), caCert: fs.readFileSync(caPath, "utf8") }),
-});
-const body = await response.text();
-let data;
-try { data = JSON.parse(body); } catch {
-  throw new Error(`Supabase Edge Runtime returned non-JSON HTTP ${response.status}: ${body.slice(0, 2000)}`);
+const base = `http://127.0.0.1:${runtimePort}/`;
+const caCert = fs.readFileSync(caPath, "utf8");
+async function probe(tlsHostname) {
+  const response = await fetch(base, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ port: Number(tlsPort), caCert, tlsHostname }),
+  });
+  const body = await response.text();
+  let data;
+  try { data = JSON.parse(body); } catch {
+    throw new Error(`Supabase Edge Runtime returned non-JSON HTTP ${response.status}: ${body.slice(0, 2000)}`);
+  }
+  return { response, data };
 }
-if (!response.ok || data.ok !== true || data.tlsHostname !== "source.test") {
-  throw new Error("Supabase Edge Runtime TCP/TLS probe failed: " + JSON.stringify(data));
+const positive = await probe("source.test");
+if (!positive.response.ok || positive.data.ok !== true || positive.data.tlsHostname !== "source.test") {
+  throw new Error("Supabase Edge Runtime valid TLS hostname probe failed: " + JSON.stringify(positive.data));
 }
-console.log("SUPABASE_EDGE_RUNTIME_TCP_TLS_PROBE_PASSED", JSON.stringify(data));
+const negative = await probe("wrong.test");
+if (negative.response.status !== 500 || negative.data.ok !== false ||
+    !/certificate|hostname|name|peer/i.test(String(negative.data.error ?? ""))) {
+  throw new Error("Supabase Edge Runtime did not clearly reject TLS hostname mismatch: " + JSON.stringify(negative.data));
+}
+console.log("SUPABASE_EDGE_RUNTIME_TCP_TLS_PROBES_PASSED", JSON.stringify({
+  validHostname: positive.data,
+  mismatchedHostnameRejected: negative.data.error,
+}));
 NODE
 PROBE_PASSED=1
