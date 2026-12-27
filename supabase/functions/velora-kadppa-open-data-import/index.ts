@@ -93,5 +93,5 @@ Deno.serve(async(req)=>{
   const {error:runUpdateError}=await registryDb.from("sector_source_runs").update({status:"succeeded",fetched_count:all.length,candidate_count:rows.length,inserted_count:saved,duplicate_count:Math.max(0,rows.length-saved),rejected_count:skipped,completed_at:new Date().toISOString(),result_summary:{pages_fetched:pagesFetched}}).eq("id",sourceRunId);
   if(runUpdateError)throw runUpdateError;
   return json({ok:true,source:SOURCE,pages_fetched:pagesFetched,records_received:all.length,valid_records:rows.length,skipped_unrecognised:skipped,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),sample_shape:endpointMeta,note:"Public infrastructure project records are not necessarily open tenders or supplier opportunities. Verify each record and its current procurement stage before pursuit."});
- }catch(e){return json({error:e instanceof Error?e.message:"KADPPA import failed."},502);}
+ }catch(e){const message=e instanceof Error?e.message:"KADPPA import failed.";if(sourceRunId&&registryDb)await registryDb.from("sector_source_runs").update({status:"failed",error_count:1,error_summary:message.slice(0,1000),completed_at:new Date().toISOString()}).eq("id",sourceRunId);return json({error:message},502);}
 });
