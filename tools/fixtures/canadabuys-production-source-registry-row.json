@@ -1,0 +1,19 @@
+{
+  "observed_on": "2026-12-27",
+  "production_snapshot": true,
+  "id": "75a7b4ff-53bd-4820-972e-5887099f6e3b",
+  "organization_id": "fe577b61-ce5a-4a47-9663-32cf9a19b2d7",
+  "source_name": "CanadaBuys federal tender opportunities",
+  "source_url": "https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv",
+  "enabled": true,
+  "rights_status": "open_data",
+  "access_mode": "public_no_key",
+  "health_status": "healthy",
+  "permitted_fields": [
+    "notice_title",
+    "buyer",
+    "publication_date",
+    "closing_date",
+    "notice_url"
+  ]
+}
