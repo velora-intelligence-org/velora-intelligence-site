@@ -10,14 +10,23 @@ values
 
 do $assert$
 begin
-  if not exists (
-    select 1 from public.sector_source_registry
-    where organization_id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'
-      and source_name='World Bank Group Procurement Notice dataset'
-      and source_url='https://search.worldbank.org/api/v2/procnotices'
-      and official_documentation_url='https://projects.worldbank.org/en/projects-operations/procurement?srce=both'
-  ) then
-    raise exception 'World Bank registry must store the actual API endpoint separately from the human-facing documentation URL';
+  if (select count(*) from public.sector_source_registry
+      where id='ecf2548a-4018-46bd-a525-1ea52be7736d'
+        and organization_id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'
+        and source_name='World Bank Group Procurement Notice dataset'
+        and source_url='https://search.worldbank.org/api/v2/procnotices'
+        and adapter_version='worldbank-procnotices-v1'
+        and official_documentation_url='https://projects.worldbank.org/en/projects-operations/procurement?srce=both'
+        and enabled=false
+        and rights_status='open_data'
+        and health_status='degraded') <> 1 then
+    raise exception 'exact World Bank registry row must be reconciled while preserving disabled state, rights status and degraded health';
+  end if;
+
+  if (select count(*) from public.sector_source_registry
+      where organization_id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'
+        and source_name='World Bank Group Procurement Notice dataset') <> 1 then
+    raise exception 'World Bank registry reconciliation must not create or leave duplicate publisher rows';
   end if;
   if has_function_privilege('anon','public.record_source_verification_evidence(text,text,text,text)','EXECUTE') then
     raise exception 'anon must not execute evidence writer';
