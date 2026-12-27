@@ -1,8 +1,9 @@
-// This module is deliberately pure: network, registry-scope and persistence gates belong to its caller.\nexport const GRANTSGOV_STATUSES = Object.freeze(["posted", "forecasted", "closed", "archived"]);
+// This module is deliberately pure: network, registry-scope and persistence gates belong to its caller.
+export const GRANTSGOV_STATUSES = Object.freeze(["posted", "forecasted", "closed", "archived"]);
 
 export function normalizeOpportunityId(value) {
   const text = String(value ?? "").trim();
-  return /^\\d+$/.test(text) ? text.replace(/^0+(?=\\d)/, "") : "";
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, "") : "";
 }
 
 export function normalizeOpportunityNumber(value) {
@@ -14,9 +15,9 @@ export function normalizeOpportunityTitle(value) {
     .normalize("NFKC")
     .toLocaleLowerCase("en-US")
     .replace(/[’']/g, "")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
-    .replace(/\\s+/g, " ");
+    .replace(/\s+/g, " ");
 }
 
 function unverified(reason) {
