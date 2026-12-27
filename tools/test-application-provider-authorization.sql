@@ -114,6 +114,9 @@ insert into public.automation_jobs(
 
 \ir ../supabase/migrations/20261227234000_enforce_application_provider_authorization.sql
 
+-- Mirror the table grants available to Supabase service_role in the isolated fixture.
+GRANT SELECT, UPDATE ON public.job_applications, public.velora_submission_cases TO service_role;
+
 -- Only the trusted database role can issue route and adapter attestations.
 SET ROLE service_role;
 UPDATE public.job_applications
