@@ -35,7 +35,7 @@ Deno.test("TED health finalization cannot change administrator-controlled source
 Deno.test("World Bank provenance and run success use one atomic RPC", async () => {
   const source = await Deno.readTextFile(new URL("../functions/velora-scheduled-worldbank-discovery/index.ts", import.meta.url));
   const opportunityWrite = source.indexOf('.from("sector_opportunities")');
-  const signing = source.indexOf("signSourceRunManifest");
+  const signing = source.indexOf("await signSourceRunManifest");
   const finalizer = source.indexOf('db.rpc("finalize_worldbank_import_run_attested"');
   assert(opportunityWrite >= 0 && signing > opportunityWrite && finalizer > signing, "World Bank order is opportunity persistence, HMAC signing, then atomic attested finalization");
   assert(source.includes("sourceRegistryId:permission.id") && source.includes("p_fields:attestationFields"), "World Bank signature is bound to the exact selected registry and passed to the database");
