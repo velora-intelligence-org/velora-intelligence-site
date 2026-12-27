@@ -75,7 +75,7 @@ $worldbank_run_binding$;
 reset role;
 select ok(true,'TED wrapper rejects non-1-based manifest arrays');
 select is((select count(*) from public.sector_source_verification_evidence
- where source_run_id='223e4567-e89b-42d3-a456-426614174000'),1::bigint,
+ where source_run_id='223e4567-e89b-42d3-a456-426614174000'),0::bigint,
  'mismatched TED wrapper call appended no evidence for manifest run A');
 select is((select count(*) from public.sector_source_verification_evidence
  where source_run_id='423e4567-e89b-42d3-a456-426614174000'),0::bigint,
@@ -86,5 +86,17 @@ select is((select prosecdef from pg_catalog.pg_proc
 select is((select prosecdef from pg_catalog.pg_proc
  where oid='public.finalize_worldbank_import_run_attested(text[],text,uuid,jsonb,integer,integer,integer,integer,integer,jsonb)'::regprocedure),true,
  'World Bank run-binding wrapper remains SECURITY DEFINER');
-select * from finish();
+do $fail_on_pgtap$
+declare
+ v_failure text;
+begin
+ for v_failure in
+  select finish from finish()
+ loop
+  if v_failure like '# Looks like you failed%' then
+   raise exception 'pgTAP assertions failed: %',v_failure;
+  end if;
+ end loop;
+end
+$fail_on_pgtap$;
 rollback;
