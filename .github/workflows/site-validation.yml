@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
   pull_request:
-    branches: [main, fix/scheduled-source-rights-preflight, fix/atomic-source-ingestion-reservations]
+    branches: [main, fix/scheduled-source-rights-preflight, fix/atomic-source-ingestion-reservations, fix/source-rights-field-scope-alignment]
   workflow_dispatch:
 permissions:
   contents: read
