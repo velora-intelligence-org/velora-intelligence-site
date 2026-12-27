@@ -95,9 +95,13 @@ if (negative.response.status !== 500 || negative.data.ok !== false ||
     !/certificate|hostname|name|peer/i.test(String(negative.data.error ?? ""))) {
   throw new Error("Supabase Edge Runtime did not clearly reject TLS hostname mismatch: " + JSON.stringify(negative.data));
 }
-console.log("SUPABASE_EDGE_RUNTIME_TCP_TLS_PROBES_PASSED", JSON.stringify({
+console.log("SUPABASE_EDGE_RUNTIME_PINNED_HTTPS_PROBES_PASSED", JSON.stringify({
   validHostname: positive.data,
   mismatchedHostnameRejected: negative.data.error,
+  pinnedTransport: pinnedPositive.data,
+  pinnedHostnameMismatchRejected: pinnedNegative.data.error,
+  mixedDnsBlocked: mixedDns.data.blockedBeforeConnect,
+  resolverFailureBlocked: resolverFailure.data.blockedBeforeConnect,
 }));
 NODE
 PROBE_PASSED=1
