@@ -163,7 +163,7 @@ begin
    and last_checked_at is null and last_success_at is null
    and coverage_scope='unspecified' and cardinality(country_codes)=0
    and cardinality(language_codes)=0 and refresh_interval_minutes is null
-   and rate_limit_policy is null and enabled is true) then
+   and rate_limit_policy is null and enabled is false) then
    raise exception 'FAIL: legacy source rights and health metadata were not reset safely';
  end if;
  begin
@@ -185,7 +185,7 @@ begin
    and last_checked_at is null and last_success_at is null
    and coverage_scope='unspecified' and cardinality(country_codes)=0
    and cardinality(language_codes)=0 and refresh_interval_minutes is null
-   and rate_limit_policy is null and enabled is true) then
+   and rate_limit_policy is null and enabled is false) then
    raise exception 'FAIL: legacy source rights and health metadata were not reset safely';
  end if;
 end $legacy_snapshot$;
