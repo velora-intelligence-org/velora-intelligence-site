@@ -30,6 +30,68 @@ This is the single working ledger for release blockers. A status is not complete
 | L-14 | Backup, staging, rollback and recovery — Database/SRE | L-10, L-13 | Production-equivalent isolated restore; rehearsed migrations; backup restore, rollback and incident recovery evidence | **Not demonstrated** — no Supabase development branches were returned; no restore/rollback evidence was established in this audit | Establish a no-cost/approved isolated staging path; rehearse and record restore, migration and rollback before requesting release approval |
 | L-15 | Final independent review and release authorization — Security reviewer + owner | L-02 through L-14 | Written independent review; all release gates pass; exact deployment/migration/function plan and approvals recorded | **Not ready** | Obtain independent security review, source-owner approvals, infrastructure validation and separate owner approvals for each prohibited production action |
 
+## Full open-PR disposition snapshot
+
+**Inventory:** 51 open PRs at this refresh. This is a disposition snapshot, not merge authorization. Every merge still requires dependency reconciliation, exact-head CI, independent review where security-sensitive, and owner approval. No PR was merged.
+
+| PR | Classification | Dependency / disposition | Exact-head evidence / next action |
+|---:|---|---|---|
+| #145 | Merge candidate after review | Main-based documentation ledger; current authoritative release record | Head `1fb56b01ae1b0648a7b0b6fa67fe6ff0af748597`; source validation passed run `52167930337` |
+| #150 | Merge candidate after independent review | Main-based isolated pinned HTTPS transport; no active connector wiring | Head `066b6938b3b83fea843f808ffd4bded7f8ecaa5f`; all five jobs passed run `52167581623`; public egress and independent review outstanding |
+| #119 | Needs independent security review | Main-based source-rights root; parent of #149 and source importer follow-ons | Head `239b89a2f6ccc65093b0585fb34f5c69a017d4d8`; source validation, permission-boundary and audit tests passed runs `52165269528`, `52165269373`, `52165269409` |
+| #148 | Needs independent security review | Main-based replacement for stale #91; provider-bound claims and atomic owner approval | Head `b02a17bc8399e9389faf88173bfa690722b44a8c`; all five jobs passed run `52167492955` |
+| #149 | Stacked dependency | Atomic source reservation follow-on to #119; must follow #119 | Head `5fba0c8d989f7076a2ea451fb703d445a11e2abb`; all five jobs passed run `52166977183`, including two-session concurrency |
+| #151 | Stacked dependency | Permitted-field alignment after #149; Grants.gov and source verifier | Head `93a9b49e4111d979381855989290ae844e9f0ed6`; source validation passed run `52167695225` |
+| #146 | Needs independent security review | Main-based receipt-candidate integrity and claimant-bound heartbeat correction | Head `8d6042db1423d1ed3c499e61b72ed212ab46c4c9`; source validation and browser-worker validation passed runs `52167139662`, `52167139676` |
+| #144 | Stacked dependency | IANA drift monitor on #128; must be reconciled after its parent stack | Head `40f05df9d62cbc8b5c73d461339d2eaa76cbd090`; source validation passed run `52163067422` |
+| #128 | Stacked dependency / needs repair | CanadaBuys, global connector and pinned transport integration; base is stale/diverged from #119 | Current head `cda8076cdc4a9579eac5f006fedc6ce41874c126`; no current exact-head CI on the non-main base; rebase and consume #150 transport instead of duplicating it |
+| #124 | Stacked dependency / needs repair | CanadaBuys and opportunity verifier rights gate on an older #119 base | Head `53c5b607f43ac10342e5187d6750ca6eb7e3c830`; rebase onto current #119 and reconcile with #128 |
+| #123 | Stacked dependency / needs repair | Five additional scheduled importers on an older #119 base | Head `92748eed7a64039395eea6ebe3b46fe2c6f33a9e`; rebase and compare against #119/#149/#151 to avoid duplicate gates |
+| #138 | Stacked dependency | CanadaBuys URL-identity contract tests on #128 | Head `5b60c916ee49cdbbd7d211d5755979996f520f3a`; no exact-head CI on non-main base; preserve tests when rebasing |
+| #141 | Stacked dependency | CanadaBuys fail-closed gate tests on #138 | Head `e13e4e058eca9d73d1e48617e19e0583fc5646fe`; no exact-head CI on non-main base |
+| #96 | Merge candidate after review | Main-based CanadaBuys deadline preservation | Head `43471b8ce5a80095fba16934b48746d100bf9969`; source validation passed run `51909174293`; reconcile with #128 before release |
+| #139 | Stacked dependency | Attestation run-ID binding regression branch on #122 | Head `42b632d57b3e60db8cfa024bae35e1e103d000e3`; canonical-chain selection and exact-head PostgreSQL tests required |
+| #143 | Stacked dependency | TED finalizer atomicity tests on #122 | Head `a01ac775f73604eb0e7a5ae941a4b90b1713b8e9`; integrate into one attestation test chain |
+| #142 | Stacked dependency | Successful-run immutability tests on #139 | Head `662db78f902e83f3d6c29f3363a81166c107f02c`; resolve with #140/#132 rather than merging sibling fixes |
+| #140 | Stacked dependency | Restore successful attested-run immutability on #122 | Head `a20d26efe541665d48f38a067eac834683cd22e3`; consolidate with #131/#132/#139 |
+| #134 | Stacked dependency | Fresh non-future attestation vectors on #133 | Head `cee319eb339696ee7597f40c6e1793603b45f033`; preserve vectors in canonical attestation chain |
+| #136 | Stacked dependency | Apply run-ID binding to second importer wrapper on #135 | Head `c768c333949d040f2005019500466624b77d9891`; merge only after both wrappers and tests are unified |
+| #135 | Stacked dependency | Initial signed-run ID binding on #122 lineage | Head `24e0f6197e02d6f26dd89f92318305ca359dd721`; reconcile with #136/#139 |
+| #122 | Stacked dependency | TED and World Bank signed evidence integration after #134 | Head `c35a41da06d003ebef31fa66c6b9b65eda6a047c`; V1 manifest integration is not yet proof of V2 fingerprint persistence |
+| #121 | Stacked dependency / needs repair | Run-bound HMAC source evidence on #130 lineage | Head `040275d415937c89c580bea1e322e4d3db9d9ef1`; consolidate all follow-ons before independent review |
+| #133 | Stacked dependency | Deterministic/fresh test vectors on #132 | Head `f40dc842c2d1f3ed01dd61862054bfc19cd8a729`; incorporate into canonical test chain |
+| #132 | Stacked dependency | Successful source-run immutability on #131 | Head `747d2a6fabdfdfbdba6350a1e910ace5ea334a7a`; reconcile trigger ordering and INSERT/UPDATE guards |
+| #131 | Stacked dependency | INSERT success guard on #121 | Head `de1d447dadb60a4e5a50f3bbf25163b50911348a`; incorporate with run-ID and immutability fixes |
+| #130 | Stacked dependency | Exact World Bank registry endpoint identity on #106 | Head `cffb3ea5362cfe74815a9efae3daefe2676bf2e0`; verify exact production row identity and source terms |
+| #106 | Stacked dependency / needs repair | Source inventory and provenance safeguards on older global coverage base | Head `de5d334224a46c5f5534a350a06d82d93bc9c405`; rebase and reconcile against current source registry inventory |
+| #127 | Stacked dependency | Isolated recovered-framework migration contract tests on #126 | Head `9baf33bcb5828689e419f22ef22413d85e79b41e`; tests do not authorize replay of historical DDL |
+| #126 | Stacked dependency | Recovered framework schema contracts on #125 | Head `db4584d6e0691c68e9b9cd42a0b33ba48a8ed6e`; documentation/test support only |
+| #125 | Merge candidate after review | Main-based recovered-framework integration assessment | Head `621b874a0c4f9f3d8d3635f8813d83b2b4c0d736`; preserve as assessment, not schema replay approval |
+| #129 | Stacked dependency | DDL provenance gap documentation on #127 | Head `15d55bb07e30664aae8ffa7c4a4ce629d65c8265`; supports migration reconstruction |
+| #101 | Needs repair | Main-based global official funding source directory | Head `3156941451a4230efac1381e706b94f042d1c8a3`; directory entries remain unverified until publisher evidence/rights exist |
+| #102 | Stacked dependency / needs repair | Global coverage framework on #101 | Head `1738dd2fc6e92615d01315659a19f97127f21d1d`; reconcile 4,233 live coverage rows with real evidence; do not present catalogue as working coverage |
+| #115 | Merge candidate after security review | Main-based source-registry reactivation guard | Head `28002f8e9c2b6b87f9821693996a5e34a138feb7`; source validation and permission-boundary tests passed runs `52023060022`, `52023059920`; reconcile overlap with #119 |
+| #116 | Merge candidate after security review | Main-based manual discovery checks excluded from trusted source health | Head `d800545fef994058a79261f80f7057e6164934a4`; source validation and action-audit tests passed runs `52023761483`, `52023761453` |
+| #117 | Merge candidate after security review | Main-based user-triggered imports excluded from trusted source health | Head `bffef0372cfe8a23aa52b011cf03bd01afad06f9`; source validation and action-audit tests passed runs `52025841915`, `52025842014` |
+| #114 | Merge candidate after security review | Main-based restriction of private UK procurement worker RPC execution | Head `c0131fb1047cff01cb5176823a79610878b251ed`; source validation passed run `52019647343`; verify intended service-role callers before merge |
+| #118 | Merge candidate after security review | Main-based append-only global discovery run history | Head `f9c808069762d3712f2e701ba0dcfd67cccea43a`; source validation and append-only tests passed runs `52026339203`, `52026339351` |
+| #90 | Needs repair / overlapping | Older remote-feed rights gate; overlaps scheduled rights work in #119 and site-health origin fix in #82, but has a distinct manual remote-source helper | Head `68d66b34eca90b8b7ad31611b658c0f3ebbb9a51`; rebase, port any unique manual-source helper, then disposition duplicates |
+| #87 | Needs repair / rebase | Grants.gov read-only current-status verifier on old main | Head `ffa83cac70d562357600a8200ba3a3957e0afbd2`; align with #151's approved field scopes and prove provider status semantics |
+| #88 | Needs repair / rebase | Truthful application preparation provider/persistence hardening on old main | Head `4214a8d0cffbdf0ea4f56c17e88d1dea8399297e`; reconcile with #148 and current 2,107-job deferred queue |
+| #91 | Superseded replacement | Stale autonomous-application authorization branch; current-main replacement is #148 | Head `06ef5563907060a45615919810d1c5cade6c6f22`; do not merge alongside #148; preserve history until #148 review |
+| #104 | Superseded replacement | Stale receipt self-certification fix; current-main replacement is #146 | Head `b4032d8a6fde3c3a3e29f75808f61d504221c09b`; old branch CI passed but fixture omitted production handoff trigger; do not merge alongside #146 |
+| #90 | Needs repair / overlapping | Older source-rights implementation; #119 is the authoritative scheduled-ingestion rights gate. Preserve its unique manual-feed code until diff-reviewed. | Do not merge duplicate scheduled gates; rebase and port unique manual work only |
+| #64 | Merge candidate after review | Main-based current-status verifier contract documentation | Head `af92b5c973fec14f5e8dcd6934a6d3d5cd094450`; contract only, not implementation or current-status evidence |
+| #7 | Blocked by environment/security review | Windows Playwright desktop agent | Head `1df78b2861c3dbe85fcea07df7dbe343b4daf110`; requires Windows runtime testing, permission review and proof it does not bypass platform human steps |
+| #100 | Merge candidate after integration review | Main-based platform connection source/OAuth return-path restoration | Head `0857c0abd5c66fed3ceff5f8c4e71670f7e43a81`; source validation passed run `51915505593`; verify provider callbacks/scopes in sandbox |
+| #82 | Blocked by external approval | Main-based GitHub Pages health-check origin correction | Head `de7fbf503e928fcb798e774c2a1bc12af1b3d920`; workflow result `action_required` (run `51867125678`); obtain required GitHub approval |
+| #98 | Blocked by provider sandbox / review | Paystack provider-confirmed revenue integration | Head `d0c0bc65d0f408d1f8982cb8b36f7977f42a7d83`; source validation passed run `51911743879`; sandbox settlement and webhook reconciliation still required |
+| #85 | Merge candidate after security review | Main-based outbound email no-send route regression tests | Head `f60cf748b0a73338d5c86b88bbe646872cf4fa25`; source validation passed run `51913233232`; production sending remains disabled |
+| #96 | Merge candidate after source-rights review | Main-based CanadaBuys inconclusive-deadline preservation | Head `43471b8ce5a80095fba16934b48746d100bf9969`; source validation passed run `51909174293`; reconcile with the CanadaBuys stack |
+| #16 | Documentation / needs refresh | Phase B–D revenue operations blueprint | Head `3cdf7d087b25586b4610e6001d22b28f07460f88`; reconcile its plan against the current completion ledger; not an implementation PR |
+
+**Closed superseded PR:** #147 was closed after its unique CanadaBuys negative tests and stronger pre-fetch gate-order assertions were ported into #128. Its branch/history is preserved.
+
 ## PR dependency observations
 
 The initial open-PR search returned **45** existing engineering PRs, not the 44 stated in the directive. This ledger was subsequently opened as PR #145, bringing the current open count to **47** (45 existing engineering PRs plus this documentation PR and PR #146).
