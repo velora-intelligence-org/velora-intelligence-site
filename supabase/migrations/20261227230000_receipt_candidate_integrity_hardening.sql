@@ -398,7 +398,7 @@ BEGIN
       jsonb_build_object(
         'case_id',p_case_id,
         'confirmation_reference',nullif(btrim(coalesce(p_confirmation_reference,'')),''),
-        'confirmation_url',nullif(btrim(coalesce(p_confirmation_url,'')),''),
+        'confirmation_url_present',p_confirmation_url IS NOT NULL,
         'confirmation_note',btrim(p_confirmation_note),
         'receipt_verified',false
       )
