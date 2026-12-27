@@ -120,6 +120,31 @@ begin
 end
 $test$;
 
+-- A verified non-receipt entry cannot be converted into a receipt or downgraded.
+insert into public.global_revenue_ledger(
+  organization_id, created_by, entry_type, title, amount, currency_code, status
+) values (
+  '11111111-1111-4111-8111-111111111111',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'invoice', 'Verified invoice', 100, 'USD', 'verified'
+);
+do $test$
+begin
+  begin
+    update public.global_revenue_ledger set entry_type='receipt' where title='Verified invoice';
+    raise exception 'FAIL: verified invoice was converted to receipt';
+  exception when others then
+    if sqlerrm not like '%entry type cannot be changed%' then raise; end if;
+  end;
+  begin
+    update public.global_revenue_ledger set status='reported' where title='Verified invoice';
+    raise exception 'FAIL: verified invoice was downgraded';
+  exception when others then
+    if sqlerrm not like '%cannot be downgraded%' then raise; end if;
+  end;
+end
+$test$;
+
 -- The trusted Paystack service role may insert a receipt only with a live,
 -- server-verified transaction bound to an exactly matching paid order.
 insert into public.store_orders(id,paystack_reference,status,currency_code,amount_kobo)
