@@ -33,7 +33,7 @@ select plan(4);
 create function public.fail_attested_ted_atomicity_fixture()
 returns trigger language plpgsql as $trigger$
 begin
-  if new.id = '60000000-0000-0000-0000-000000000002'::uuid
+  if new.id = '60000000-0000-4000-8000-000000000002'::uuid
      and new.status = 'succeeded' then
     raise exception 'forced attested wrapper finalization failure';
   end if;
@@ -52,12 +52,12 @@ begin
   insert into public.sector_source_runs(
     id,organization_id,source_registry_id,source_name,importer_key,status,started_at
   ) values
-  ('60000000-0000-0000-0000-000000000001',
+  ('60000000-0000-4000-8000-000000000001',
    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
    '123e4567-e89b-42d3-a456-426614174000',
    'TED Europe public procurement Search API','ted','running',
    pg_catalog.clock_timestamp() - interval '1 minute'),
-  ('60000000-0000-0000-0000-000000000002',
+  ('60000000-0000-4000-8000-000000000002',
    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
    '123e4567-e89b-42d3-a456-426614174000',
    'TED Europe public procurement Search API','ted','running',
@@ -80,14 +80,14 @@ set request.jwt.claim.role = 'service_role';
 
 do $successful_atomic_finalization$
 declare
-  v_run_id uuid := '60000000-0000-0000-0000-000000000001';
+  v_run_id uuid := '60000000-0000-4000-8000-000000000001';
   v_state_id uuid := '70000000-0000-0000-0000-000000000001';
   v_lease timestamptz;
   v_now_ms bigint := floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint;
   v_fields text[] := array[
     '1','test-key-2026-01','fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
     '123e4567-e89b-42d3-a456-426614174000',
-    '60000000-0000-0000-0000-000000000001',
+    '60000000-0000-4000-8000-000000000001',
     'ted','TED Europe public procurement Search API',
     'https://api.ted.europa.eu/v3/notices/search','ted-notices-v1',repeat('b',64),
     '0','0','200','1','1','1','1','0','0','0','AtomicSuccessNonce_1234567890'
@@ -107,13 +107,13 @@ $successful_atomic_finalization$;
 reset role;
 select is(
   (select status from public.sector_source_runs
-   where id='60000000-0000-0000-0000-000000000001'),
+   where id='60000000-0000-4000-8000-000000000001'),
   'succeeded',
   'attested TED wrapper commits the source-run finalization'
 );
 select is(
   (select count(*) from public.sector_source_verification_evidence
-   where source_run_id='60000000-0000-0000-0000-000000000001'),
+   where source_run_id='60000000-0000-4000-8000-000000000001'),
   1::bigint,
   'attested TED wrapper commits its evidence with the successful run'
 );
@@ -121,14 +121,14 @@ select is(
 set role service_role;
 do $failed_atomic_finalization$
 declare
-  v_run_id uuid := '60000000-0000-0000-0000-000000000002';
+  v_run_id uuid := '60000000-0000-4000-8000-000000000002';
   v_state_id uuid := '70000000-0000-0000-0000-000000000002';
   v_lease timestamptz;
   v_now_ms bigint := floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint;
   v_fields text[] := array[
     '1','test-key-2026-01','fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
     '123e4567-e89b-42d3-a456-426614174000',
-    '60000000-0000-0000-0000-000000000002',
+    '60000000-0000-4000-8000-000000000002',
     'ted','TED Europe public procurement Search API',
     'https://api.ted.europa.eu/v3/notices/search','ted-notices-v1',repeat('c',64),
     '0','0','200','1','1','1','1','0','0','0','AtomicFailureNonce_1234567890'
@@ -161,13 +161,13 @@ $failed_atomic_finalization$;
 reset role;
 select is(
   (select status from public.sector_source_runs
-   where id='60000000-0000-0000-0000-000000000002'),
+   where id='60000000-0000-4000-8000-000000000002'),
   'running',
   'failed attested TED finalization leaves the source run running'
 );
 select is(
   (select count(*) from public.sector_source_verification_evidence
-   where source_run_id='60000000-0000-0000-0000-000000000002'),
+   where source_run_id='60000000-0000-4000-8000-000000000002'),
   0::bigint,
   'failed attested TED finalization rolls back its evidence append'
 );
