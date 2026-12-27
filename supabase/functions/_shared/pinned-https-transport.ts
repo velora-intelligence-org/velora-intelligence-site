@@ -10,6 +10,15 @@ const TLS_TIMEOUT_MS = 3_000;
 const READ_IDLE_TIMEOUT_MS = 3_000;
 const TOTAL_TIMEOUT_MS = 10_000;
 
+export interface PinnedHttpsDependencies {
+  resolveDns?: (hostname: string, recordType: "A" | "AAAA") => Promise<string[]>;
+  connect?: (validatedIp: string, port: number) => Promise<Deno.TcpConn>;
+  startTls?: (
+    socket: Deno.TcpConn,
+    options: { hostname: string; alpnProtocols: string[] },
+  ) => Promise<Deno.TlsConn>;
+}
+
 function remaining(deadline: number, phase: string): number {
   const ms = Math.min(READ_IDLE_TIMEOUT_MS, deadline - Date.now());
   if (ms <= 0) throw new Error(`Pinned HTTPS total deadline exceeded during ${phase}.`);
@@ -36,7 +45,7 @@ function hostForSocket(hostname: string): string {
     : hostname;
 }
 
-async function resolveAndPin(hostname: string, deadline: number): Promise<string> {
+async function resolveAndPin(hostname: string, deadline: number, resolveDns: NonNullable<PinnedHttpsDependencies["resolveDns"]>): Promise<string> {
   const host = hostForSocket(hostname);
   if (isGloballyRoutableDestination(host)) return host;
 
@@ -52,7 +61,7 @@ async function resolveAndPin(hostname: string, deadline: number): Promise<string
   async function lookup(recordType: "A" | "AAAA"): Promise<string[]> {
     try {
       return await within(
-        Deno.resolveDns(dnsName, recordType),
+        resolveDns(dnsName, recordType),
         Math.min(1_500, remaining(deadline, `DNS ${recordType} lookup`)),
         `DNS ${recordType} lookup`,
       );
@@ -202,7 +211,7 @@ async function writeAll(conn: { write(bytes: Uint8Array): Promise<number> }, byt
  * answer set. TLS SNI and certificate identity remain bound to the URL host.
  * Redirects are returned to the caller and are never followed here.
  */
-export async function fetchPinnedHttps(url: string, accept: string): Promise<Response> {
+export async function fetchPinnedHttps(url: string, accept: string, dependencies: PinnedHttpsDependencies = {}): Promise<Response> {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
       (parsed.port !== "" && parsed.port !== "443")) {
@@ -210,11 +219,15 @@ export async function fetchPinnedHttps(url: string, accept: string): Promise<Res
   }
   const originalHost = parsed.hostname;
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;
-  const pinnedIp = await resolveAndPin(originalHost, deadline);
+  const resolveDns = dependencies.resolveDns ?? ((host, type) => Deno.resolveDns(host, type));
+  const connect = dependencies.connect ?? (async (ip, port) =>
+    await Deno.connect({ hostname: ip, port, transport: "tcp" }) as Deno.TcpConn);
+  const startTls = dependencies.startTls ?? ((conn, options) => Deno.startTls(conn, options));
+  const pinnedIp = await resolveAndPin(originalHost, deadline, resolveDns);
   let socket: Deno.TcpConn | undefined;
   let tls: Deno.TlsConn | undefined;
   try {
-    const connectPromise = Deno.connect({ hostname: pinnedIp, port: 443, transport: "tcp" });
+    const connectPromise = connect(pinnedIp, 443);
     try {
       socket = await within(connectPromise, Math.min(CONNECT_TIMEOUT_MS, remaining(deadline, "connect")), "connect") as Deno.TcpConn;
     } catch (error) {
@@ -223,7 +236,7 @@ export async function fetchPinnedHttps(url: string, accept: string): Promise<Res
       throw error;
     }
     tls = await within(
-      Deno.startTls(socket, { hostname: hostForSocket(originalHost), alpnProtocols: ["http/1.1"] }),
+      startTls(socket, { hostname: hostForSocket(originalHost), alpnProtocols: ["http/1.1"] }),
       Math.min(TLS_TIMEOUT_MS, remaining(deadline, "TLS")),
       "TLS handshake",
     );
