@@ -1,9 +1,12 @@
 import ipaddr from "npm:ipaddr.js@2.5.0";
 
-// Conservative destination policy for outbound source fetches.
+// Conservative interim destination policy for outbound source fetches.
+// Prefixes below are derived from the IANA special-purpose registries
+// (IPv4 snapshot updated 2026-12-08; IPv6 snapshot updated 2025-10-09).
+// This is a reviewed denylist, not an automated registry sync or a proof
+// that every address outside these ranges is globally allocated/reachable.
 // Special-purpose prefixes are denied even where IANA marks a narrower
-// assignment globally reachable; this avoids transition/anycast exceptions
-// until a specific use case receives independent review.
+// assignment globally reachable; this avoids transition/anycast exceptions.
 const IPV4_DENY = [
   "0.0.0.0/8",
   "10.0.0.0/8",
@@ -77,7 +80,7 @@ export function isGloballyRoutableDestination(value: string): boolean {
   } catch {
     return false;
   }
-  return !matchesAny(address, IPV4_DENY);
+  return address.toString() === value && !matchesAny(address, IPV4_DENY);
 }
 
 /** Reject empty, malformed, or mixed public/non-public DNS answer sets. */
