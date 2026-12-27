@@ -113,3 +113,37 @@ Do not write or apply a production privilege-revocation migration based only on 
 7. Implement isolated PostgreSQL 17 tests and obtain independent security review before any production change.
 
 **Disposition:** security and release gates remain open. This report is a read-only inventory and review plan, not a production security certification. No production privilege changes, migration, Edge Function deployment, source activation, merge or release occurred.
+
+
+## Deeper review of authenticated queue RPCs (2026-12-27)
+
+A follow-up read-only inspection fetched the complete definitions of the authenticated claim, heartbeat and report functions, and the deployed `velora-submission-agent-queue` source.
+
+### Confirmed cross-member heartbeat authorization gap
+
+The live `public.automation_jobs` RLS policy grants authenticated SELECT to any member of the row's organization (`private.is_org_member(organization_id)`). The authenticated role has SELECT and INSERT, but not UPDATE or DELETE, on this table.
+
+Both `velora_heartbeat_browser_application_task(uuid,text)` and `velora_heartbeat_submission_task(uuid,text)`:
+- require non-null `auth.uid()`;
+- require the matching job ID, task family, running state and supplied `locked_by = p_worker_id`;
+- require the caller to be a member of the job's organization;
+- update `locked_at` without checking the job's recorded `output.claimed_by_user` against `auth.uid()`, or binding the worker ID to the authenticated user.
+
+Because organization members can SELECT the row, they can potentially learn its job ID and `locked_by` value. A different member of the same organization could therefore refresh another member's lease. The report functions add a further ownership check against `job_applications.created_by` or `velora_submission_cases.created_by`, so this inspection did not establish that the second member can report/complete the other user's task. The demonstrated concern is cross-member lease interference/denial of service, not unauthorized application submission.
+
+**Disposition:** confirmed authorization gap in the heartbeat predicates; exploitability depends on the actual exposed-schema/API route and the production worker behavior. Add negative tests using two users in the same organization: user B must not heartbeat user A's task even when B knows the job ID and worker ID. The safe code design is to bind the heartbeat to the authenticated claimant (for example, compare a trusted claim-owner field to `auth.uid()`) and retain worker/job lease checks. Do not patch production during this audit.
+
+### Submission approval flag mismatch — not an external-submit bypass finding
+
+The live `velora_claim_submission_tasks(text,integer)` definition inserts `automation_jobs` rows with `requires_human_approval=true`, but its candidate query does not test `approved_at` or the `requires_human_approval` condition before claiming them. This is an approval-state consistency gap that needs an explicit product decision and regression test.
+
+The deployed `velora-submission-agent-queue` source currently returns a package with `autoSubmitAllowed:false` and `routeMode:"fill_and_review"`, and explicitly says no submission has been made. The report RPC records `filled_waiting_review`, `human_checkpoint`, `submission_unknown`, or `receipt_detected`; it does not mark an application as submitted. Therefore this query omission is **not evidence that the current Edge Function performs an unauthorized external submission**. Nevertheless, claim eligibility should honor the job approval contract or the job metadata should be corrected to represent the intended fill-only workflow. No production behavior was changed.
+
+### Receipt evidence is not independent verification
+
+Both report functions accept `receipt_detected` when the caller supplies a non-empty confirmation reference or an HTTPS confirmation URL. The RPC stores that information and sets an internal `receipt_detected` state; it does not independently verify the external portal receipt. Downstream reporting must not equate this state with a provider-confirmed submission or collected revenue. Keep it as unverified evidence until a separate trusted verification process confirms it.
+
+### Browser submission task constraints
+
+The browser claim RPC requires a signed-in user, an enabled/online application profile, a member organization, a user-owned application, a verified route, and a linked CV. It caps the claim batch at three and excludes already uncertain/submitting execution states. It seeds `submission_allowed=false`. The corresponding report RPC requires the application to be owned by the caller and treats `submission_unknown` as non-retryable. These are positive controls; they do not remove the heartbeat gap above.
+
