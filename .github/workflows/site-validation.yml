@@ -62,8 +62,10 @@ jobs:
           PGPORT: 5432
           PGUSER: postgres
           PGPASSWORD: postgres
-          PGDATABASE: velora_test
-        run: psql -v ON_ERROR_STOP=1 -f tools/test-receipt-candidate-integrity.sql
+          PGDATABASE: receipt_candidate_test
+        run: |
+          createdb -h localhost -U postgres receipt_candidate_test
+          psql -v ON_ERROR_STOP=1 -f tools/test-receipt-candidate-integrity.sql
       - name: Test opportunity verification and source-rights write guards
         env:
           PGHOST: localhost
