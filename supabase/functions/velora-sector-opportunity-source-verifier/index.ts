@@ -28,7 +28,8 @@ const SOURCE_DOMAINS: Record<string, string[]> = {
   "hacker news": ["news.ycombinator.com"],
   "ustda": ["ustda.gov"],
   "wordpress jobs": ["jobs.wordpress.net"],
-  "taraba state": ["procurement.tarabastate.gov.ng"]
+  "taraba state": ["procurement.tarabastate.gov.ng"],
+  "south africa national treasury etenders": ["etenders.gov.za"]
 };
 
 function approvedDomains(sourceName: string): string[] {
