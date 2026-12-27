@@ -56,7 +56,7 @@ function compareUtf8(a: string, b: string): number {
 }
 
 function canonicalString(value: string): string {
-  if (value.includes("\\u0000")) throw new Error("Canonical JSON strings cannot contain U+0000");
+  if (value.includes("\u0000")) throw new Error("Canonical JSON strings cannot contain U+0000");
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
     if (code >= 0xd800 && code <= 0xdbff) {
