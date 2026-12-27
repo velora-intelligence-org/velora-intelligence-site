@@ -91,7 +91,7 @@ assert.ok(csvIntakeGate >= 0 && csvRightsGate > csvIntakeGate && csvFetch > csvR
   "Scheduled CanadaBuys CSV connector must pass both intake and registry authorization before fetch");
 assert.doesNotMatch(canadaBuysCsv, /from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/);
 assert.match(canadaBuysCsv, /REGISTRY_SOURCE_NAME="CanadaBuys federal tender opportunities"/);
-assert.match(canadaBuysCsv, /source_record_id:x.url/);\nassert.match(canadaBuysCsv, /future_deadline_records:futureDeadline.length/);\nassert.doesNotMatch(canadaBuysCsv, /open_rows:/);
+assert.match(canadaBuysCsv, /source_record_id:x.url/);\nassert.match(canadaBuysCsv, /const futureDeadline=records.filter/);\nassert.match(canadaBuysCsv, /future_deadline_records:futureDeadline.length/);\nassert.doesNotMatch(canadaBuysCsv, /ix\\.status|status.?open/);\nassert.doesNotMatch(canadaBuysCsv, /open_rows:/);
 assert.doesNotMatch(canadaBuysCsv, /reference.?number|ix\.status|ix\.category|ix\.desc/);
 assert.doesNotMatch(canadaBuysCsv, /status:"connected"|connector_state:"connected"|adapter_config:\{format:/,
   "CanadaBuys importer must not self-activate or rewrite adapter configuration");
