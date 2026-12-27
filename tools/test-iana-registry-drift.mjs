@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCsv, validateRegistryCsv, REGISTRIES } from "./check-iana-registry-drift.mjs";
+import { parseCsv, validateRegistryCsv, REGISTRIES, digestDriftError } from "./check-iana-registry-drift.mjs";
 
 test("CSV parser handles quoted commas, escaped quotes and embedded newlines", () => {
   assert.deepEqual(parseCsv('a,b\n1,"hello, ""world""\nagain"\n'), [["a","b"],["1",'hello, "world"\nagain']]);
@@ -49,4 +49,11 @@ test("accepts IANA CIDR values with footnote markers", () => {
 
 test("rejects unexpected schema changes", () => {
   assert.throws(() => validateRegistryCsv("Address Block,Name\n192.0.2.0/24,Doc", REGISTRIES[0]), /missing required column/);
+});
+
+test("pinned SHA-256 baselines pass unchanged content and fail on content drift", () => {
+  for (const registry of REGISTRIES) {
+    assert.equal(digestDriftError(registry, registry.expectedSha256), null);
+    assert.match(digestDriftError(registry, "0".repeat(64)), /SHA-256 changed/);
+  }
 });
