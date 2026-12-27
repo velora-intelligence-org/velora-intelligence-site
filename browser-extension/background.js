@@ -277,7 +277,7 @@ async function reportQueueTaskFromPortal(report) {
   const active = saved[ACTIVE_TASK_KEY];
   if (!active?.job_id) return;
   let outcome = "filled";
-  if (report.receiptCandidate && (report.receiptCandidate.reference || report.receiptCandidate.url)) outcome = "receipt_detected";
+  if (report.receiptCandidate && (report.receiptCandidate.reference || report.receiptCandidate.url)) outcome = "receipt_candidate";
   else if (report.submissionAttempted === true) outcome = "submission_unknown";
   else if ((report.blockers || []).length) outcome = "blocked";
   const result = await queueRequest("report", {
@@ -299,7 +299,7 @@ async function reportQueueTaskFromPortal(report) {
     }
   });
   await chrome.storage.local.remove(ACTIVE_TASK_KEY);
-  await chrome.storage.local.set({ veloraWorkerPresence: { state: outcome === "filled" || outcome === "receipt_detected" ? "online_idle" : "paused", last_seen_at: new Date().toISOString(), last_report: result, message: outcome === "receipt_detected" ? "Portal confirmation candidate recorded; verify it in the Submission Hub. It is not yet marked Submitted." : "" } });
+  await chrome.storage.local.set({ veloraWorkerPresence: { state: outcome === "filled" || outcome === "receipt_candidate" ? "online_idle" : "paused", last_seen_at: new Date().toISOString(), last_report: result, message: outcome === "receipt_candidate" ? "Portal confirmation candidate recorded; verify it in the Submission Hub. It is not yet marked Submitted." : "" } });
 }
 function scheduleQueueWorker() {
   // MV3 workers are event-driven and may be suspended by Chrome. A one-minute
