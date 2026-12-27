@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const migration = readFileSync("supabase/migrations/20261227234000_enforce_application_provider_authorization.sql", "utf8");
+const edge = readFileSync("supabase/functions/velora-automation-approval/index.ts", "utf8");
+
+assert.match(migration, /p\.auto_submit_enabled=true/);
+assert.match(migration, /p\.require_approval_for_portal=false/);
+assert.match(migration, /o\.source_verified=true/);
+assert.match(migration, /o\.current_status_verification='verified_open'/);
+assert.match(migration, /o\.current_status_checked_at>=now\(\)-interval '7 days'/);
+assert.match(migration, /a\.adapter_verification_evidence->>'provider_key'/);
+assert.match(migration, /automation_permission,provider_key/);
+assert.match(migration, /tested_submission_url/);
+assert.match(migration, /automation_permission,verified_submission_url/);
+assert.match(migration, /pg_input_is_valid/);
+assert.match(migration, /a\.cv_document_id IS NOT NULL/);
+assert.match(migration, /a\.tailored_cv_draft IS NOT NULL/);
+assert.match(migration, /requires_human_approval=false/);
+assert.match(migration, /'waiting_human',65,true/);
+assert.match(migration, /j\.requires_human_approval is true and j\.approved_by is not null and j\.approved_at is not null/);
+assert.match(migration, /velora_decide_automation_job_approval/);
+assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.velora_decide_automation_job_approval[\s\S]*TO service_role/);
+assert.match(edge, /admin\.rpc\("velora_decide_automation_job_approval"/);
+assert.match(edge, /authData\.user\.id/);
+assert.match(edge, /Workspace owner or administrator permission required/);
+assert.doesNotMatch(edge, /admin\.from\("automation_jobs"\)\s*\.update/);
+
+console.log("Application provider authorization and atomic owner-approval contracts passed.");
