@@ -198,3 +198,15 @@ The current policies therefore provide organization-membership scoping for ordin
 **Confirmed current-state privilege gap:** both API roles have TRUNCATE privilege on both tables; RLS does not mitigate this operation. The authenticated role also has broad table-level DML grants, with row operations relying on RLS. This warrants an independent security review of role grants, exposed RPC functions and schema privileges before any production activation or source-registry write path is trusted.
 
 No privileges, policies, triggers, functions, rows or schema objects were changed. Do not apply a revoke/grant migration based solely on this inventory; prepare and review a narrowly scoped least-privilege remediation, test it against the actual API/RPC surface in an isolated environment, and obtain explicit production authorization before applying it.
+
+
+### Exposed-function cross-check (read-only, current catalog)
+
+A source-definition scan of public-schema functions referencing either table found 11 matching functions. PostgreSQL effective EXECUTE privileges show:
+
+- Ten matching functions are not executable by `anon`; only `velora_sync_submission_cases()` among the SECURITY DEFINER functions is executable by `authenticated`.
+- `velora_sync_submission_cases()` checks `auth.uid()` is non-null and its job-application sync is scoped to rows created by that user. Its sector-opportunity sync reads records where `created_by = auth.uid()`; it does not issue TRUNCATE.
+- The other SECURITY DEFINER workers/reconcilers in this result are executable by `service_role`, not `anon` or `authenticated`.
+- `validate_commercial_pipeline_links()` is an invoker-context trigger function, not a user-callable SECURITY DEFINER data-management endpoint.
+
+This is a bounded source-text and database EXECUTE-grant inspection, not a complete proof of all API exposure: schema USAGE, PostgREST configuration, other schemas, dynamic SQL, indirect function calls and operational credentials must also be reviewed. It narrows the immediate RPC concern but does not remove the excessive table-level TRUNCATE grants. Keep the privilege gap open until least-privilege grants and the full exposed API surface are independently reviewed.
