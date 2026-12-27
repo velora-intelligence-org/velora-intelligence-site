@@ -77,6 +77,15 @@ create table public.sector_source_registry (
   rate_limit_policy text
 );
 
+create table public.sector_source_runs (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  source_registry_id uuid,
+  started_at timestamptz,
+  created_at timestamptz not null default now(),
+  status text not null default 'running'
+);
+
 insert into auth.users(id) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
@@ -298,7 +307,8 @@ insert into public.sector_source_registry(
 ) values (
  '11111111-1111-4111-8111-111111111111','public_sector',
  'Approved test feed','public_feed','https://example.org/approved-feed',
- 'public_no_key',true,'healthy','open_data',array['title','source_url']
+ 'public_no_key',true,'healthy','open_data',array['title','source_url'],
+ now(),now(),60,'One request per hour; honour Retry-After.'
 ),(
  '11111111-1111-4111-8111-111111111111','public_sector',
  'Disabled test feed','public_feed','https://example.org/disabled-feed',
@@ -311,6 +321,11 @@ insert into public.sector_source_registry(
  '11111111-1111-4111-8111-111111111111','public_sector',
  'Empty-scope test feed','public_feed','https://example.org/empty-feed',
  'public_no_key',true,'healthy','open_data',array[]::text[]
+),(
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Stale health test feed','public_feed','https://example.org/stale-feed',
+ 'public_no_key',true,'healthy','open_data',array['title'],
+ now()-interval '8 days',now()-interval '8 days',60,'One request per hour.'
 );
 
 set role service_role;
@@ -352,6 +367,28 @@ begin
       array['title']
     );
     raise exception 'FAIL: mismatched source URL passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Stale health test feed','https://example.org/stale-feed',array['title']
+    );
+    raise exception 'FAIL: stale source health passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  insert into public.sector_source_runs(organization_id,source_registry_id,started_at)
+  select organization_id,id,now() from public.sector_source_registry
+  where source_name='Approved test feed';
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Approved test feed','https://example.org/approved-feed',array['title']
+    );
+    raise exception 'FAIL: source passed preflight inside its minimum refresh interval';
   exception when insufficient_privilege then null;
   end;
 
