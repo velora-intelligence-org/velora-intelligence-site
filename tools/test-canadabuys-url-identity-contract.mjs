@@ -39,6 +39,12 @@ assert.equal(reconciled.matches[0].opportunity_id, "match");
 assert.equal(reconciled.titleMismatches, 1);
 assert.equal(reconciled.unmatched, 1);
 assert.equal(reconciled.matches[0].closing_date, "2027-01-31");
+const duplicateExisting = reconcileByAuthorizedNoticeUrl([
+  { id: "duplicate-a", source_record_id: parsed.records[0].notice_url, source_url: parsed.records[0].notice_url, title: parsed.records[0].notice_title },
+  { id: "duplicate-b", source_record_id: parsed.records[0].notice_url, source_url: parsed.records[0].notice_url, title: parsed.records[0].notice_title },
+], parsed.records);
+assert.equal(duplicateExisting.matches.length, 0, "Duplicate existing identities must never select an arbitrary row.");
+assert.equal(duplicateExisting.ambiguous, 2);
 assert.equal("is_open" in reconciled.matches[0], false);
 assert.equal("current_status_verification" in reconciled.matches[0], false);
 
