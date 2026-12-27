@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const helper = read("supabase/functions/_shared/source-rights-preflight.ts");
 const migration = read("supabase/migrations/20261226230000_enforce_scheduled_source_rights_preflight.sql");
+const reservationMigration = read("supabase/migrations/20261227234500_atomic_source_ingestion_reservations.sql");
 const reset = read("supabase/migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql");
 const health = read("supabase/functions/velora-source-registry-health-check/index.ts");
 const verifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
@@ -26,7 +27,7 @@ const importers = [
   ["Freelance opportunity importer", "supabase/functions/velora-freelance-opportunity-import/index.ts", 'get("Himalayas",sourceUrl']
 ];
 
-assert.match(helper, /velora_assert_source_ingestion_allowed/);
+assert.match(helper, /velora_reserve_source_ingestion/);
 assert.match(helper, /p_organization_id/);
 assert.match(helper, /p_source_name/);
 assert.match(helper, /p_source_url/);
