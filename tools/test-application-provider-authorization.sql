@@ -219,7 +219,7 @@ begin
     raise exception 'Provider-mismatched browser task was incorrectly queued';
   end if;
   if exists (select 1 from public.automation_jobs j, lateral jsonb_array_elements(j.input_refs) x
-      where j.task_family='application_submission' and x->>'entity_id'=:'stale_browser_app_id') then
+      where j.task_family='application_submission' and x->>'entity_id'='aaaaaaaa-0000-4000-8000-000000000002') then
     raise exception 'Stale adapter test evidence was allowed to create an application task';
   end if;
   if (select count(*) from public.automation_jobs where task_family='submission_execution'
