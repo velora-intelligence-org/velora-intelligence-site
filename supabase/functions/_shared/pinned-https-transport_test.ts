@@ -42,20 +42,20 @@ Deno.test("handles bodyless status codes without creating a body", async () => {
 
 
 Deno.test("rejects malformed status lines and header syntax", () => {
-  assertThrows(() => parse("NOTHTTP 200 OK\\r\\nContent-Length: 0\\r\\n\\r\\n"), Error, "status");
-  assertThrows(() => parse("HTTP/1.1 200 OK\\r\\n: empty-name\\r\\nContent-Length: 0\\r\\n\\r\\n"), Error, "header");
-  assertThrows(() => parse("HTTP/1.1 200 OK\\r\\nBad Header: x\\r\\nContent-Length: 0\\r\\n\\r\\n"), Error, "header");
+  assertThrows(() => parse("NOTHTTP 200 OK\r\nContent-Length: 0\r\n\r\n"), Error, "status");
+  assertThrows(() => parse("HTTP/1.1 200 OK\r\n: empty-name\r\nContent-Length: 0\r\n\r\n"), Error, "header");
+  assertThrows(() => parse("HTTP/1.1 200 OK\r\nBad Header: x\r\nContent-Length: 0\r\n\r\n"), Error, "header");
 });
 
 Deno.test("rejects invalid Content-Length values and unsupported body encodings", () => {
   for (const value of ["-1", "+1", "01", "1, 1", "1.0", "9007199254740992"]) {
     assertThrows(
-      () => parse(`HTTP/1.1 200 OK\\r\\nContent-Length: ${value}\\r\\n\\r\\nx`),
+      () => parse(`HTTP/1.1 200 OK\r\nContent-Length: ${value}\r\n\r\nx`),
       Error,
     );
   }
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\\r\\nContent-Encoding: br\\r\\nContent-Length: 0\\r\\n\\r\\n"),
+    () => parse("HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nContent-Length: 0\r\n\r\n"),
     Error,
     "Compressed",
   );
@@ -63,27 +63,27 @@ Deno.test("rejects invalid Content-Length values and unsupported body encodings"
 
 Deno.test("rejects malformed chunk terminators, trailers and bytes after final chunk", () => {
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n1\\r\\nxXX0\\r\\n\\r\\n"),
+    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nxXX0\r\n\r\n"),
     Error,
     "chunk data",
   );
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n0\\r\\nnot-a-header\\r\\n\\r\\n"),
+    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nnot-a-header\r\n\r\n"),
     Error,
     "trailers",
   );
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n0\\r\\n\\r\\nextra"),
+    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nextra"),
     Error,
     "Unexpected bytes",
   );
 });
 
 Deno.test("enforces the response header and body byte limits", () => {
-  const oversizedHeaders = "HTTP/1.1 200 OK\\r\\nX-Fill: " + "a".repeat(32_770) + "\\r\\n\\r\\n";
+  const oversizedHeaders = "HTTP/1.1 200 OK\r\nX-Fill: " + "a".repeat(32_770) + "\r\n\r\n";
   assertThrows(() => parse(oversizedHeaders), Error, "headers");
   const oversizedBody = new Uint8Array(1_000_001);
-  const header = encoder.encode("HTTP/1.1 200 OK\\r\\nContent-Length: 1000001\\r\\n\\r\\n");
+  const header = encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 1000001\r\n\r\n");
   const wire = new Uint8Array(header.length + oversizedBody.length);
   wire.set(header);
   wire.set(oversizedBody, header.length);
