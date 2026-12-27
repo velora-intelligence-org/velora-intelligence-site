@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 const _publishableKeys = (() => { try { return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}"); } catch { return {}; } })();
 const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || _publishableKeys.default || "";
 
@@ -77,6 +78,8 @@ Deno.serve(async(req)=>{
   const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!serviceRoleKey)return Response.json({error:"Trusted source-registry writer is unavailable."},{status:503,headers:cors});
   const registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  await assertScheduledSourceAllowed(registryDb,membership.organization_id,SOURCE,API,
+    ["notice_id","publication_number","title","description","publication_date","deadline","buyer","country","place_of_performance","cpv","notice_type","url"]);
   const body=await req.json().catch(()=>({}));
   const days=Math.max(1,Math.min(90,Number(body.days)||30));
   const since=new Date(Date.now()-days*86400000).toISOString().slice(0,10).replace(/-/g,"");
@@ -86,13 +89,6 @@ Deno.serve(async(req)=>{
   const payload=JSON.parse(raw);if(payload.timedOut)throw new Error("TED search timed out; retry with a shorter date window.");
   const notices=Array.isArray(payload.notices)?payload.notices:[];
   const now=new Date().toISOString();
-  const {error:sourceError}=await registryDb.from("sector_source_registry").upsert({
-   organization_id:membership.organization_id,created_by:userData.user.id,sector:"public_sector",
-   source_name:SOURCE,source_type:"official_api",source_url:API,access_mode:"public_no_key",terms_url:TERMS,
-   enabled:true,health_status:"healthy",last_checked_at:now,last_success_at:now,last_error:null,
-   notes:"Authenticated Velora-triggered importer using TED anonymous published-notice Search API. Limited to first 100 standard contract notices per run and selected recent publication window; run again or expand pagination for broader coverage. Imported eligibility remains unknown."
-  },{onConflict:"organization_id,source_name,source_url"});
-  if(sourceError)throw sourceError;
   const rows=[];
   for(const n of notices){
    const pub=String(n["publication-number"]||"").trim();if(!pub)continue;
