@@ -1,3 +1,4 @@
+import { assertOpportunityOriginAllowed } from "../_shared/source-rights-preflight.ts";
 import { withSupabase } from "npm:@supabase/server@1";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
@@ -116,6 +117,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     outcome = "source_domain_not_approved";
     detail = "The URL host does not match the approved domain for this registered source; no network request was made.";
   } else {
+    await assertOpportunityOriginAllowed(row.db, ORG_ID, String(row.source_name || ""), url.toString());
     try {
       const response = await fetch(url.toString(), {
         method: "GET",
