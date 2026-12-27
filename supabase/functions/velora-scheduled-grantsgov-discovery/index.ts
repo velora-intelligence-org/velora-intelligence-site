@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API = "https://api.grants.gov/v1/api/search2";
@@ -61,25 +62,11 @@ export default {
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
     try {
-      const { data: registry, error: registryError } = await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID,
-        created_by: null,
-        sector: "public_sector",
-        source_name: SOURCE,
-        source_type: "official_api",
-        source_url: SOURCE_URL,
-        access_mode: "public_no_key",
-        terms_url: TERMS_URL,
-        enabled: true,
-        health_status: "not_tested",
-        last_checked_at: started,
-        notes: "Official Grants.gov public search2 endpoint. Retrieves posted and forecasted US federal grant opportunity notices. No founder-profile matching is applied; applicant eligibility is stored as unassessed until checked against the original notice."
-      }, { onConflict: "organization_id,source_name,source_url" }).select("id").single();
-      if (registryError) throw registryError;
+      const registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, SOURCE_URL, ["title", "description", "source_url", "eligibility", "deadline"]);
 
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
         organization_id: ORG_ID,
-        source_registry_id: registry.id,
+        source_registry_id: registryId,
         source_name: SOURCE,
         importer_key: "grantsgov",
         trigger_type: "scheduled",
@@ -172,15 +159,7 @@ export default {
       }
 
       const completed = new Date().toISOString();
-      const { error: registryUpdateError } = await db.from("sector_source_registry").update({
-        enabled: true,
-        health_status: "healthy",
-        last_checked_at: completed,
-        last_success_at: completed,
-        last_error: null,
-        notes: "Official Grants.gov public search2. This importer stores posted and forecasted source notices without founder-profile matching. Search result dates and applicant eligibility are evidence only; original notice must be checked."
-      }).eq("id", registry.id);
-      if (registryUpdateError) throw registryUpdateError;
+
 
       const { error: ledgerError } = await db.from("sector_source_runs").update({
         status: "succeeded",
@@ -225,20 +204,7 @@ export default {
           next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
         }).eq("id", runId);
       }
-      await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID,
-        created_by: null,
-        sector: "public_sector",
-        source_name: SOURCE,
-        source_type: "official_api",
-        source_url: SOURCE_URL,
-        access_mode: "public_no_key",
-        terms_url: TERMS_URL,
-        enabled: false,
-        health_status: "degraded",
-        last_checked_at: new Date().toISOString(),
-        last_error: message.slice(0, 1000)
-      }, { onConflict: "organization_id,source_name,source_url" });
+
       return Response.json({ ok: false, importer: "Grants.gov", run_id: runId, error: message }, { status: 502 });
     }
   })
