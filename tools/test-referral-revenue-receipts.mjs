@@ -5,6 +5,7 @@ import test from "node:test";
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const engine = read("supabase/functions/velora-referral-revenue-engine/index.ts");
 const page = read("referral-revenue-engine.html");
+const ledgerPage = read("global-revenue-intelligence-commission-reconciliation-engine.html");
 const webhook = read("supabase/functions/paystack-webhook/index.ts");
 const verifier = read("supabase/functions/paystack-verify/index.ts");
 const migration = read("supabase/migrations/20261227235900_require_independent_receipt_verification.sql");
@@ -37,6 +38,11 @@ test("only server-to-server verified live Paystack orders create verified receip
   assert.match(verifier, /amount_minor: tx.amount/);
   assert.match(verifier, /amount_major: majorAmount/);
   assert.match(verifier, /currency: tx.currency/);
+});
+
+test("revenue ledger UI requires a different owner/admin to verify a reported receipt", () => {
+  assert.ok(ledgerPage.includes("A different workspace owner/admin (not the creator) must verify them"));
+  assert.ok(ledgerPage.includes("x.created_by!==userId"));
 });
 
 test("referral UI explains that submitted payment evidence is pending verification", () => {
