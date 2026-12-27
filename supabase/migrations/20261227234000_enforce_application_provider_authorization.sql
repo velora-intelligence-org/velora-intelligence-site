@@ -406,3 +406,66 @@ REVOKE ALL ON FUNCTION public.velora_decide_automation_job_approval(uuid,uuid,bo
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.velora_decide_automation_job_approval(uuid,uuid,boolean,text)
   TO service_role;
+
+-- Provider route and adapter attestations are security-sensitive server evidence.
+-- Application owners may edit application content, but cannot mint or alter
+-- verified route, adapter-test, or provider-permission assertions themselves.
+CREATE OR REPLACE FUNCTION private.guard_application_provider_attestations()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path=''
+AS $guard$
+BEGIN
+  IF coalesce(auth.role(),'') IN ('anon','authenticated') THEN
+    IF TG_OP='INSERT' THEN
+      IF NEW.submission_route_verified IS TRUE
+         OR NEW.adapter_verified IS TRUE
+         OR nullif(btrim(coalesce(NEW.verified_submission_url,'')),'') IS NOT NULL
+         OR nullif(btrim(coalesce(NEW.portal_provider,'')),'') IS NOT NULL
+         OR coalesce(NEW.adapter_verification_evidence,'{}'::jsonb) <> '{}'::jsonb THEN
+        RAISE insufficient_privilege USING MESSAGE='Verified provider routes and adapter evidence must be issued by a trusted server-side verifier';
+      END IF;
+    ELSIF NEW.submission_route_verified IS DISTINCT FROM OLD.submission_route_verified
+       OR NEW.adapter_verified IS DISTINCT FROM OLD.adapter_verified
+       OR NEW.verified_submission_url IS DISTINCT FROM OLD.verified_submission_url
+       OR NEW.portal_provider IS DISTINCT FROM OLD.portal_provider
+       OR NEW.adapter_verification_evidence IS DISTINCT FROM OLD.adapter_verification_evidence THEN
+      RAISE insufficient_privilege USING MESSAGE='Verified provider routes and adapter evidence are server-controlled attestations';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$guard$;
+
+DROP TRIGGER IF EXISTS guard_job_application_provider_attestations ON public.job_applications;
+CREATE TRIGGER guard_job_application_provider_attestations
+BEFORE INSERT OR UPDATE ON public.job_applications
+FOR EACH ROW EXECUTE FUNCTION private.guard_application_provider_attestations();
+
+DROP TRIGGER IF EXISTS guard_submission_case_provider_attestations ON public.velora_submission_cases;
+CREATE TRIGGER guard_submission_case_provider_attestations
+BEFORE INSERT OR UPDATE ON public.velora_submission_cases
+FOR EACH ROW EXECUTE FUNCTION private.guard_application_provider_attestations();
+
+REVOKE ALL ON FUNCTION private.guard_application_provider_attestations() FROM PUBLIC,anon,authenticated;
+
+-- Previously stored JSON attestations have no trusted provenance guarantee.
+-- Invalidate them until a trusted server-side verifier reissues the exact evidence.
+UPDATE public.job_applications
+SET submission_route_verified=false,
+    adapter_verified=false,
+    adapter_verification_evidence='{}'::jsonb,
+    updated_at=now()
+WHERE submission_route_verified IS TRUE
+   OR adapter_verified IS TRUE
+   OR coalesce(adapter_verification_evidence,'{}'::jsonb) <> '{}'::jsonb;
+
+UPDATE public.velora_submission_cases
+SET submission_route_verified=false,
+    adapter_verified=false,
+    adapter_verification_evidence='{}'::jsonb,
+    updated_at=now()
+WHERE submission_route_verified IS TRUE
+   OR adapter_verified IS TRUE
+   OR coalesce(adapter_verification_evidence,'{}'::jsonb) <> '{}'::jsonb;
+
