@@ -35,6 +35,12 @@ test("validates multiple CIDRs within one quoted registry field", () => {
   assert.deepEqual(validateRegistryCsv([header,row].join("\n"), REGISTRIES[0]), { rowCount: 1, prefixes: 2 });
 });
 
+test("enforces IPv6 prefix-length bounds", () => {
+  const header = REGISTRIES[2].columns.join(",");
+  const row = '2001:db8::/129,Invalid,1999-07-01,whois.iana.org,,ALLOCATED,';
+  assert.throws(() => validateRegistryCsv([header,row].join("\n"), REGISTRIES[2]), /invalid IPv6 CIDR/);
+});
+
 test("rejects unexpected schema changes", () => {
   assert.throws(() => validateRegistryCsv("Address Block,Name\n192.0.2.0/24,Doc", REGISTRIES[0]), /missing required column/);
 });
