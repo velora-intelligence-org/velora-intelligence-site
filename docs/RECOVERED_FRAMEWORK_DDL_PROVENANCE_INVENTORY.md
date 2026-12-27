@@ -243,3 +243,32 @@ Operational constraints for this recovery:
 - For historical provenance, separately recover the exact applied SQL artifacts or a trustworthy source-control/archive copy from the migration author/runner. A current schema export cannot prove those historical bytes.
 
 **Gate:** obtain a schema-only export through an authenticated CLI environment, then review it privately and extract only the relevant object definitions and dependency evidence into the repository. No production changes are needed or authorized for this step.
+
+
+## Additional privilege verification: non-RLS table privileges (2026-12-27)
+
+A follow-up read-only catalog check used PostgreSQL `has_table_privilege` for each target table and role. This resolves the earlier ACL-letter ambiguity:
+
+| Table | Role | SELECT | INSERT | UPDATE | DELETE | TRUNCATE | REFERENCES | TRIGGER | MAINTAIN |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| sector_opportunities | anon | no | no | no | no | **yes** | yes | yes | yes |
+| sector_opportunities | authenticated | yes | yes | yes | yes | **yes** | yes | yes | yes |
+| sector_source_registry | anon | no | no | no | no | **yes** | yes | yes | yes |
+| sector_source_registry | authenticated | yes | yes | yes | yes | **yes** | yes | yes | yes |
+
+The `service_role`, `postgres`, and `supabase_admin` roles also have all listed privileges, as expected for their elevated operational roles.
+
+**Security significance:** PostgreSQL row-level security does not govern `TRUNCATE`, `REFERENCES`, or `TRIGGER` privileges. Therefore the RLS policies on these tables do not constrain a role that has direct SQL capability and the table-level `TRUNCATE` grant. The observed grants are broader than ordinary row-scoped access and should be treated as a high-priority privilege-hardening finding. The `MAINTAIN` privilege is also present and should be assessed against the supported PostgreSQL 17 behavior and operational need.
+
+**Scope qualification:** This catalog check proves the database role grants, not that the public PostgREST interface exposes a TRUNCATE operation. Do not claim an unauthenticated REST endpoint can truncate these tables. It does establish that RLS is not a sufficient control for any execution path that can issue SQL as `anon` or `authenticated` (for example, a direct SQL connection or an unsafe privileged function path).
+
+**Related default-privilege finding:** The current `public` default ACLs for both `postgres` and `supabase_admin` grant broad table privileges to API roles. The `supabase_admin` defaults additionally grant sequence and function privileges to `anon`, `authenticated`, and `service_role`. This means reviewing only the two existing table ACLs is insufficient; remediation must examine owner-specific default privileges and every object-creation path.
+
+**Required remediation design (not applied):**
+1. Establish the intended least-privilege matrix for API roles, separately for SELECT/INSERT/UPDATE/DELETE and non-RLS privileges.
+2. Revoke unnecessary `TRUNCATE`, `REFERENCES`, `TRIGGER`, and `MAINTAIN` grants on both tables from `anon` and `authenticated`; verify whether any other public tables have the same grants.
+3. Review and narrow the `postgres` and `supabase_admin` default ACLs, preserving only platform-required defaults and explicitly approved application behavior.
+4. Add regression checks for current table grants, default ACLs, and RLS policies to the isolated PostgreSQL security suite.
+5. Validate all changes in a disposable/non-production database before proposing any production migration.
+
+No grants, default privileges, RLS policies, table data, or schema objects were changed by this audit. This finding is a catalog observation and remediation proposal, not evidence that exploitation occurred.
