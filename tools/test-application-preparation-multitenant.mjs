@@ -24,6 +24,6 @@ assert.match(worker, /NEEDS APPLICANT'S INPUT/);
 
 assert.match(sqlTest, /disabled, stale, unverified or non-member application/i);
 assert.match(sqlTest, /Preparation should pause when no applicant has opted in/);
-assert.match(sqlTest, /only one opted-in, member-owned, fresh-open job/);
+assert.match(sqlTest, /exactly one opted-in, member-owned, fresh-open job/);
 
 console.log("Multi-tenant application preparation queue contracts passed.");
