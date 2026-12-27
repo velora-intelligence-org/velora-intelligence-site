@@ -20,13 +20,25 @@ create table public.global_revenue_ledger (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null,
   created_by uuid,
+  deal_id uuid,
+  prospect_id uuid,
+  parent_entry_id uuid,
   entry_type text not null,
   title text not null,
   amount numeric not null,
   currency_code text not null,
+  counterparty_name text,
+  commission_rate numeric,
   status text not null,
+  due_date date,
+  event_date date,
+  invoice_reference text,
   payment_reference text,
+  evidence_url text,
   evidence_notes text,
+  notes text,
+  client_id uuid,
+  created_at timestamptz default now(),
   store_order_id uuid,
   verified_at timestamptz,
   verified_by uuid,
@@ -121,6 +133,12 @@ begin
   begin
     update public.global_revenue_ledger set amount=101 where title='Paystack live receipt';
     raise exception 'FAIL: verified receipt amount was mutable';
+  exception when others then
+    if sqlerrm not like '%financial evidence is immutable%' then raise; end if;
+  end;
+  begin
+    update public.global_revenue_ledger set evidence_url='https://example.invalid/forged' where title='Paystack live receipt';
+    raise exception 'FAIL: verified receipt evidence URL was mutable';
   exception when others then
     if sqlerrm not like '%financial evidence is immutable%' then raise; end if;
   end;
