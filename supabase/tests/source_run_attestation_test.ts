@@ -10,6 +10,7 @@ import {
   canonicalTedFinalizationRequest,
   canonicalWorldBankFinalizationRequest,
   sha256FinalizationRequest,
+  frameSourceFinalizationRequestV2,
   type TedFinalizationRequest,
   type WorldBankFinalizationRequest,
   type CanonicalJson,
@@ -312,4 +313,31 @@ Deno.test("V2 canonical JSON rejects PostgreSQL-incompatible strings and accesso
     });
   } catch { rejectedSymbol = true; }
   if (!rejectedSymbol) throw new Error("Symbol-keyed object unexpectedly accepted");
+});
+
+
+Deno.test("V2 request framing matches the SQL UTF-8 byte and SHA-256 golden vectors", async () => {
+  const bytes = frameSourceFinalizationRequestV2(["é", "x"]);
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const expectedHex = "56454c4f52412d534f555243452d46494e414c495a4154494f4e2d524551554553542d56320a323ac3a90a313a780a";
+  if (hex !== expectedHex) {
+    throw new Error("TypeScript V2 framed bytes differ from the SQL golden vector");
+  }
+  const digest = await sha256FinalizationRequest(bytes);
+  if (digest !== "03a6f7c67277ef54c44c234c95283b17162eb28523cd4ea163ccfc352a60c623") {
+    throw new Error("TypeScript V2 SHA-256 differs from the SQL golden vector");
+  }
+});
+
+Deno.test("V2 request framing rejects empty, sparse and non-string field arrays", () => {
+  const invalid = [
+    [],
+    new Array(1),
+    ["valid", 1] as unknown as string[],
+  ];
+  for (const fields of invalid) {
+    let rejected = false;
+    try { frameSourceFinalizationRequestV2(fields); } catch { rejected = true; }
+    if (!rejected) throw new Error("Invalid V2 framing fields unexpectedly accepted");
+  }
 });
