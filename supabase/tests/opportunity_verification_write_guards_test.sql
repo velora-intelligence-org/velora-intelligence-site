@@ -85,6 +85,7 @@ create table public.sector_source_runs (
   created_at timestamptz not null default now(),
   status text not null default 'running'
 );
+GRANT SELECT,INSERT ON public.sector_source_runs TO service_role;
 
 insert into auth.users(id) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
