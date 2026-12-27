@@ -189,13 +189,14 @@ insert into public.sector_opportunities(
 );
 insert into public.sector_source_registry(
  id,organization_id,sector,source_name,source_type,source_url,access_mode,enabled,
- health_status,rights_status,permitted_fields,coverage_scope,country_codes,language_codes
+ health_status,rights_status,permitted_fields,coverage_scope,country_codes,language_codes,
+ refresh_interval_minutes,rate_limit_policy
 ) values (
  '99999999-9999-4999-8999-999999999999',
  '11111111-1111-4111-8111-111111111111',
  'technology','Already unreviewed control','public_feed',
  'https://example.org/control-feed','manual',false,'not_tested','unreviewed',
- array[]::text[],'unspecified',array[]::text[],array[]::text[]
+ array[]::text[],'unspecified',array[]::text[],array[]::text[],null,null
 );
 
 \ir ../migrations/20261226200000_protect_opportunity_verification_and_source_rights.sql
