@@ -253,4 +253,9 @@ Deno.test("V2 TED nullable token and literal string remain distinct", () => {
   if (new TextDecoder().decode(nullToken) === new TextDecoder().decode(literalToken)) {
     throw new Error("Null iteration token collided with the literal string 'null'");
   }
+  const nullTotal = canonicalTedFinalizationRequest({ ...tedRequest, firstTotalNoticeCount: null });
+  const numericTotal = canonicalTedFinalizationRequest({ ...tedRequest, firstTotalNoticeCount: 0 });
+  if (new TextDecoder().decode(nullTotal) === new TextDecoder().decode(numericTotal)) {
+    throw new Error("Null TED total notice count collided with numeric zero");
+  }
 });
