@@ -50,8 +50,10 @@ on table public.sector_source_registry to anon, authenticated;
 -- Existing World Bank registry row uses the human-facing portal URL before
 -- the evidence-writer migration normalizes it to the actual API request endpoint.
 insert into public.sector_source_registry
-  (organization_id,sector,source_name,source_type,source_url,enabled,health_status,rights_status)
+  (id,organization_id,sector,source_name,source_type,source_url,enabled,health_status,rights_status)
 values
-  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','public_sector',
+  ('ecf2548a-4018-46bd-a525-1ea52be7736d',
+   'fe577b61-ce5a-4a47-9663-32cf9a19b2d7','public_sector',
    'World Bank Group Procurement Notice dataset','api',
-   'https://projects.worldbank.org/en/projects-operations/procurement?srce=both',false,'healthy','open_data');
+   'https://projects.worldbank.org/en/projects-operations/procurement?srce=both',
+   false,'degraded','open_data');
