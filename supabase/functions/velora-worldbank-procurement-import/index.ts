@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 const _publishableKeys = (() => { try { return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}"); } catch { return {}; } })();
 const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || _publishableKeys.default || "";
 
@@ -70,6 +71,8 @@ Deno.serve(async(req)=>{
   const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!serviceRoleKey)return Response.json({error:"Trusted source-registry writer is unavailable."},{status:503,headers:cors});
   const registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  await assertScheduledSourceAllowed(registryDb,membership.organization_id,SOURCE,API,
+    ["id","url","notice_type","publication_date","project_id","project_name","bid_description","procurement_category","procurement_method","deadline_date","country_code","country_name","region","sector"]);
   const response=await fetch(API,{headers:{"Accept":"application/json","User-Agent":"VeloraOpportunityImporter/1.0 (+https://odorhenry002.github.io/veloria-intelligence-site/)"},signal:AbortSignal.timeout(45000)});
   const raw=await response.text();if(!response.ok)throw new Error("World Bank API HTTP "+response.status+": "+raw.slice(0,500));
   const payload=JSON.parse(raw);const records=Array.isArray(payload.data)?payload.data:Array.isArray(payload)?payload:[];
@@ -102,14 +105,6 @@ Deno.serve(async(req)=>{
     next_action:"Open the full notice and confirm it is still open, place of performance, Nigerian bidder eligibility, local registration, financial/technical capacity, consortium rules and submission deadline."
    });
   }
-  const {error:sourceError}=await registryDb.from("sector_source_registry").upsert({
-   organization_id:membership.organization_id,created_by:userData.user.id,sector:"public_sector",
-   source_name:SOURCE,source_type:"official_api",source_url:"https://financesone.worldbank.org/d/DS00979",
-   access_mode:"public_no_key",terms_url:TERMS,enabled:true,health_status:"healthy",
-   last_checked_at:now,last_success_at:now,last_error:null,
-   notes:"Official public World Bank Group procurement notice dataset; daily refresh stated by publisher. Import retrieves first 1,000 records per run. API data may include historical notices; every deadline and eligibility must be checked against the original notice."
-  },{onConflict:"organization_id,source_name,source_url"});
-  if(sourceError)throw sourceError;
   let saved=0;
   for(let i=0;i<rows.length;i+=50){
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
