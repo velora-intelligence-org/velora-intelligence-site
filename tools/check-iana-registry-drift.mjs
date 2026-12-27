@@ -62,7 +62,7 @@ function validCidr(value, family) {
 export function validateRegistryCsv(csv, registry) {
   const rows = parseCsv(csv);
   if (rows.length < 2) throw new Error(`${registry.id}: CSV has no data rows.`);
-  const headers = rows[0].map((h) => h.trim());
+  const headers = rows[0].map((h) => h.replace(/^\uFEFF/, "").trim());
   for (const required of registry.columns) {
     if (!headers.includes(required)) throw new Error(`${registry.id}: missing required column '${required}'.`);
   }
@@ -70,10 +70,13 @@ export function validateRegistryCsv(csv, registry) {
   const seen = new Set();
   for (let i = 1; i < rows.length; i++) {
     if (rows[i].length !== headers.length) throw new Error(`${registry.id}: row ${i + 1} has ${rows[i].length} columns; expected ${headers.length}.`);
-    const prefix = rows[i][prefixIndex].trim();
-    if (!validCidr(prefix, registry.family)) throw new Error(`${registry.id}: invalid IPv${registry.family} CIDR at row ${i + 1}: ${prefix}`);
-    if (seen.has(prefix)) throw new Error(`${registry.id}: duplicate prefix at row ${i + 1}: ${prefix}`);
-    seen.add(prefix);
+    const prefixes = rows[i][prefixIndex].split(",").map((value) => value.trim()).filter(Boolean);
+    if (prefixes.length === 0) throw new Error(`${registry.id}: empty prefix at row ${i + 1}.`);
+    for (const prefix of prefixes) {
+      if (!validCidr(prefix, registry.family)) throw new Error(`${registry.id}: invalid IPv${registry.family} CIDR at row ${i + 1}: ${prefix}`);
+      if (seen.has(prefix)) throw new Error(`${registry.id}: duplicate prefix at row ${i + 1}: ${prefix}`);
+      seen.add(prefix);
+    }
   }
   return { rowCount: rows.length - 1, prefixes: seen.size };
 }
