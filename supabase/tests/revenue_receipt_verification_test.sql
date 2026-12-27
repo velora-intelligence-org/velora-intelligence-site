@@ -138,7 +138,7 @@ begin
       '11111111-1111-4111-8111-111111111111',
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       'receipt', 'Forged service receipt', 100, 'USD', 'verified',
-      'FAKE', '{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345,"amount_minor":10000,"currency":"USD"}',
+      'FAKE', '{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345,"amount_minor":10000,"amount_major":100,"currency":"USD"}',
       '22222222-2222-4222-8222-222222222222'
     );
     raise exception 'FAIL: mismatched service-role receipt was accepted';
