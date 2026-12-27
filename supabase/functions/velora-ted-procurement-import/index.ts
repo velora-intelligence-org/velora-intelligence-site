@@ -69,6 +69,7 @@ Deno.serve(async(req)=>{
  const url=Deno.env.get("SUPABASE_URL"),key=_publishable??Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
  if(!url||!key)return Response.json({error:"Supabase public environment configuration is missing."},{status:500,headers:cors});
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:auth}}});
+ let registryDb:any=null;let sourceRunId:string|null=null;
  try{
   const {data:userData,error:userError}=await db.auth.getUser(auth.slice(7));
   if(userError||!userData.user)return Response.json({error:"Session could not be authenticated."},{status:401,headers:cors});
@@ -77,8 +78,14 @@ Deno.serve(async(req)=>{
   const membership=members.find((m:any)=>String(m.organizations?.name??"").trim()==="VELORA INTELLIGENCE")??members[0];
   const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!serviceRoleKey)return Response.json({error:"Trusted source-registry writer is unavailable."},{status:503,headers:cors});
-  const registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
   await assertScheduledSourceAllowed(registryDb,membership.organization_id,SOURCE,API,
+  const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
+   organization_id:membership.organization_id,source_registry_id:sourceRegistryId,source_name:SOURCE,
+   importer_key:"ted_manual_import",trigger_type:"manual",status:"running",
+   idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:new Date().toISOString(),created_by:userData.user.id
+  }).select("id").single();
+  if(sourceRunError)throw sourceRunError;sourceRunId=sourceRun.id;
     ["notice_id","publication_number","title","description","publication_date","deadline","buyer","country","place_of_performance","cpv","notice_type","url"]);
   const body=await req.json().catch(()=>({}));
   const days=Math.max(1,Math.min(90,Number(body.days)||30));
@@ -123,6 +130,8 @@ Deno.serve(async(req)=>{
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
    if(error)throw error;saved+=(data||[]).length;
   }
+  const {error:runUpdateError}=await registryDb.from("sector_source_runs").update({status:"succeeded",fetched_count:notices.length,candidate_count:rows.length,inserted_count:saved,duplicate_count:Math.max(0,rows.length-saved),completed_at:new Date().toISOString(),result_summary:{query,days_searched:days}}).eq("id",sourceRunId);
+  if(runUpdateError)throw runUpdateError;
   return Response.json({ok:true,source:SOURCE,query,days_searched:days,notices_returned:notices.length,valid_records:rows.length,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),total_matching_notices:payload.totalNoticeCount??null,note:"TED notices are EU procurement notices, not proof that a Nigerian company is eligible. Check each notice, place of performance, procurement rules, funding and consortium/subcontracting terms. This run retrieves at most 100 notices; pagination is not yet automated."},{headers:cors});
  }catch(e){const message=e instanceof Error?e.message:"TED import failed.";return Response.json({error:message},{status:502,headers:cors})}
 });
