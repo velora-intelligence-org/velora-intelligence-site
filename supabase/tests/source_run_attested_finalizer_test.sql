@@ -1,0 +1,11 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(6);
+select is(pg_catalog.has_function_privilege('service_role','public.finalize_ted_import_run_attested(text[],text,uuid,uuid,timestamp with time zone,text,integer,bigint,bigint,text,timestamp with time zone,integer,integer,integer,integer,integer,jsonb)','EXECUTE'),true,'service_role can execute the attested TED finalizer');
+select is(pg_catalog.has_function_privilege('anon','public.finalize_ted_import_run_attested(text[],text,uuid,uuid,timestamp with time zone,text,integer,bigint,bigint,text,timestamp with time zone,integer,integer,integer,integer,integer,jsonb)','EXECUTE'),false,'anon cannot execute the attested TED finalizer');
+select is(pg_catalog.has_function_privilege('authenticated','public.finalize_worldbank_import_run_attested(text[],text,uuid,jsonb,integer,integer,integer,integer,integer,jsonb)','EXECUTE'),false,'authenticated cannot execute the attested World Bank finalizer');
+select is(pg_catalog.has_function_privilege('service_role','public.finalize_worldbank_import_run_attested(text[],text,uuid,jsonb,integer,integer,integer,integer,integer,jsonb)','EXECUTE'),true,'service_role can execute the attested World Bank finalizer');
+select is((select prosecdef from pg_catalog.pg_proc where oid='public.finalize_ted_import_run_attested(text[],text,uuid,uuid,timestamp with time zone,text,integer,bigint,bigint,text,timestamp with time zone,integer,integer,integer,integer,integer,jsonb)'::regprocedure),true,'TED wrapper is SECURITY DEFINER');
+select is((select prosecdef from pg_catalog.pg_proc where oid='public.finalize_worldbank_import_run_attested(text[],text,uuid,jsonb,integer,integer,integer,integer,integer,jsonb)'::regprocedure),true,'World Bank wrapper is SECURITY DEFINER');
+select * from finish();
+rollback;

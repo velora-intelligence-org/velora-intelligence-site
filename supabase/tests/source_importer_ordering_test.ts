@@ -8,9 +8,10 @@ function assert(condition: boolean, message: string): void {
 Deno.test("TED finalization uses one atomic RPC after opportunity and evidence persistence", async () => {
   const source = await Deno.readTextFile(new URL("../functions/velora-scheduled-ted-discovery/index.ts", import.meta.url));
   const opportunityWrite = source.indexOf('.from("sector_opportunities")');
-  const evidenceWrite = source.indexOf('db.rpc("record_source_verification_evidence"');
-  const finalizer = source.indexOf('db.rpc("finalize_ted_import_run"');
-  assert(opportunityWrite >= 0 && evidenceWrite > opportunityWrite && finalizer > evidenceWrite, "TED order is opportunity, evidence, then atomic finalization");
+  const signing = source.indexOf("await signSourceRunManifest");
+  const finalizer = source.indexOf('db.rpc("finalize_ted_import_run_attested"');
+  assert(opportunityWrite >= 0 && signing > opportunityWrite && finalizer > signing, "TED order is opportunity persistence, HMAC signing, then atomic attested finalization");
+  assert(source.includes("sourceRegistryId: sourceGate.id") && source.includes("p_fields: attestationFields"), "TED signature is bound to the exact selected registry and passed to the database");
   assert(!source.includes('.update({ health_status: "healthy"'), "TED registry health is not separately committed");
   assert(!source.includes(".update(stateUpdate)"), "TED cursor is not separately committed");
   assert(!source.includes('status: "succeeded", fetched_count: notices.length'), "TED run success is not separately committed");
@@ -26,7 +27,7 @@ Deno.test("TED finalizer receives the lease fence and all cursor and run counter
 
 Deno.test("TED health finalization cannot change administrator-controlled source permissions", async () => {
   const source = await Deno.readTextFile(new URL("../functions/velora-scheduled-ted-discovery/index.ts", import.meta.url));
-  assert(source.includes('db.rpc("finalize_ted_import_run"'), "TED health is delegated to guarded database finalizer");
+  assert(source.includes('db.rpc("finalize_ted_import_run_attested"'), "TED health is delegated to guarded database finalizer");
   assert(!source.includes("enabled: false"), "TED importer does not disable the source");
   assert(!source.includes("rights_status:"), "TED importer does not change source rights");
 });
@@ -34,9 +35,10 @@ Deno.test("TED health finalization cannot change administrator-controlled source
 Deno.test("World Bank provenance and run success use one atomic RPC", async () => {
   const source = await Deno.readTextFile(new URL("../functions/velora-scheduled-worldbank-discovery/index.ts", import.meta.url));
   const opportunityWrite = source.indexOf('.from("sector_opportunities")');
-  const evidenceWrite = source.indexOf('db.rpc("record_source_verification_evidence"');
-  const finalizer = source.indexOf('db.rpc("finalize_worldbank_import_run"');
-  assert(opportunityWrite >= 0 && evidenceWrite > opportunityWrite && finalizer > evidenceWrite, "World Bank order is opportunity, evidence, then atomic finalization");
+  const signing = source.indexOf("await signSourceRunManifest");
+  const finalizer = source.indexOf('db.rpc("finalize_worldbank_import_run_attested"');
+  assert(opportunityWrite >= 0 && signing > opportunityWrite && finalizer > signing, "World Bank order is opportunity persistence, HMAC signing, then atomic attested finalization");
+  assert(source.includes("sourceRegistryId:permission.id") && source.includes("p_fields:attestationFields"), "World Bank signature is bound to the exact selected registry and passed to the database");
   assert(!source.includes('db.rpc("mark_worldbank_source_verified"'), "World Bank provenance is not separately committed");
   assert(!source.includes('status:"succeeded",fetched_count:records.length'), "World Bank run success is not separately committed");
   assert(source.includes('startsWith("https://projects.worldbank.org/")'), "only official World Bank URLs are considered");
@@ -190,14 +192,15 @@ Deno.test("TED and World Bank bind each source run to the exact enabled registry
 Deno.test("TED and World Bank evidence digests use exact publisher response bytes", async () => {
   const ted = await Deno.readTextFile(new URL("../functions/velora-scheduled-ted-discovery/index.ts", import.meta.url));
   const wb = await Deno.readTextFile(new URL("../functions/velora-scheduled-worldbank-discovery/index.ts", import.meta.url));
-  assert(ted.includes('import { sha256ResponsePages } from "../_shared/source-run-attestation.ts"'), "TED uses the shared raw-page digest helper");
+  assert(ted.includes('sha256ResponsePages, signSourceRunManifest, sourceRunManifestFields'), "TED uses the shared raw-page digest and signing helpers");
   assert(ted.includes("new Uint8Array(await response.arrayBuffer())") && ted.includes("rawResponsePages.push(rawBytes)"), "TED captures each exact response page before parsing");
   assert(ted.includes("sha256ResponsePages(rawResponsePages)"), "TED hashes ordered raw page bytes, not parsed notices");
   assert(ted.indexOf("rawResponsePages.push(rawBytes)") < ted.indexOf("JSON.parse(raw)"), "TED retains exact bytes before parsing");
   assert(ted.indexOf("if (!response.ok)") < ted.indexOf("JSON.parse(raw)"), "TED rejects non-success HTTP status before parsing or evidence");
-  assert(wb.includes('import { sha256ResponseBytes } from "../_shared/source-run-attestation.ts"'), "World Bank uses the shared raw-byte digest helper");
-  assert(wb.includes("new Uint8Array(await response.arrayBuffer())") && wb.includes("sha256ResponseBytes(rawBytes)"), "World Bank hashes exact response bytes before JSON parsing");
-  assert(wb.indexOf("rawResponseDigest=await sha256ResponseBytes(rawBytes)") < wb.indexOf("JSON.parse(raw)"), "World Bank digest is computed before parsing");
+  assert(wb.includes('sha256ResponsePages, signSourceRunManifest, sourceRunManifestFields'), "World Bank uses the shared raw-page digest and signing helpers");
+  assert(wb.includes("new Uint8Array(await response.arrayBuffer())") && wb.includes("rawResponsePages.push(rawBytes)"), "World Bank retains exact raw response bytes for every page");
+  assert(wb.indexOf("rawResponsePages.push(rawBytes)") < wb.indexOf("JSON.parse(raw)"), "World Bank captures every page before parsing");
+  assert(wb.includes("sha256ResponsePages(rawResponsePages)"), "World Bank hashes the ordered raw bytes from all pages");
   assert(wb.indexOf("if(!response.ok)") < wb.indexOf("JSON.parse(raw)"), "World Bank rejects non-success HTTP status before parsing or evidence");
   assert(!ted.includes("sha256Hex({ source: SOURCE") && !wb.includes("sha256Hex({ source: SOURCE"), "neither importer hashes reconstructed JSON as publisher evidence");
 });

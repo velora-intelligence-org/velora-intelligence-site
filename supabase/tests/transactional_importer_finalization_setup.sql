@@ -60,3 +60,5 @@ values
 
 \ir ../migrations/20261226230000_run_bound_source_attestation.sql
 \ir source_run_attestation_writer_test.sql
+\ir ../migrations/20261227010000_atomic_attested_importer_finalization.sql
+\ir source_run_attested_finalizer_test.sql

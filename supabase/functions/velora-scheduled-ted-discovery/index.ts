@@ -1,6 +1,6 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { captureRunLedgerFailure } from "./run-ledger.ts";
-import { sha256ResponsePages } from "../_shared/source-run-attestation.ts";
+import { sha256ResponsePages, signSourceRunManifest, sourceRunManifestFields } from "../_shared/source-run-attestation.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API = "https://api.ted.europa.eu/v3/notices/search";
@@ -120,7 +120,7 @@ export default {
         if (!Number.isFinite(lastUpdatedAt) || Date.now() - lastUpdatedAt < leaseMs) {
           if (runId) {
             const { data: skipLedger, error: skipLedgerError } = await db.from("sector_source_runs").update({
-              status: "succeeded", fetched_count: 0, candidate_count: 0, inserted_count: 0,
+              status: "skipped", fetched_count: 0, candidate_count: 0, inserted_count: 0,
               duplicate_count: 0, completed_at: new Date().toISOString(),
               result_summary: { skipped: true, reason: "TED iteration is already leased by an active worker", state_id: state.id }
             }).eq("id", runId).eq("status", "running").select("id").maybeSingle();
@@ -145,7 +145,7 @@ export default {
         if (!claimedState) {
           if (runId) {
             const { data: skipLedger, error: skipLedgerError } = await db.from("sector_source_runs").update({
-              status: "succeeded", fetched_count: 0, candidate_count: 0, inserted_count: 0,
+              status: "skipped", fetched_count: 0, candidate_count: 0, inserted_count: 0,
               duplicate_count: 0, completed_at: new Date().toISOString(),
               result_summary: { skipped: true, reason: "TED iteration lease was claimed by another worker", state_id: state.id }
             }).eq("id", runId).select("id").maybeSingle();
@@ -171,7 +171,7 @@ export default {
         if (recentCompleted) {
           if (runId) {
             const { data: recentSkipLedger, error: recentSkipLedgerError } = await db.from("sector_source_runs").update({
-              status: "succeeded", fetched_count: 0, candidate_count: 0, inserted_count: 0,
+              status: "skipped", fetched_count: 0, candidate_count: 0, inserted_count: 0,
               duplicate_count: 0, completed_at: new Date().toISOString(),
               result_summary: { skipped: true, reason: "matching query completed within four hours", state_id: recentCompleted.id }
             }).eq("id", runId).select("id").maybeSingle();
@@ -193,6 +193,8 @@ export default {
       const query = state.query_text as string;
       const pageLimit = Number(state.page_limit) || limit;
       const rawResponsePages: Uint8Array[] = [];
+      const fetchedAtMs = Date.now();
+      let responseHttpStatus = 200;
       const requestPage = async (token: string | null) => {
         try {
           const payloadBody: Record<string, unknown> = {
@@ -206,6 +208,7 @@ export default {
             body: JSON.stringify(payloadBody),
             signal: AbortSignal.timeout(20000)
           });
+          responseHttpStatus = response.status;
           const rawBytes = new Uint8Array(await response.arrayBuffer());
           rawResponsePages.push(rawBytes);
           const raw = new TextDecoder().decode(rawBytes);
@@ -308,16 +311,8 @@ export default {
         if (error) throw error;
         inserted += data?.length ?? 0;
       }
-      // Append publisher-response evidence through the service-role-only, source-allowlisted RPC.
-      // This proves a successful TED API response was captured; it does not promote lifecycle state.
+      // The exact raw response digest is signed with this run's identity and outcome.
       const evidenceDigest = await sha256ResponsePages(rawResponsePages);
-      const { data: evidenceId, error: evidenceError } = await db.rpc("record_source_verification_evidence", {
-        p_source_name: SOURCE,
-        p_official_endpoint: SOURCE_URL,
-        p_adapter_version: ADAPTER_VERSION,
-        p_evidence_digest: evidenceDigest
-      });
-      if (evidenceError || !evidenceId) throw evidenceError ?? new Error("TED verification evidence writer returned no evidence ID.");
 
       const stateUpdate = {
         iteration_next_token: token,
@@ -330,7 +325,26 @@ export default {
         last_error: null
       };
       if (!runId || !leaseUpdatedAt) throw new Error("TED run or iteration lease is missing at finalization.");
-      const { data: finalized, error: finalizationError } = await db.rpc("finalize_ted_import_run", {
+      const keyId = Deno.env.get("VELORA_SOURCE_ATTESTATION_KEY_ID");
+      const keyHex = Deno.env.get("VELORA_SOURCE_ATTESTATION_KEY_HEX");
+      if (!keyId || !keyHex) throw new Error("TED source-run attestation key is not configured; run remains unfinalized.");
+      const completedAtMs = Date.now();
+      const manifest = {
+        protocolVersion: "1" as const, keyId, organizationId: ORG_ID,
+        sourceRegistryId: sourceGate.id, runId, importerKey: "ted",
+        sourceName: SOURCE, officialEndpoint: SOURCE_URL, adapterVersion: ADAPTER_VERSION,
+        responseSha256: evidenceDigest, fetchedAtMs, completedAtMs,
+        httpStatus: responseHttpStatus, fetchedCount: notices.length, parsedCount: notices.length,
+        candidateCount: rows.length, insertedCount: inserted,
+        duplicateCount: Math.max(0, rows.length - inserted),
+        rejectedCount: Math.max(0, notices.length - rows.length), errorCount: 0,
+        nonce: crypto.randomUUID().replaceAll("-", "")
+      };
+      const attestationFields = sourceRunManifestFields(manifest);
+      const attestationSignature = await signSourceRunManifest(manifest, keyHex);
+      const { data: finalized, error: finalizationError } = await db.rpc("finalize_ted_import_run_attested", {
+        p_fields: attestationFields,
+        p_signature_hex: attestationSignature,
         p_run_id: runId,
         p_state_id: state.id,
         p_lease_updated_at: leaseUpdatedAt,

@@ -158,3 +158,8 @@ export async function sha256ResponsePages(pages: readonly Uint8Array[]): Promise
   }
   return await sha256ResponseBytes(framed);
 }
+
+/** Return the exact V1 fields signed by signSourceRunManifest, in database order. */
+export function sourceRunManifestFields(manifest: SourceRunManifest): string[] {
+  return canonicalFields(manifest);
+}
