@@ -53,7 +53,7 @@ VALUES
 '[{"entity_type":"submission_case","entity_id":"40000000-0000-0000-0000-000000000001"}]');
 
 
--- A different member of the same workspace cannot refresh another user's task lease.
+-- A second member of the workspace must not be able to heartbeat another owner's job.
 INSERT INTO public.organization_members VALUES
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002');
 INSERT INTO public.automation_jobs(id,task_family,status,locked_by,organization_id,input_refs)
@@ -65,22 +65,25 @@ VALUES
  '10000000-0000-0000-0000-000000000001',
  '[{"entity_type":"submission_case","entity_id":"40000000-0000-0000-0000-000000000001"}]');
 
+\ir ../supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql
+
+
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
-DO $
+DO $test$
 BEGIN
   BEGIN PERFORM public.velora_heartbeat_browser_application_task('70000000-0000-0000-0000-000000000001','worker-c'); RAISE EXCEPTION 'non-owner refreshed browser task lease'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.velora_heartbeat_submission_task('80000000-0000-0000-0000-000000000001','worker-d'); RAISE EXCEPTION 'non-owner refreshed submission task lease'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-END $;
+END $test$;
 SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
-DO $
+DO $test$
 BEGIN
   PERFORM public.velora_heartbeat_browser_application_task('70000000-0000-0000-0000-000000000001','worker-c');
   PERFORM public.velora_heartbeat_submission_task('80000000-0000-0000-0000-000000000001','worker-d');
-END $;
+END $test$;
 RESET ROLE;
 
-\ir ../supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql
+
 
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
