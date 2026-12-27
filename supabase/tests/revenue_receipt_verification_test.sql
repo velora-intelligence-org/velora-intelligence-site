@@ -32,7 +32,7 @@ create table public.global_revenue_ledger (
   verified_by uuid,
   updated_at timestamptz
 );
-\ir ../supabase/migrations/20261227235900_require_independent_receipt_verification.sql
+\ir ../migrations/20261227235900_require_independent_receipt_verification.sql
 create trigger guard_global_revenue_verification
 before insert or update on public.global_revenue_ledger
 for each row execute function public.guard_global_revenue_verification();
