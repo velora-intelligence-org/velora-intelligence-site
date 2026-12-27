@@ -110,7 +110,7 @@ insert into public.global_revenue_ledger(
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   'receipt', 'Paystack live receipt', 100, 'USD', 'verified',
   'VELORA-0123456789ABCDEF0123456789ABCDEF',
-  '{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345,"amount_minor":10000,"currency":"USD"}',
+  '{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345,"amount_minor":10000,"amount_major":100,"currency":"USD"}',
   '22222222-2222-4222-8222-222222222222'
 );
 do $test$
