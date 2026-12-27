@@ -159,6 +159,12 @@ BEGIN
   IF (SELECT status FROM public.automation_jobs WHERE id='60000000-0000-0000-0000-000000000001')<>'completed' THEN
     RAISE EXCEPTION 'submission queue job was not completed after explicit handoff';
   END IF;
+  IF (SELECT details ? 'confirmation_url' FROM public.automation_job_events WHERE event_type='human_confirmed_submission') THEN
+    RAISE EXCEPTION 'full confirmation URL was duplicated into audit event details';
+  END IF;
+  IF (SELECT details->>'confirmation_url_present' FROM public.automation_job_events WHERE event_type='human_confirmed_submission')<>'true' THEN
+    RAISE EXCEPTION 'audit event did not preserve the confirmation URL presence flag';
+  END IF;
 END
 $handoff_success$;
 
