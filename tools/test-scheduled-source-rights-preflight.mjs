@@ -94,6 +94,9 @@ assert.ok(csvIntakeGate >= 0 && csvRightsGate > csvIntakeGate && csvFetch > csvR
 assert.doesNotMatch(canadaBuysCsv, /from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/);
 assert.match(canadaBuysCsv, /REGISTRY_SOURCE_NAME="CanadaBuys federal tender opportunities"/);
 assert.match(canadaBuysCsv, /source_record_id:x.url/);
+assert.match(canadaBuysCsv, /created_by:null/);
+assert.doesNotMatch(canadaBuysCsv, /created_by:"[0-9a-f-]{36}"/,
+  "Scheduled CanadaBuys opportunities must not be attributed to a hard-coded user identity");
 assert.match(canadaBuysCsv, /const futureDeadline=records.filter/);
 assert.match(canadaBuysCsv, /future_deadline_records:futureDeadline.length/);
 assert.doesNotMatch(canadaBuysCsv, /ix\.status|status.?open/);
