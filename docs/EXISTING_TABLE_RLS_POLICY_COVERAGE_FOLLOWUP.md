@@ -49,3 +49,16 @@ Other functions referencing `organization_members` include organisation creation
 5. Validate any proposed ACL change in an isolated PostgreSQL 17/Supabase environment, then obtain independent security review before considering production authorization.
 
 **No production grants, policies, functions, triggers, rows, migrations or schema objects were changed.** This follow-up records read-only catalog observations only.
+
+
+## Function execution-grant cross-check
+
+A read-only catalog query checked effective EXECUTE privileges for the functions whose definitions reference `organization_members`:
+
+- `private.is_org_member(uuid,text[])` is SECURITY DEFINER, uses an empty search path, is executable by `authenticated`, and is not executable by `anon`.
+- The seven queue claim/heartbeat/report/metrics SECURITY DEFINER functions in the result are executable by `authenticated`, not by `anon`, and use an empty search path.
+- `velora_store_platform_oauth_tokens(...)` is executable by `service_role`, not by `anon` or `authenticated`, and uses `public, private, vault` as its configured search path. Its authorization logic must be reviewed as a privileged server-side operation.
+- The functions named `guard_...` are trigger functions (RETURNS trigger), not ordinary RPC entry points. Their catalog EXECUTE privilege for API roles must not be mistaken for a callable PostgREST RPC route. Their trigger attachment and table-level operation context need to be assessed separately.
+- `add_organization_creator()` is SECURITY DEFINER with an empty search path and has no EXECUTE grant to anon, authenticated, or service_role in the effective check; it is a trigger function by signature.
+
+These are catalog privilege observations, not proof of PostgREST exposure or reachability. The helper's empty search path and authenticated-only EXECUTE are positive controls, but independent review should still trace its callers and ensure no caller uses membership checks without the correct organisation/row ownership predicate.
