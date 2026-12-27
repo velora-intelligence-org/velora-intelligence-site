@@ -69,14 +69,17 @@ assert.ok(intakeGate >= 0 && canadaRightsGate > intakeGate && canadaFetch > cana
 
 assert.match(verifier, /assertScheduledSourceAllowed/);
 assert.match(verifier, /source_rights_preflight_denied/);
-assert.match(verifier, /source_registry_id: sourceRegistryId/);\nassert.match(verifier, /\\.select\\("source_url"\\)/);\nassert.match(verifier, /registryRows\\.length !== 1/);\nassert.match(verifier, /sourceRegistryUrl,/);
+assert.match(verifier, /source_registry_id: sourceRegistryId/);
+assert.match(verifier, /\.select\("source_url"\)/);
+assert.match(verifier, /registryRows\.length !== 1/);
+assert.match(verifier, /sourceRegistryUrl,/);
 const verifierGate = verifier.indexOf("sourceRegistryId = await assertScheduledSourceAllowed");
 const verifierFetch = verifier.indexOf("const response = await fetch(url.toString()");
 assert.ok(verifierGate >= 0 && verifierFetch > verifierGate,
   "Opportunity verifier must pass exact source rights before each publisher request");
-assert.match(mapping, /FreeTender[\\s\\S]*no repository-declared cron job or cron URL/i);
-assert.match(mapping, /Nigeria Open Contracting[\\s\\S]*user-authenticated POST endpoint/i);
-assert.match(mapping, /South Africa eTenders[\\s\\S]*No South Africa eTenders-specific Edge Function or repository-declared cron URL/i);
+assert.match(mapping, /FreeTender[\s\S]*no repository-declared cron job or cron URL/i);
+assert.match(mapping, /Nigeria Open Contracting[\s\S]*user-authenticated POST endpoint/i);
+assert.match(mapping, /South Africa eTenders[\s\S]*No South Africa eTenders-specific Edge Function or repository-declared cron URL/i);
 assert.doesNotMatch(scheduler, /FreeTender|Nigeria Open Contracting|South Africa eTenders/i);
 
 console.log("PASS: scheduled source-rights preflight contracts (" + importers.length + " importers + CanadaBuys + verifier)");
