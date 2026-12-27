@@ -22,7 +22,8 @@ const importers = [
   ["TED procurement importer", "supabase/functions/velora-ted-procurement-import/index.ts", "const response=await fetch(API"],
   ["World Bank procurement importer", "supabase/functions/velora-worldbank-procurement-import/index.ts", "const response=await fetch(API"],
   ["USTDA public feed importer", "supabase/functions/velora-public-feed-import/index.ts", "const response = await fetch(FEED_URL"],
-  ["Scheduled remote-work discovery", "supabase/functions/velora-scheduled-remote-work-discovery/index.ts", "get(\"Himalayas\",sourceUrl"]
+  ["Scheduled remote-work discovery", "supabase/functions/velora-scheduled-remote-work-discovery/index.ts", "get(\"Himalayas\",sourceUrl"],
+  ["Freelance opportunity importer", "supabase/functions/velora-freelance-opportunity-import/index.ts", 'get("Himalayas",sourceUrl']
 ];
 
 assert.match(helper, /velora_assert_source_ingestion_allowed/);
