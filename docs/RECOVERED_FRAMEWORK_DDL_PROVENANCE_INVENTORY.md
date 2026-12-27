@@ -334,3 +334,32 @@ The ten previously identified `SECURITY DEFINER` functions that reference the tw
 5. Do not claim an exploit path unless a reachable execution route is demonstrated in a disposable environment.
 
 No production privileges, default ACLs, functions, policies, rows, or schema objects were changed by this follow-up.
+
+
+## Existing-table privilege and RLS census (read-only, 2026-12-27)
+
+A second catalog pass examined effective ordinary row privileges and RLS state for all 150 public ordinary/partitioned tables. It did not inspect application rows.
+
+| Finding | anon | authenticated |
+|---|---:|---:|
+| Tables with RLS enabled | 150 | 150 |
+| Tables with RLS disabled | 0 | 0 |
+| Tables with at least one ordinary row privilege (SELECT/INSERT/UPDATE/DELETE) | 4 | 126 |
+| Tables with TRUNCATE | 68 | 87 |
+| Tables with ordinary row privileges but no RLS | 0 | 0 |
+
+The four tables where `anon` has ordinary row access are read-only SELECT grants, each paired with a SELECT policy:
+- `marketplace_project_briefs`
+- `marketplace_provider_profiles`
+- `marketplace_service_offerings`
+- `store_products`
+
+The authenticated role's 126-table row-grant footprint is not itself a finding of over-permission: all 150 tables have RLS enabled, and effective access depends on both GRANTs and applicable policies. The existing-table review must therefore compare each grant to its table's RLS policies and actual product/API call paths. A policy alone does not confer SQL privileges; conversely, a GRANT does not bypass RLS for ordinary row operations.
+
+The two opportunity framework tables and `job_applications` have authenticated SELECT/INSERT/UPDATE/DELETE grants and four member-scoped RLS policies (select/insert/update member, delete owner/admin). `velora_submission_cases` has authenticated SELECT/INSERT/UPDATE grants and creator-plus-organization-member policies; it has no DELETE policy in the inspected policy set. These ordinary row access paths should be preserved unless a separate route/function analysis demonstrates they are unnecessary.
+
+**Immediate priority:** investigate the 68 anon and 87 authenticated existing-table TRUNCATE grants, plus the corresponding REFERENCES/TRIGGER/MAINTAIN grants, by ACL provenance and callable route. Do not blanket revoke authenticated CRUD or public SELECT. For each candidate table, record its owner, explicit ACL, default-ACL contribution, RLS state, policy commands, API exposure, and any RPC/edge-function dependency before a proposed change.
+
+This census does not prove any PostgREST TRUNCATE endpoint or exploit. It also does not establish that every policy is correctly tenant-scoped; policy predicates and function call paths require separate review.
+
+No production grants, policies, data, or schema objects were changed.
