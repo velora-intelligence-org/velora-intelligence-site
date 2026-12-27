@@ -73,4 +73,19 @@ assert.match(health, /\.in\("rights_status", \["open_data", "permission_granted"
 assert.match(health, /manual_sources_probed: 0/);
 assert.doesNotMatch(health, /row\.access_mode === "manual"\)\s*\{\s*method = "HEAD"/);
 
+for (const path of [
+  "supabase/functions/velora-kadppa-open-data-import/index.ts",
+  "supabase/functions/velora-scheduled-worldbank-discovery/index.ts",
+  "supabase/functions/velora-ted-procurement-import/index.ts",
+  "supabase/functions/velora-worldbank-procurement-import/index.ts",
+  "supabase/functions/velora-public-feed-import/index.ts",
+  "supabase/functions/velora-scheduled-remote-work-discovery/index.ts",
+  "supabase/functions/velora-freelance-opportunity-import/index.ts"
+]) {
+  const source = read(path);
+  assert.match(source, /sector_source_runs/, path + " must record rate-limited source-run evidence");
+  assert.match(source, /source_registry_id/, path + " must bind run evidence to the reviewed source registry row");
+}
+
+
 console.log("PASS: scheduled source-rights preflight contracts (" + importers.length + " importers)");
