@@ -61,6 +61,74 @@ Deno.test("checks boundaries adjacent to denied special-purpose prefixes", () =>
   assertEquals(isGloballyRoutableDestination("2001:200::1"), true);
 });
 
+
+Deno.test("accepts the first and last addresses of every explicitly allocated IPv6 global-unicast prefix", () => {
+  // Prefix boundaries reconciled against the IANA IPv6 Global Unicast
+  // Address Space registry (Last Updated 2025-10-10). The broad 2001::/23
+  // IANA protocol-assignment block is intentionally excluded by policy.
+  const allocatedBoundaries = [
+    ["2001:200::", "2001:3ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:400::", "2001:5ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:600::", "2001:7ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:800::", "2001:bff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:c00::", "2001:dff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:e00::", "2001:fff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:1200::", "2001:13ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:1400::", "2001:17ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:1800::", "2001:19ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:1a00::", "2001:1bff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:1c00::", "2001:1fff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:2000::", "2001:3fff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:4000::", "2001:41ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:4200::", "2001:43ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:4400::", "2001:45ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:4600::", "2001:47ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:4800::", "2001:49ff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:4a00::", "2001:4bff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:4c00::", "2001:4dff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:5000::", "2001:5fff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:8000::", "2001:9fff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:a000::", "2001:afff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2001:b000::", "2001:bfff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2003::", "2003:3fff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2400::", "240f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2410::", "241f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2600::", "260f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2610::", "2611:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2620::", "2621:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2630::", "263f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2800::", "280f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2a00::", "2a0f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2a10::", "2a1f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+    ["2c00::", "2c0f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],
+  ];
+  for (const [first, last] of allocatedBoundaries) {
+    assertEquals(isGloballyRoutableDestination(first), true, `first: ${first}`);
+    assertEquals(isGloballyRoutableDestination(last), true, `last: ${last}`);
+  }
+});
+
+Deno.test("rejects unallocated IPv6 gaps and broad special-purpose allocation space", () => {
+  const denied = [
+    "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "2001:4e00::1",
+    "2001:6000::1",
+    "2001:c000::1",
+    "2004::1",
+    "241f:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "2420::1",
+    "2612::1",
+    "2640::1",
+    "2a20::1",
+    "2c10::1",
+    "2d00::1",
+    "3000::1",
+  ];
+  for (const address of denied) {
+    assertEquals(isGloballyRoutableDestination(address), false, address);
+  }
+});
+
 Deno.test("fails closed for empty, malformed and mixed DNS answer sets", () => {
   assertThrows(() => assertAllDnsAnswersGloballyRoutable([]), Error, "no destination");
   assertThrows(
