@@ -60,3 +60,5 @@ values
 
 \ir ../migrations/20261226230000_run_bound_source_attestation.sql
 \ir source_run_attestation_writer_test.sql
+\ir ../migrations/20261227020000_guard_source_run_success_insert.sql
+\ir source_run_success_insert_guard_test.sql
