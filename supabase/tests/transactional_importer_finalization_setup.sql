@@ -52,3 +52,5 @@ values
 \ir importer_finalization_fail_closed_gate_test.sql
 \ir ../migrations/20261226180000_add_private_source_attestation_canonical_encoder.sql
 \ir source_attestation_sql_canonical_test.sql
+\ir ../migrations/20261226190000_add_private_source_attestation_hmac_verifier.sql
+\ir source_attestation_sql_hmac_verifier_test.sql
