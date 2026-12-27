@@ -123,8 +123,7 @@ END;
 $claim$;
 RESET ROLE;
 
-UPDATE public.application_profiles SET auto_prepare_enabled=false
-WHERE user_id='11111111-1111-4111-8111-111111111111';
+UPDATE public.application_profiles SET auto_prepare_enabled=false;
 SET ROLE service_role;
 DO $disabled$
 BEGIN
