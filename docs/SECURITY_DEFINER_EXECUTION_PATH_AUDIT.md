@@ -220,3 +220,25 @@ The four functions above are additional to the eight previously documented handl
 **Required next steps:** independently review the SSRF and manual-access findings; add isolated tests for blocked private/reserved DNS answers, redirect-to-private targets, DNS rebinding/connection pinning, and manual-only sources; then review the remaining disabled-JWT handlers. Do not deploy a fix or enable sources as part of this documentation-only change.
 
 No production function, source configuration, scheduler, row, secret, ACL, RLS policy, migration or deployment was changed.
+
+
+
+## Additional gateway-JWT-disabled handler review (2026-12-27)
+
+Five more deployed handlers were fetched read-only. Their deployed versions and observed control paths are recorded below. These are source inspections, not runtime penetration tests.
+
+| Function (deployed version) | Authentication / privileged path | Observed behavior and disposition |
+|---|---|---|
+| `velora-task-worker` v37 | Does not use the shared `withSupabase` wrapper. It accepts a scheduler credential from the `apikey` header only for the configured workspace; otherwise it requires a Bearer session validated with `auth.getUser()` and checks workspace owner/admin membership before creating a service-role client. | Positive authentication and tenant-role checks observed in the inspected entry path. CORS Origin validation is not treated as authentication. The worker claims a maximum of two jobs and writes task artifacts/results through service-role access. The inspected completion payload explicitly marks output draft-only and says no external submission, client contact, repository write, deployment, payment or signature occurred. Independently verify the database worker RPC ownership predicates and scheduler-secret rotation; this source check does not prove them. |
+| `velora-email-reply-monitor` v6 | Uses `withSupabase({ auth: "secret:velora_scheduler" }, ...)`; fixed organization and sender constants; accesses the admin client only inside the scheduler-wrapped handler. | Inspected code reconciles sent/uncertain messages, reads Gmail metadata and records inbound events/opt-outs. Refresh tokens are decrypted server-side and rotated tokens re-encrypted before storage. No outbound-send operation was found in the reviewed handler. Verify the wrapper's secret handling and database-side organization/recipient constraints independently. |
+| `velora-scheduled-application-preparer` v16 | Uses the scheduler-secret wrapper and a preparation pause flag; service-role database/storage operations occur inside the wrapped handler. | Reads application, document and opportunity records; downloads private application documents; calls configured AI providers and writes preparation drafts/queue outcomes. It does not submit applications in the inspected path. Keep preparation disabled/paused until provider-cost, document-data handling, queue-claim ownership and truthful-output controls are independently validated. |
+| `velora-grantsgov-detail-enrichment` v14 | Uses the scheduler-secret wrapper; fixed organization and fixed official Grants.gov detail endpoint. | Writes source-detail evidence and run-ledger results. The output explicitly keeps `source_verified=false` and eligibility unassessed; it does not submit applications. Positive fixed-endpoint and non-promotion controls observed. Review source registry rights and the exact wrapper configuration before relying on scheduled invocation. |
+| `velora-grantsgov-status-reconciler` v6 | Uses the scheduler-secret wrapper; fixed organization and fixed official Grants.gov search endpoint. | Defaults to dry-run (`dry_run !== false`); only persists status evidence when explicitly invoked with `dry_run: false`. Writes are organization-scoped and conditional on the record remaining unverified. Positive dry-run and scope controls observed; independently test exact-ID matching and status classification before treating results as current-open verification. |
+
+### Updated coverage and disposition
+
+The documented spot checks now cover 17 of the 32 deployed functions with gateway JWT verification disabled. This is not a complete handler audit or a runtime reachability assessment. The remaining 15 handlers still require review, including their secret/wrapper configuration, service-role use, external fetch destinations, user/session authorization, tenant scoping, and any outbound side effects.
+
+The latest PR commit's two isolated PostgreSQL workflows passed: SECURITY DEFINER heartbeat ownership contract and public-table privilege default-ACL contract. Those tests do not validate Edge Function authentication, network egress, or live PostgREST reachability. No submitted independent review or inline review thread was present at the last PR review-state check.
+
+No production function, source configuration, scheduler, row, secret, ACL, RLS policy, migration, external submission, merge or deployment was changed by this review.
