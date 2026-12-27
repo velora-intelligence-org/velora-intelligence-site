@@ -20,7 +20,7 @@ export interface PinnedHttpsDependencies {
 }
 
 function remaining(deadline: number, phase: string): number {
-  const ms = Math.min(READ_IDLE_TIMEOUT_MS, deadline - Date.now());
+  const ms = Math.min(READ_IDLE_TIMEOUT_MS, deadline - performance.now());
   if (ms <= 0) throw new Error(`Pinned HTTPS total deadline exceeded during ${phase}.`);
   return ms;
 }
@@ -229,7 +229,7 @@ export async function fetchPinnedHttps(url: string, accept: string, dependencies
     throw new Error("Invalid Accept header.");
   }
   const originalHost = parsed.hostname;
-  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+  const deadline = performance.now() + TOTAL_TIMEOUT_MS;
   const resolveDns = dependencies.resolveDns ?? ((host, type) => Deno.resolveDns(host, type));
   const connect = dependencies.connect ?? (async (ip, port) =>
     await Deno.connect({ hostname: ip, port, transport: "tcp" }) as Deno.TcpConn);
