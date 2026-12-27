@@ -1,0 +1,55 @@
+# Global Source Connector SSRF Security Review Plan
+
+Status: **BLOCKED — design and test plan only; no remediation is claimed.**
+
+Scope: `supabase/functions/velora-global-source-connector-engine/index.ts` on the CanadaBuys alignment branch. The current implementation resolves a hostname, checks returned A/AAAA strings with ad-hoc predicates, then calls ordinary `fetch(url)`. The DNS result checked by the application is therefore not cryptographically or transport-bound to the address used by the HTTP connection. This leaves a DNS-rebinding / time-of-check-to-time-of-use gap.
+
+## Required security properties
+
+1. **Strict destination parsing.** Parse IPv4 and IPv6 literals with a well-tested parser. Reject malformed, ambiguous, zone-scoped, mapped, compatible, multicast, unspecified, loopback, link-local, private, documentation, benchmarking, discard-only, reserved, and otherwise non-global destinations. Do not use string-prefix checks as an IP parser.
+2. **Fail closed on DNS.** Resolve A and AAAA. Require at least one usable address; reject the hostname if any returned address is not permitted (including mixed public/private answer sets). Normalize and validate every answer. Do not fall back to a fresh unpinned resolution.
+3. **Pin the actual connection.** Connect the TCP socket to one of the validated numeric IP addresses. Preserve the original DNS hostname for TLS SNI and certificate hostname verification. The transport must not resolve the hostname again when opening the socket.
+4. **No unsafe redirects.** Keep redirects disabled. If redirect support is ever added, parse and validate each Location independently, repeat DNS validation and connection pinning for every hop, and enforce a strict hop limit.
+5. **Bound resource use.** Enforce connect, TLS handshake, header, body, and total deadlines; maximum response bytes; cancellation on overflow; and safe parsing of HTTP framing. Do not accept ambiguous or malformed response framing.
+6. **Runtime proof.** Exercise the chosen transport inside the actual Supabase Edge Runtime, not only Node or a local Deno process. If raw TCP/TLS is unavailable or the HTTP implementation cannot safely use an already-connected stream, use an approved egress proxy with destination enforcement rather than reverting to ordinary `fetch()`.
+
+## Address-policy basis
+
+Use the IANA special-purpose registries as maintained policy inputs, not a hand-maintained incomplete blacklist:
+
+- IPv4: https://www.iana.org/assignments/iana-ipv4-special-registry
+- IPv6: https://www.iana.org/assignments/iana-ipv6-special-registry
+- IPv6 allocation space: https://www.iana.org/assignments/ipv6-address-space
+
+The IPv4/IPv6 special-purpose registries expose a `Globally Reachable` attribute; a special-purpose prefix is not automatically globally reachable. IPv6 should additionally be constrained to the currently allocated global-unicast space, with special-purpose exceptions denied unless independently reviewed. IPv4-mapped IPv6 must not bypass IPv4 policy: safest default is to reject mapped/translation forms unless a reviewed normalization policy explicitly handles them.
+
+## Required regression matrix
+
+### Address parser and policy
+- IPv4 public unicast control case.
+- IPv4: 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.0.0.0/24 special assignments, 192.0.2/24, 192.168/16, 198.18/15, 198.51.100/24, 203.0.113/24, multicast 224/4, reserved 240/4, limited broadcast.
+- IPv6: ::, ::1, ::ffff:0:0/96, 64:ff9b:1::/48, 100::/64, 2001:db8::/32, ULA fc00::/7, link-local fe80::/10, deprecated site-local fec0::/10, multicast ff00::/8, and addresses outside 2000::/3.
+- Reject malformed, abbreviated, octal-like, hexadecimal, integer-form, zone-ID, embedded-IPv4, and whitespace-padded inputs unless the parser's documented canonical syntax explicitly supports and normalizes them safely.
+- Include boundaries immediately inside and outside each denied prefix.
+
+### DNS and transport
+- Mixed public/private A and AAAA answers fail closed.
+- Empty answers, resolver errors, malformed answer strings, and changing answers fail closed.
+- Assert socket destination equals a validated numeric address and no second hostname resolution occurs.
+- Assert TLS SNI and certificate verification use the original hostname.
+- Reject redirect responses; if future redirects are supported, test cross-host, downgrade, loopback, private-IP, and rebinding destinations at every hop.
+- Test connect/TLS/headers/body/total timeouts, cancellation, oversized bodies, chunked framing, content-length mismatch, truncated responses, and malformed headers.
+- Verify request Host header remains the original hostname and no credentials/cookies are forwarded across origins.
+
+## Release gates
+
+- Add parser and transport unit tests with deterministic injected resolver/socket fixtures.
+- Add an integration test running the function in the actual Supabase Edge Runtime, with controlled DNS and HTTPS test endpoints.
+- Demonstrate that a rebinding test cannot connect to a private test listener after a public validation answer.
+- Obtain independent security review of the parser, transport, HTTP framing, redirect policy, and tests.
+- Run the full repository CI on the final PR head.
+- Keep the scheduled connector unapproved and do not deploy, activate, import, or alter production cron until every gate is satisfied.
+
+## Explicit non-claims
+
+This document does not implement DNS pinning, prove Supabase Edge Runtime socket permissions, establish complete IP-range coverage, or authorize production changes. The current connector remains vulnerable until a reviewed transport implementation and its runtime tests land.
