@@ -147,7 +147,7 @@ Deno.serve(async (req: Request) => {
     const fractionDigits = new Intl.NumberFormat("en", {
       style: "currency",
       currency: order.currency_code,
-    }).resolvedOptions().maximumFractionDigits;
+    }).resolvedOptions().maximumFractionDigits ?? 2;
     const majorAmount = Number(tx.amount) / (10 ** fractionDigits);
     if (!Number.isFinite(majorAmount) || majorAmount <= 0) {
       return json({ error: "Verified payment amount could not be reconciled." }, 409);
