@@ -1,5 +1,6 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
+import { fetchPinnedHttps } from "../_shared/pinned-https-transport.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const MAX_BYTES = 262144;
@@ -158,15 +159,12 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     }
   } else {
     try {
-      const response = await fetch(url.toString(), {
-        method: "GET",
-        redirect: "manual",
-        headers: {
-          "User-Agent": "VeloraSourceEvidenceBot/1.0 (+https://odorhenry002.github.io/velora-intelligence-site/)",
-          "Accept": "text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.1",
-        },
-        signal: AbortSignal.timeout(TIMEOUT_MS)
-      });
+      const response = await fetchPinnedHttps(
+        url.toString(),
+        "text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.1",
+        {},
+        AbortSignal.timeout(TIMEOUT_MS)
+      );
       httpStatus = response.status;
       contentType = response.headers.get("content-type") || "";
       if (httpStatus === 404 || httpStatus === 410) {
