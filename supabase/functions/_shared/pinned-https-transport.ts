@@ -223,6 +223,11 @@ export async function fetchPinnedHttps(url: string, accept: string, dependencies
       (parsed.port !== "" && parsed.port !== "443")) {
     throw new Error("Only credential-free standard HTTPS destinations are supported.");
   }
+  // Accept is interpolated into the raw HTTP/1.1 request. Reject control
+  // characters and unreasonable values before DNS or socket activity.
+  if (typeof accept !== "string" || accept.length > 512 || /[\u0000-\u001f\u007f]/.test(accept)) {
+    throw new Error("Invalid Accept header.");
+  }
   const originalHost = parsed.hostname;
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   const resolveDns = dependencies.resolveDns ?? ((host, type) => Deno.resolveDns(host, type));
