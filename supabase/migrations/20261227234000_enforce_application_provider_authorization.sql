@@ -292,6 +292,10 @@ RETURNS trigger
 LANGUAGE plpgsql
 SET search_path=''
 AS $function$
+DECLARE
+  v_old jsonb := to_jsonb(OLD);
+  v_new jsonb := to_jsonb(NEW);
+  v_field text;
 BEGIN
   IF coalesce(auth.role(),'') IN ('anon','authenticated') THEN
     IF auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM OLD.created_by THEN
@@ -301,6 +305,21 @@ BEGIN
        OR NEW.organization_id IS DISTINCT FROM OLD.organization_id THEN
       RAISE insufficient_privilege USING message='Application ownership and workspace binding are immutable';
     END IF;
+    -- Route, provider, adapter and permission evidence are system attestations.
+    -- An owner may edit their CV/draft, but cannot mint, revoke or rewrite these
+    -- fields directly; trusted server-side verification must do so.
+    FOREACH v_field IN ARRAY ARRAY[
+      'application_route',
+      'submission_route_verified',
+      'verified_submission_url',
+      'portal_provider',
+      'adapter_verified',
+      'adapter_verification_evidence'
+    ] LOOP
+      IF v_old->v_field IS DISTINCT FROM v_new->v_field THEN
+        RAISE insufficient_privilege USING message='Only trusted server-side verification may change route, provider or adapter attestations';
+      END IF;
+    END LOOP;
   END IF;
   RETURN NEW;
 END;
