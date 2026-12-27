@@ -41,6 +41,12 @@ The IPv4/IPv6 special-purpose registries expose a `Globally Reachable` attribute
 - Test connect/TLS/headers/body/total timeouts, cancellation, oversized bodies, chunked framing, content-length mismatch, truncated responses, and malformed headers.
 - Verify request Host header remains the original hostname and no credentials/cookies are forwarded across origins.
 
+## Interim implementation note (2026-12-27)
+
+A shared address-policy helper and focused tests have now been added under `supabase/functions/_shared/global-source-destination-policy.ts` and `global-source-destination-policy_test.ts`, and the generic connector's pre-fetch DNS check now calls that helper. The current denylist is derived from the IANA IPv4 registry updated 2026-12-08 and IPv6 registry updated 2025-10-09. It deliberately rejects several globally reachable anycast/translation exceptions as a conservative choice.
+
+This is **not yet a complete, automatically synchronized registry policy** and does not prove that every address outside the denylist is globally allocated or reachable. CI has not yet been observed for the new commit. Most importantly, the connector still calls ordinary `fetch(url)` after DNS validation, so DNS rebinding / TOCTOU remains unresolved. The helper is only a partial mitigation; the connector must remain blocked.
+
 ## Release gates
 
 - Add parser and transport unit tests with deterministic injected resolver/socket fixtures.
