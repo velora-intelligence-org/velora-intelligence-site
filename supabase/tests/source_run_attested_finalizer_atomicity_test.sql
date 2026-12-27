@@ -1,6 +1,32 @@
 \set ON_ERROR_STOP on
 begin;
 create extension if not exists pgtap with schema extensions;
+
+-- The writer test rolls back its fixtures; this test owns an isolated test key/helper.
+insert into velora_private.source_attestation_keys
+  (key_id,key_material,enabled,not_before,not_after)
+values
+  ('test-key-2026-01',pg_catalog.decode(repeat('11',32),'hex'),true,
+   '2026-01-01T00:00:00Z','2028-01-01T00:00:00Z');
+
+create or replace function public.test_source_run_attestation_signature(p_fields text[])
+returns text
+language sql
+security definer
+set search_path = ''
+as $function$
+  select pg_catalog.encode(
+    extensions.hmac(
+      velora_private.canonical_source_run_manifest(p_fields),
+      pg_catalog.decode(repeat('11',32),'hex'),
+      'sha256'
+    ),
+    'hex'
+  );
+$function$;
+revoke all on function public.test_source_run_attestation_signature(text[]) from public, anon, authenticated;
+grant execute on function public.test_source_run_attestation_signature(text[]) to service_role;
+
 select plan(4);
 
 -- Force a downstream run-ledger failure after the attestation writer has inserted evidence.
