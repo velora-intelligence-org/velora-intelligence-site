@@ -230,11 +230,11 @@ test("worker receipt observations remain unverified candidates, never confirmed 
 
 test("both submission consoles record portal confirmations only as unverified candidates", () => {
   for (const page of [consolePage, submissionHub]) {
-    assert.match(page, /Record receipt candidate \\(unverified\\)/);
-    assert.match(page, /receipt_candidate/);
-    assert.doesNotMatch(page, /report\\("receipt_detected"/);
-    assert.match(page, /receipt-phrase/);
-    assert.match(page, /confirmation_phrase/);
+    assert.ok(page.includes("Record receipt candidate (unverified)"));
+    assert.ok(page.includes('report("receipt_candidate"'));
+    assert.ok(!page.includes('report("receipt_detected"'));
+    assert.ok(page.includes("receipt-phrase"));
+    assert.ok(page.includes("confirmation_phrase"));
   }
 });
 
@@ -242,6 +242,6 @@ test("unified submission queue loads the authenticated profile before building i
   const profileRead = submissionQueue.indexOf('from("application_profiles").select("full_name,email,phone,location")');
   const packageBuild = submissionQueue.indexOf("const pkg={");
   assert.ok(profileRead >= 0 && packageBuild > profileRead, "profile must be fetched before package construction");
-  assert.match(submissionQueue, /if\(profileError\)return reply/);
-  assert.match(submissionQueue, /fullName:profile\?\.full_name/);
+  assert.ok(submissionQueue.includes("if(profileError)return reply"));
+  assert.ok(submissionQueue.includes("fullName:profile?.full_name"));
 });
