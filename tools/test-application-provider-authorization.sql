@@ -64,10 +64,11 @@ create function public.velora_sync_submission_case_documents() returns jsonb
 \set submission_case_id '44444444-4444-4444-8444-444444444444'
 \set second_browser_app_id '66666666-6666-4666-8666-666666666666'
 \set second_submission_case_id '77777777-7777-4777-8777-777777777777'
+\set member_id '99999999-9999-4999-8999-999999999999'
 
-insert into auth.users(id) values (:'user_id');
+insert into auth.users(id) values (:'user_id'),(:'member_id');
 insert into public.organizations(id,owner_id) values (:'organization_id',:'user_id');
-insert into public.organization_members values (:'organization_id', :'user_id','owner');
+insert into public.organization_members values (:'organization_id', :'user_id','owner'),(:'organization_id', :'member_id','member');
 insert into public.application_profiles values (:'user_id', true, true, true, false);
 insert into public.sector_opportunities(id,source_verified,current_status_verification,current_status_checked_at)
 values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'verified_open',now());
@@ -212,6 +213,34 @@ begin
   end if;
 end $$;
 
+
+-- A workspace member cannot approve another member's task.
+INSERT INTO public.automation_jobs(
+  id,organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+  requires_human_approval,idempotency_key,task_family
+) VALUES (
+  'aaaaaaaa-0000-4000-8000-000000000001',:'organization_id',:'user_id','submission_execution','Member approval fixture','Owner only',
+  '[]'::jsonb,'{"execution_state":"awaiting_human_approval"}'::jsonb,'waiting_human',50,true,'member-approval-fixture','submission_execution'
+);
+SET ROLE service_role;
+DO $member_approval$
+BEGIN
+  PERFORM public.velora_decide_automation_job_approval(
+    'aaaaaaaa-0000-4000-8000-000000000001','99999999-9999-4999-8999-999999999999',true,'Must be rejected'
+  );
+  RAISE EXCEPTION 'Workspace member unexpectedly approved a task';
+EXCEPTION WHEN insufficient_privilege THEN NULL;
+END;
+$member_approval$;
+RESET ROLE;
+DO $member_audit$
+BEGIN
+  IF (SELECT status FROM public.automation_jobs WHERE id='aaaaaaaa-0000-4000-8000-000000000001') <> 'waiting_human'
+     OR EXISTS (SELECT 1 FROM public.automation_job_events WHERE job_id='aaaaaaaa-0000-4000-8000-000000000001') THEN
+    RAISE EXCEPTION 'Unauthorized member approval changed task or audit state';
+  END IF;
+END;
+$member_audit$;
 
 -- Rejection is also atomic and never stamps an approval.
 INSERT INTO public.automation_jobs(
