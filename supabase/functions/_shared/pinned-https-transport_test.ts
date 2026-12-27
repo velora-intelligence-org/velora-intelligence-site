@@ -235,7 +235,7 @@ Deno.test({
 Deno.test("rejects control characters in Accept before DNS or socket activity", async () => {
   let connectCount = 0;
   await assertRejects(
-    () => fetchPinnedHttps("https://8.8.8.8/", "application/json\\r\\nX-Injected: yes", {
+    () => fetchPinnedHttps("https://8.8.8.8/", "application/json\r\nX-Injected: yes", {
       connect: async () => {
         connectCount++;
         return fakeSocket(() => {});
