@@ -131,8 +131,101 @@ insert into public.sector_source_registry(
  'global',array['NG'],array['en'],60,'one-request-per-minute'
 );
 
+
+-- Additional production-shaped impact cohort: verified-not-open and legacy
+-- eligibility-only rows must be preserved in the snapshot and reset distinctly.
+insert into public.sector_opportunities(
+ id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ created_by,source_verified,current_status_verification,current_status_checked_at,
+ eligibility_status,eligible_countries,status
+) values
+ (
+ '55555555-5555-4555-8555-555555555555',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','job','Legacy closed listing','Legacy source',
+ 'https://example.org/closed','Timestamped closed status',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'verified_not_open',now(),
+ 'unknown',array[]::text[],'screening'
+ ),
+ (
+ '66666666-6666-4666-8666-666666666666',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','grant','Legacy eligibility-only listing','Legacy source',
+ 'https://example.org/eligibility-only','Eligibility flag without current-status evidence',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false,'unverified',null,
+ 'potential_match',array['NG'],'new'
+ );
+
+-- An enabled manual-only row with legacy trust metadata is part of the reset
+-- blast radius and must not be treated as an automatically ingestible source.
+insert into public.sector_source_registry(
+ id,organization_id,sector,source_name,source_type,source_url,access_mode,terms_url,
+ enabled,health_status,last_checked_at,last_success_at,last_error,created_by,
+ rights_status,permitted_fields,coverage_scope,country_codes,language_codes,
+ refresh_interval_minutes,rate_limit_policy
+) values (
+ '77777777-7777-4777-8777-777777777777',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','Legacy manual source','public_feed','https://example.org/manual-legacy',
+ 'manual','https://example.org/terms',true,'healthy',now(),now(),null,
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','permission_granted',array['title'],
+ 'global',array['NG'],array['en'],null,null
+);
+
 \ir ../migrations/20261226200000_protect_opportunity_verification_and_source_rights.sql
 \ir ../migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql
+
+-- Quantified isolated impact assertions. This fixture deliberately contains
+-- three different opportunity reset reasons and one enabled manual source.
+do $reset_impact$
+begin
+ if (select count(*) from public.sector_opportunity_verification_legacy_snapshot) <> 3 then
+   raise exception 'FAIL: expected exactly three legacy opportunity rows in impact snapshot';
+ end if;
+ if not exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='55555555-5555-4555-8555-555555555555'
+     and current_status_verification='verified_not_open'
+     and current_status_checked_at is not null
+     and eligibility_status='unknown') then
+   raise exception 'FAIL: timestamped verified_not_open impact row was not preserved';
+ end if;
+ if not exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='66666666-6666-4666-8666-666666666666'
+     and current_status_verification='unverified'
+     and current_status_checked_at is null
+     and eligibility_status='potential_match') then
+   raise exception 'FAIL: eligibility-only impact row was not preserved';
+ end if;
+ if exists(select 1 from public.sector_opportunities
+   where id in (
+     '55555555-5555-4555-8555-555555555555',
+     '66666666-6666-4666-8666-666666666666'
+   ) and (
+     source_verified is true
+     or current_status_verification <> 'unverified'
+     or current_status_checked_at is not null
+     or eligibility_status <> 'unassessed'
+     or cardinality(eligible_countries) <> 0
+   )) then
+   raise exception 'FAIL: impact cohort did not reset to fail-closed verification defaults';
+ end if;
+ if not exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='77777777-7777-4777-8777-777777777777'
+     and enabled is true and access_mode='manual'
+     and rights_status='permission_granted'
+     and permitted_fields=array['title']) then
+   raise exception 'FAIL: enabled manual source impact row was not preserved';
+ end if;
+ if not exists(select 1 from public.sector_source_registry
+   where id='77777777-7777-4777-8777-777777777777'
+     and enabled is false and access_mode='manual'
+     and rights_status='unreviewed'
+     and cardinality(permitted_fields)=0
+     and health_status='not_tested') then
+   raise exception 'FAIL: enabled manual source was not reset to unreviewed manual state';
+ end if;
+end $reset_impact$;
+
 \ir ../migrations/20261226230000_enforce_scheduled_source_rights_preflight.sql
 
 -- The preflight is exact-identity, read-only, and requires explicit permission.
