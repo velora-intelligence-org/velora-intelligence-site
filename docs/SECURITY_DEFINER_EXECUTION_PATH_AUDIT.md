@@ -346,3 +346,42 @@ A read-only comparison of the deployed function inventory, production `cron.job`
 5. After review and ordered merges, perform staged deployment verification of each active scheduled path before any production deployment or source activation. Do not change cron schedules or deploy from this audit.
 
 No production function, cron row, source configuration, row, secret, ACL, RLS policy, migration, external submission, merge or deployment was changed by this reconciliation.
+
+
+## Live operational-impact measurement for PR #119 reset migration (read-only, 2026-12-27)
+
+The production database was queried read-only to quantify the proposed `20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql` effects. These counts are current catalog values at query time, not a simulation or migration execution.
+
+### Source-registry effect
+
+- Current `sector_source_registry` rows: **91**.
+- Rows matching the migration's complete reset predicate: **86**.
+- Currently enabled rows among those: **12**.
+- Current rows with `rights_status` in `open_data / permission_granted / licensed`: **19**.
+- Rows with non-empty `permitted_fields`: **20**.
+- Rows using a non-manual access mode: **55**.
+- Rows with health status other than `not_tested`: **83`.
+
+The migration snapshots all 91 rows, then resets the 86 matching rows to disabled, manual access, empty permitted fields, `not_tested` health, and cleared coverage/check metadata; trusted-looking rights labels are changed to `unreviewed`. This is intentionally fail-closed but broad: it will disable 12 sources currently enabled, including sources whose schedules are active. The production cron inventory shows active jobs for TED, remote-work, Grants.gov discovery/detail, FreeTender, Nigeria OCDS, the sector verifier, the generic source connector, CanadaBuys CSV, and South Africa eTenders. These jobs will be blocked by the new exact-row rights preflight after the reset until their registry rows are independently reviewed and re-enabled with appropriate field scopes. The CanadaBuys official reconciliation cron job is currently inactive. An enabled manual-only NLNG source is also among the reset population; the reset would disable it even though its access mode is manual.
+
+### Opportunity verification effect
+
+- Current `sector_opportunities` rows: **63,873**.
+- Rows matching the migration's snapshot/reset predicate: **62,544**.
+- `source_verified=true`: **5,189**.
+- `current_status_verification` values: 932 `verified_open`, 79 `verified_not_open`, 1 `verified`, and 62,861 `unverified`.
+- All 932 `verified_open`, all 79 `verified_not_open`, and the single `verified` row have non-null `current_status_checked_at` timestamps.
+- Of the 932 `verified_open` rows, 907 also have `source_verified=true` and 904 have eligibility status other than `unassessed`.
+- Eligibility status is `unknown` on 62,465 rows, `unassessed` on 1,402 rows, `eligible_verified` on 4 rows, and `potential_match` on 2 rows. The reset will normalize the 62,465 `unknown` rows to `unassessed` as part of the same predicate.
+
+The migration preserves prior values in an immutable legacy snapshot but resets all matching live flags. Snapshotting protects auditability; it does not preserve current operational semantics for consumers of the live table. The 932 timestamped `verified_open` records and 80 other timestamped verified-status records are a substantial release-impact cohort. Their writer provenance and evidence should be classified before deciding whether a blanket reset is necessary. The 62,465 `unknown` eligibility values are also a large normalization cohort and should be explicitly distinguished from genuinely asserted eligibility.
+
+### Required pre-merge operational gate
+
+1. Produce a row-level impact manifest (stable IDs, source, prior flags/statuses, timestamps, evidence references and intended disposition) for all 62,544 opportunity rows and all 86 source-registry rows. Keep it private; do not expose personal/application data.
+2. Trace the writer and evidence provenance for the 932 `verified_open` and 80 other timestamped verified-status records. Split demonstrably supported records from records with no trustworthy evidence; do not assume timestamps alone establish provenance.
+3. Confirm the 12 currently enabled sources and active scheduler jobs that will stop. Record expected outage/continuity behavior and the independent rights review needed to restore each one. Preserve manual-only sources as manual workflows rather than accidentally implying automated permission.
+4. Decide whether the 62,465 `unknown` eligibility values should be normalized in this migration or handled separately from the trust reset.
+5. Add regression/impact assertions against a production-shaped isolated fixture and obtain explicit operational approval for the quantified blast radius before merge or production SQL execution.
+
+**Disposition:** PR #119's source-rights preflight can remain a fail-closed control, but the broad reset migration is not ready for merge/application based only on current tests. The quantified impact requires a separate operational decision and evidence-provenance review. No production rows, schedules, functions, migrations, secrets, ACLs, or source permissions were changed during this measurement.
