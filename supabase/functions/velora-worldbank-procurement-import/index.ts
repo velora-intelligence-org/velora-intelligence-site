@@ -62,6 +62,7 @@ Deno.serve(async(req)=>{
  const url=Deno.env.get("SUPABASE_URL"),key=_publishable??Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
  if(!url||!key)return Response.json({error:"Supabase public environment configuration is missing."},{status:500,headers:cors});
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:auth}}});
+ let registryDb:any=null;let sourceRunId:string|null=null;
  try{
   const {data:userData,error:userError}=await db.auth.getUser(auth.slice(7));
   if(userError||!userData.user)return Response.json({error:"Session could not be authenticated."},{status:401,headers:cors});
@@ -70,8 +71,14 @@ Deno.serve(async(req)=>{
   const membership=members.find((m:any)=>String(m.organizations?.name??"").trim()==="VELORA INTELLIGENCE")??members[0];
   const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!serviceRoleKey)return Response.json({error:"Trusted source-registry writer is unavailable."},{status:503,headers:cors});
-  const registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
   await assertScheduledSourceAllowed(registryDb,membership.organization_id,SOURCE,API,
+  const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
+   organization_id:membership.organization_id,source_registry_id:sourceRegistryId,source_name:SOURCE,
+   importer_key:"world bank_manual_import",trigger_type:"manual",status:"running",
+   idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:new Date().toISOString(),created_by:userData.user.id
+  }).select("id").single();
+  if(sourceRunError)throw sourceRunError;sourceRunId=sourceRun.id;
     ["id","url","notice_type","publication_date","project_id","project_name","bid_description","procurement_category","procurement_method","deadline_date","country_code","country_name","region","sector"]);
   const response=await fetch(API,{headers:{"Accept":"application/json","User-Agent":"VeloraOpportunityImporter/1.0 (+https://odorhenry002.github.io/veloria-intelligence-site/)"},signal:AbortSignal.timeout(45000)});
   const raw=await response.text();if(!response.ok)throw new Error("World Bank API HTTP "+response.status+": "+raw.slice(0,500));
@@ -110,6 +117,8 @@ Deno.serve(async(req)=>{
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
    if(error)throw error;saved+=(data||[]).length;
   }
+  const {error:runUpdateError}=await registryDb.from("sector_source_runs").update({status:"succeeded",fetched_count:records.length,candidate_count:rows.length,inserted_count:saved,duplicate_count:Math.max(0,rows.length-saved),completed_at:new Date().toISOString(),result_summary:{total_dataset_records:payload.count??null,batch_limit:1000}}).eq("id",sourceRunId);
+  if(runUpdateError)throw runUpdateError;
   return Response.json({ok:true,source:SOURCE,records_returned:records.length,valid_records:rows.length,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),total_dataset_records:payload.count??null,batch_limit:1000,note:"Dataset includes historical procurement notices. Verify open status, deadline, full notice and Nigerian bidder eligibility before pursuing."},{headers:cors});
  }catch(e){const message=e instanceof Error?e.message:"World Bank import failed.";return Response.json({error:message},{status:502,headers:cors});}
 });
