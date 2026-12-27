@@ -21,6 +21,8 @@ assert.match(migration, /SET status='waiting_human',requires_human_approval=true
 assert.match(migration, /'waiting_human',65,true/);
 assert.match(migration, /j\.requires_human_approval is true and j\.approved_by is not null and j\.approved_at is not null/);
 assert.match(migration, /velora_decide_automation_job_approval/);
+assert.match(migration, /Only trusted server-side verification may change route, provider or adapter attestations/);
+assert.match(migration, /'submission_route_verified'[\s\S]*?'adapter_verification_evidence'/);
 assert.match(migration, /private\.guard_application_provider_attestations/);
 assert.match(migration, /guard_job_application_provider_attestations/);
 assert.match(migration, /guard_submission_case_provider_attestations/);
