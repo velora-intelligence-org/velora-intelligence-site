@@ -14,6 +14,11 @@ test("user-submitted referral payment evidence is never self-verified", () => {
   assert.match(engine, /verified_at: null, verified_by: null/);
   assert.match(engine, /counted_as_collected: false/);
   assert.match(engine, /pending_independent_verification/);
+  assert.match(migration, /old\\.created_by = auth\\.uid\\(\\)/);
+  assert.match(migration, /new\\.store_order_id is null/);
+  assert.match(migration, /paystack_domain.*live/);
+  assert.match(migration, /financial evidence is immutable/);
+  assert.match(migration, /cannot be downgraded/);
   assert.match(engine, /\.eq\("status", "verified"\)/);
 });
 
