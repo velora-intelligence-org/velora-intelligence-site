@@ -14,7 +14,7 @@ returns boolean language sql stable as $fn$
   select coalesce(current_setting('test.is_owner_or_admin', true), 'false') = 'true'
 $fn$;
 
-create table public.store_orders (id uuid primary key, paystack_reference text, status text, currency_code text, amount_kobo bigint);
+create table public.store_orders (id uuid primary key, user_id uuid, paystack_reference text, status text, currency_code text, amount_kobo bigint);
 
 create table public.global_revenue_ledger (
   id uuid primary key default gen_random_uuid(),
@@ -147,8 +147,8 @@ $test$;
 
 -- The trusted Paystack service role may insert a receipt only with a live,
 -- server-verified transaction bound to an exactly matching paid order.
-insert into public.store_orders(id,paystack_reference,status,currency_code,amount_kobo)
-values ('22222222-2222-4222-8222-222222222222','VELORA-0123456789ABCDEF0123456789ABCDEF','paid','USD',10000);
+insert into public.store_orders(id,user_id,paystack_reference,status,currency_code,amount_kobo)
+values ('22222222-2222-4222-8222-222222222222','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','VELORA-0123456789ABCDEF0123456789ABCDEF','paid','USD',10000);
 select set_config('request.jwt.claim.role', 'service_role', false);
 select set_config('request.jwt.claim.sub', '', false);
 insert into public.global_revenue_ledger(
@@ -203,6 +203,22 @@ begin
       '22222222-2222-4222-8222-222222222222'
     );
     raise exception 'FAIL: mismatched service-role receipt was accepted';
+  exception when others then
+    if sqlerrm not like '%does not match a paid store order%' then raise; end if;
+  end;
+  begin
+    insert into public.global_revenue_ledger(
+      organization_id, created_by, entry_type, title, amount, currency_code, status,
+      payment_reference, evidence_notes, store_order_id
+    ) values (
+      '11111111-1111-4111-8111-111111111111',
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      'receipt', 'Wrong user service receipt', 100, 'USD', 'verified',
+      'VELORA-0123456789ABCDEF0123456789ABCDEF',
+      '{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345,"amount_minor":10000,"amount_major":100,"currency":"USD"}',
+      '22222222-2222-4222-8222-222222222222'
+    );
+    raise exception 'FAIL: receipt for a different user was accepted';
   exception when others then
     if sqlerrm not like '%does not match a paid store order%' then raise; end if;
   end;
