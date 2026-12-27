@@ -15,6 +15,7 @@ const adapters = read("browser-extension/portal-adapters.js");
 const queueEndpoint = read("supabase/functions/velora-browser-agent-queue/index.ts");
 const consolePage = read("browser-agent-console.html");
 const queueMigration = read("supabase/migrations/20261220231500_durable_browser_execution_queue.sql");
+const receiptMigration = read("supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql");
 
 test("Application Engine requests an authenticated tailored application package", () => {
   assert.match(appEngine, /velora-browser-application-package/);
@@ -208,4 +209,15 @@ test("queue refuses to open an application without a verified official HTTPS sub
   assert.match(queueEndpoint, /submission_route_verified/);
   assert.match(queueEndpoint, /verified official HTTPS submission route/);
   assert.match(queueEndpoint, /lease_released:true/);
+});
+
+test("worker receipt observations remain unverified candidates, never confirmed submissions", () => {
+  assert.match(receiptMigration, /'receipt_candidate'/);
+  assert.match(receiptMigration, /'receipt_detected','submitted'/);
+  assert.match(receiptMigration, /receipt_verified',false/);
+  assert.match(receiptMigration, /guard_job_application_execution_fields/);
+  assert.match(receiptMigration, /guard_submission_case_receipt_fields/);
+  assert.match(queueEndpoint, /receipt_candidate/);
+  assert.doesNotMatch(queueEndpoint, /const allowed=\[.*receipt_detected/);
+  assert.match(background, /outcome = "receipt_candidate"/);
 });
