@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const engine = read("supabase/functions/velora-referral-revenue-engine/index.ts");
+const page = read("referral-revenue-engine.html");
+const webhook = read("supabase/functions/paystack-webhook/index.ts");
+
+test("user-submitted referral payment evidence is never self-verified", () => {
+  assert.match(engine, /const status = isReceipt \? "reported"/);
+  assert.match(engine, /verified_at: null, verified_by: null/);
+  assert.match(engine, /counted_as_collected: false/);
+  assert.match(engine, /pending_independent_verification/);
+  assert.match(engine, /\.eq\("status", "verified"\)/);
+});
+
+test("only server-to-server verified live Paystack orders create verified receipts", () => {
+  assert.match(webhook, /tx\?\.domain !== "live"/);
+  assert.match(webhook, /tx\?\.status !== "success"/);
+  assert.match(webhook, /status: tx\.domain === "live" \? "verified" : "reported"/);
+  assert.match(webhook, /verification: "server_to_server_success"/);
+});
+
+test("referral UI explains that submitted payment evidence is pending verification", () => {
+  assert.match(page, /Payment evidence submitted for independent verification/);
+  assert.doesNotMatch(page, /Payment receipt saved with evidence and marked verified/);
+});
