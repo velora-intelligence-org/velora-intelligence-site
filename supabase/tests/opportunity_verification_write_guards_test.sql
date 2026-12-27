@@ -143,6 +143,18 @@ insert into public.sector_source_registry(
  '11111111-1111-4111-8111-111111111111','public_sector',
  'Approved test feed','public_feed','https://example.org/approved-feed',
  'public_no_key',true,'healthy','open_data',array['title','source_url']
+),(
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Disabled test feed','public_feed','https://example.org/disabled-feed',
+ 'public_no_key',false,'healthy','open_data',array['title']
+),(
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Manual test feed','public_feed','https://example.org/manual-feed',
+ 'manual',true,'healthy','open_data',array['title']
+),(
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Empty-scope test feed','public_feed','https://example.org/empty-feed',
+ 'public_no_key',true,'healthy','open_data',array[]::text[]
 );
 
 set role service_role;
@@ -195,6 +207,42 @@ begin
   ) then
     raise exception 'FAIL: preflight modified source rights, activation, health, or scope';
   end if;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Missing test feed','https://example.org/missing-feed',array['title']
+    );
+    raise exception 'FAIL: missing source row passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Disabled test feed','https://example.org/disabled-feed',array['title']
+    );
+    raise exception 'FAIL: disabled source passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Manual test feed','https://example.org/manual-feed',array['title']
+    );
+    raise exception 'FAIL: manual-only source passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Empty-scope test feed','https://example.org/empty-feed',array['title']
+    );
+    raise exception 'FAIL: empty-scope source passed preflight';
+  exception when insufficient_privilege then null;
+  end;
 end
 $source_preflight$;
 reset role;
