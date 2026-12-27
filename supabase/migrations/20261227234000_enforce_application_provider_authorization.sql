@@ -26,7 +26,9 @@ begin
     from public.job_applications a
     join public.application_profiles p on p.user_id=a.created_by
     join public.sector_opportunities o on o.id=coalesce(a.source_opportunity_id,a.opportunity_id)
-    where a.organization_id=v_org and a.created_by=v_user and a.status='Ready for review'
+    where o.source_verified=true and o.current_status_verification='verified_open'
+      and o.current_status_checked_at>=now()-interval '7 days'
+      and a.organization_id=v_org and a.created_by=v_user and a.status='Ready for review'
       and a.application_route='Permitted browser workflow' and a.submission_route_verified=true
       and a.verified_submission_url ~* '^https://' and a.cv_document_id is not null
       and a.tailored_cv_draft is not null and a.execution_state in ('not_queued','queued','ready')
@@ -38,8 +40,10 @@ begin
       and lower(coalesce(a.adapter_verification_evidence #>> '{automation_permission,provider_key}',''))=lower(a.portal_provider)
       and a.adapter_verification_evidence->>'tested_submission_url'=a.verified_submission_url
       and a.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=a.verified_submission_url
-      and (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days'
-      and (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days'
+      and case when pg_input_is_valid(a.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
+        then (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' else false end
+      and case when pg_input_is_valid(a.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
+        then (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' else false end
       and nullif(a.adapter_verification_evidence->>'adapter_tested_at', '') is not null
       and nullif(a.adapter_verification_evidence #>> '{automation_permission,checked_at}', '') is not null
   and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
@@ -72,8 +76,10 @@ begin
       and lower(coalesce(a.adapter_verification_evidence #>> '{automation_permission,provider_key}',''))=lower(a.portal_provider)
       and a.adapter_verification_evidence->>'tested_submission_url'=a.verified_submission_url
       and a.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=a.verified_submission_url
-      and (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days'
-      and (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days'
+      and case when pg_input_is_valid(a.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
+        then (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' else false end
+      and case when pg_input_is_valid(a.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
+        then (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' else false end
       and nullif(a.adapter_verification_evidence->>'adapter_tested_at', '') is not null
       and nullif(a.adapter_verification_evidence #>> '{automation_permission,checked_at}', '') is not null
   and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
@@ -129,8 +135,10 @@ begin
     and lower(coalesce(c.adapter_verification_evidence #>> '{automation_permission,provider_key}',''))=lower(c.portal_provider)
     and c.adapter_verification_evidence->>'tested_submission_url'=c.verified_submission_url
     and c.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=c.verified_submission_url
-    and (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days'
-    and (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days'
+    and case when pg_input_is_valid(c.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
+      then (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' else false end
+    and case when pg_input_is_valid(c.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
+      then (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' else false end
     and c.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
     and c.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
     and length(coalesce(c.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
@@ -155,8 +163,10 @@ begin
     and lower(coalesce(c.adapter_verification_evidence #>> '{automation_permission,provider_key}',''))=lower(c.portal_provider)
     and c.adapter_verification_evidence->>'tested_submission_url'=c.verified_submission_url
     and c.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=c.verified_submission_url
-    and (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days'
-    and (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days'
+    and case when pg_input_is_valid(c.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
+      then (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' else false end
+    and case when pg_input_is_valid(c.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
+      then (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' else false end
     and c.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
     and c.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
     and length(coalesce(c.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
