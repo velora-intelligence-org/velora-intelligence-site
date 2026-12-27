@@ -73,6 +73,12 @@ test("prepared drafts continue to automated checks; human intervention is limite
  assert.match(source,/OWNER_DISABLED_PREPARATION/);
  const deferredQueueTransitions=source.match(/status: "queued",\s*available_at: "2099-12-31T23:59:59\.000Z"/g)||[];
  assert.equal(deferredQueueTransitions.length,2,"source-verification and owner-opt-out deferrals must release the claim back to queued");
+ const noJobsIndex=source.indexOf("if (claimed.length === 0)");
+ const providerCheckIndex=source.indexOf("if (!groqKey && !geminiKey)");
+ assert.ok(noJobsIndex>=0 && providerCheckIndex>noJobsIndex,"empty queues must return successfully before provider configuration is required");
+ assert.match(source,/NO_AI_PROVIDER_CONFIGURED/);
+ assert.match(source,/released: claimed\.length/);
+
 
 
 });
