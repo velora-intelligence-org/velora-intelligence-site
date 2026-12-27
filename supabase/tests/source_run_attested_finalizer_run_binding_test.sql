@@ -75,7 +75,7 @@ $worldbank_run_binding$;
 reset role;
 select ok(true,'TED wrapper rejects non-1-based manifest arrays');
 select is((select count(*) from public.sector_source_verification_evidence
- where source_run_id='223e4567-e89b-42d3-a456-426614174000'),1::bigint,
+ where source_run_id='223e4567-e89b-42d3-a456-426614174000'),0::bigint,
  'mismatched TED wrapper call appended no evidence for manifest run A');
 select is((select count(*) from public.sector_source_verification_evidence
  where source_run_id='423e4567-e89b-42d3-a456-426614174000'),0::bigint,
