@@ -134,6 +134,7 @@ export function parseHttpResponse(raw: Uint8Array): Response {
   const statusMatch = lines.shift()?.match(/^HTTP\/1\.[01] ([1-5][0-9]{2})(?: [\x20-\x7e]*)?$/);
   if (!statusMatch) throw new Error("Malformed HTTP status line.");
   const status = Number(statusMatch[1]);
+  if (status < 200) throw new Error("Informational HTTP responses are not supported.");
   const headers = new Headers();
   const seen = new Set<string>();
   for (const line of lines) {
