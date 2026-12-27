@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "https://odorhenry002.github.io",
@@ -100,6 +101,8 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!serviceRoleKey) return Response.json({ error: "Trusted source-registry writer is unavailable." }, { status: 503, headers: cors });
     const registryDb = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    await assertScheduledSourceAllowed(registryDb, organizationId, SOURCE_NAME, FEED_URL,
+      ["title","description","link","pubDate"]);
 
     const response = await fetch(FEED_URL, {
       headers: { "Accept": "application/rss+xml, application/xml, text/xml", "User-Agent": "VeloraOpportunityImporter/1.0 (+https://odorhenry002.github.io/veloria-intelligence-site/)" },
@@ -108,25 +111,6 @@ Deno.serve(async (req) => {
     if (!response.ok) throw new Error("USTDA feed returned HTTP " + response.status);
     const xml = await response.text();
     if (!/<rss|<feed/i.test(xml)) throw new Error("USTDA response was not recognisable XML feed data.");
-
-    const now = new Date().toISOString();
-    const { error: sourceError } = await registryDb.from("sector_source_registry").upsert({
-      organization_id: organizationId,
-      created_by: userData.user.id,
-      sector: "public_sector",
-      source_name: SOURCE_NAME,
-      source_type: "public_feed",
-      source_url: FEED_URL,
-      access_mode: "public_no_key",
-      terms_url: TERMS_URL,
-      enabled: true,
-      health_status: "healthy",
-      last_checked_at: now,
-      last_success_at: now,
-      last_error: null,
-      notes: "Manually triggered public-feed import. This is not a scheduled crawler; eligibility and supplier/buyer identity require human review."
-    }, { onConflict: "organization_id,source_name,source_url" });
-    if (sourceError) throw sourceError;
 
     const itemBlocks = [...xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)].map((m) => m[0]).slice(0, 60);
     const rows = [];
