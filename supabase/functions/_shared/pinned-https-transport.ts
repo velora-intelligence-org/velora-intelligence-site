@@ -36,7 +36,7 @@ function hostForSocket(hostname: string): string {
     : hostname;
 }
 
-async function resolveAndPin(hostname: string): Promise<string> {
+async function resolveAndPin(hostname: string, deadline: number): Promise<string> {
   const host = hostForSocket(hostname);
   if (isGloballyRoutableDestination(host)) return host;
 
