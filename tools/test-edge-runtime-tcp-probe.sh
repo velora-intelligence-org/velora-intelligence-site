@@ -24,9 +24,11 @@ for _ in $(seq 1 50); do
 done
 grep -q TLS_PROBE_READY "$TMP/tls.log"
 RUNTIME_ID="velora-edge-runtime-tcp-probe-$RANDOM"
+# Use Supabase's official Docker Hub publication. The equivalent ECR Public
+# registry returned "Data limit exceeded" in GitHub Actions before the probe ran.
 docker run -d --rm --name "$RUNTIME_ID" --network host \
   -v "$ROOT/supabase/tests/edge-runtime-tcp-probe:/probe:ro" \
-  public.ecr.aws/supabase/edge-runtime:v1.84.1 start --main-service /probe/main --port "$RUNTIME_PORT" >/dev/null
+  supabase/edge-runtime:v1.84.1 start --main-service /probe/main --port "$RUNTIME_PORT" >/dev/null
 for _ in $(seq 1 60); do
   code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$RUNTIME_PORT/" || true); if [[ "$code" == "405" ]]; then break; fi
   sleep 1
