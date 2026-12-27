@@ -65,4 +65,11 @@ test("prepared drafts continue to automated checks; human intervention is limite
  assert.ok(manual.includes(nextAction),"manual preparation endpoint must not reinstate routine review as a gate");
  assert.doesNotMatch(source,/Review the draft, verify the listing is still open and confirm all eligibility facts/);
  assert.doesNotMatch(manual,/Review every CV fact and employer requirement/);
+ assert.doesNotMatch(source,/ORG_ID|OWNER_ID|fe577b61-ce5a-4a47-9663-32cf9a19b2d7|b07f388c-71a4-42d4-9656-71167f21a8fc|HENRY/);
+ assert.match(source,/job\.organization_id/);
+ assert.match(source,/app\.created_by/);
+ assert.match(source,/organization_members/);
+ assert.match(source,/auto_prepare_enabled/);
+ assert.match(source,/OWNER_DISABLED_PREPARATION/);
+
 });
