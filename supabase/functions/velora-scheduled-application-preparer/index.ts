@@ -195,7 +195,7 @@ EVIDENCE: ${String(opp.evidence_excerpt || "").slice(0,1200)}`;
         try {
           await db.from("application_provider_capacity_events").insert({
             organization_id: job.organization_id, provider: "groq_or_gemini", model: "provider-routing",
-            event_type: eventType, http_status: Number(message.match(/HTTP (\\d{3})/i)?.[1]) || null,
+            event_type: eventType, http_status: Number(message.match(/HTTP (\d{3})/i)?.[1]) || null,
             attempt_number: attempt, retry_after: retryAt, error_message: message,
             metadata: { retryable, terminal, queue_update_error: failErr?.message || null }
           });
