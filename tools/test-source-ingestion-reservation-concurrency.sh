@@ -16,9 +16,14 @@ tmp1="$(mktemp)"
 tmp2="$(mktemp)"
 trap 'rm -f "$tmp1" "$tmp2"' EXIT
 
-query="set request.jwt.claim.role = 'service_role'; select public.velora_reserve_source_ingestion('$org', '$name', '$url', array['title']);"
+# Keep the winning transaction open after the RPC returns. The second process
+# must wait on the transaction-scoped advisory lock, then observe the committed
+# reservation and fail. This exercises the overlapping-call path, not merely
+# two sequential calls that happen to return different results.
+query="begin; set local request.jwt.claim.role = 'service_role'; select public.velora_reserve_source_ingestion('$org', '$name', '$url', array['title']); select pg_sleep(2); commit;"
 psql -v ON_ERROR_STOP=1 -c "$query" >"$tmp1" 2>&1 &
 pid1=$!
+sleep 0.2
 psql -v ON_ERROR_STOP=1 -c "$query" >"$tmp2" 2>&1 &
 pid2=$!
 
@@ -30,7 +35,7 @@ wait "$pid2" || status2=$?
 if { [ "$status1" -eq 0 ] && [ "$status2" -eq 0 ]; } || { [ "$status1" -ne 0 ] && [ "$status2" -ne 0 ]; }; then
   cat "$tmp1"
   cat "$tmp2"
-  echo "FAIL: concurrent source reservation must have exactly one winner"
+  echo "FAIL: overlapping source reservations must have exactly one winner"
   exit 1
 fi
 
@@ -50,4 +55,4 @@ grep -Eqi "already reserved|refresh interval" "$loser" || {
   exit 1
 }
 
-echo "PASS: concurrent source reservation produced exactly one winner"
+echo "PASS: overlapping source reservation produced exactly one winner"
