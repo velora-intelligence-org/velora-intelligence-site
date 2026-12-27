@@ -45,7 +45,7 @@ The IPv4/IPv6 special-purpose registries expose a `Globally Reachable` attribute
 
 A shared address-policy helper and focused tests have now been added under `supabase/functions/_shared/global-source-destination-policy.ts` and `global-source-destination-policy_test.ts`, and the generic connector's pre-fetch DNS check now calls that helper. The IPv4 policy currently uses a manually curated denylist derived from the IANA IPv4 special-purpose registry updated 2026-12-08. The IPv6 policy uses an explicit allowlist of allocated global-unicast prefixes from the IANA assignment registry updated 2025-10-10, then excludes special-purpose prefixes from the IANA IPv6 registry updated 2025-10-09. It deliberately rejects several globally reachable anycast/translation exceptions as a conservative choice.
 
-This is **not yet a complete, automatically synchronized registry policy** and does not prove that every address outside the denylist is globally allocated or reachable. CI has not yet been observed for the new commit. Most importantly, the connector still calls ordinary `fetch(url)` after DNS validation, so DNS rebinding / TOCTOU remains unresolved. The helper is only a partial mitigation; the connector must remain blocked.
+This is **not yet a complete, automatically synchronized registry policy** and does not prove that every address outside the denylist is globally allocated or reachable. The connector now uses the candidate pinned transport, and controlled Edge Runtime integration CI has passed on the code commit. DNS rebinding is mitigated by binding the socket to the validated numeric address, but independent review and production resolver/egress verification are still outstanding; the connector must remain blocked.
 
 ## Release gates
 
