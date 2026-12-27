@@ -58,5 +58,8 @@ assert.throws(() => normalizeCanadaBuysNoticeUrl("https://canadabuys.canada.ca/t
 assert.throws(() => parseAuthorizedCanadaBuysCsv(csv.replace("notice_url", "url")), /missing/);
 assert.throws(() => parseAuthorizedCanadaBuysCsv(csv + "\nDuplicate,Buyer,2026-12-02,2027-02-01,https://canadabuys.canada.ca/en/tender-opportunities/123"), /Duplicate/);
 assert.throws(() => parseAuthorizedCanadaBuysCsv(csv.replace("2027-01-31", "31/01/2027")), /ISO date/);
+assert.throws(() => parseAuthorizedCanadaBuysCsv(csv.replace("2027-01-31", "2027-02-30")), /invalid calendar date/);
+assert.throws(() => parseAuthorizedCanadaBuysCsv(csv.replace("2027-01-31", "2027-01-31T25:00:00Z")), /invalid time/);
+assert.doesNotThrow(() => parseAuthorizedCanadaBuysCsv(csv.replace("2027-01-31", "2028-02-29")));
 
 console.log("PASS: CanadaBuys authorized five-field CSV and URL-identity contract; catalog fixture contains 52 production columns.");
