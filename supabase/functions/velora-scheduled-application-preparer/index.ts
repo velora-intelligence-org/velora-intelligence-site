@@ -56,6 +56,7 @@ export default {
         if (profileErr) throw new Error("Could not revalidate the applicant's preparation setting.");
         if (profile?.auto_prepare_enabled !== true) {
           const { error: holdErr } = await db.from("application_preparation_jobs").update({
+            status: "queued",
             available_at: "2099-12-31T23:59:59.000Z",
             attempts: Math.max(0, (Number(job.attempt) || 1) - 1),
             locked_at: null, locked_by: null,
@@ -84,6 +85,7 @@ export default {
           && (opp.source_url.startsWith("https://") || opp.source_url.startsWith("http://"));
         if (!listingIsCurrentAndOpen) {
           const { error: blockErr } = await db.from("application_preparation_jobs").update({
+            status: "queued",
             available_at: "2099-12-31T23:59:59.000Z",
             attempts: Math.max(0, (Number(job.attempt) || 1) - 1),
             locked_at: null, locked_by: null,
