@@ -244,4 +244,5 @@ test("unified submission queue loads the authenticated profile before building i
   assert.ok(profileRead >= 0 && packageBuild > profileRead, "profile must be fetched before package construction");
   assert.ok(submissionQueue.includes("if(profileError)return reply"));
   assert.ok(submissionQueue.includes("fullName:profile?.full_name"));
+  assert.ok(submissionQueue.includes("https://velora-intelligence-site.vercel.app"), "submission queue must allow the canonical production Vercel origin");
 });
