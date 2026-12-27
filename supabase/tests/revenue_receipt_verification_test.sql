@@ -143,6 +143,12 @@ begin
     if sqlerrm not like '%financial evidence is immutable%' then raise; end if;
   end;
   begin
+    update public.global_revenue_ledger set id='33333333-3333-4333-8333-333333333333' where title='Paystack live receipt';
+    raise exception 'FAIL: verified receipt identity was mutable';
+  exception when others then
+    if sqlerrm not like '%financial evidence is immutable%' then raise; end if;
+  end;
+  begin
     update public.global_revenue_ledger set status='reported' where title='Paystack live receipt';
     raise exception 'FAIL: verified receipt status was downgraded';
   exception when others then
