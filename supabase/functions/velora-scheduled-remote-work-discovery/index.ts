@@ -1,7 +1,8 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { sanitizeUnicode } from "../_shared/remote-source-rights.ts";
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 function canon(v:unknown){try{const u=new URL(String(v||""));if(u.protocol!=="https:"||u.username||u.password)return"";u.hash="";for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||/^(fbclid|gclid|dclid|mc_cid|mc_eid|_ga)$/i.test(k))u.searchParams.delete(k);u.searchParams.sort();return u.href}catch{return""}}
-function txt(v:unknown):string{if(v==null)return"";if(Array.isArray(v))return v.map(txt).filter(Boolean).join(", ");if(typeof v==="object")return Object.values(v as Record<string,unknown>).map(txt).filter(Boolean).join(", ");return String(v)}
+function txt(v:unknown):string{if(v==null)return"";if(Array.isArray(v))return v.map(txt).filter(Boolean).join(", ");if(typeof v==="object")return Object.values(v as Record<string,unknown>).map(txt).filter(Boolean).join(", ");return typeof v==="string"?sanitizeUnicode(v):String(v)}
 function date(v:unknown):string|null{const s=txt(v);if(!s)return null;const d=new Date(s);return Number.isNaN(d.getTime())?null:d.toISOString()}
 function cleanDescription(v:unknown):string{const s=txt(v);return s.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi," ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\s+/g," ").trim().slice(0,10000)}
 function errorText(e:unknown):string{if(e instanceof Error)return e.message;if(e&&typeof e==="object"){const o=e as Record<string,unknown>;const parts=[o.message,o.details,o.hint,o.code].filter(Boolean).map(String);return parts.join(" | ")||JSON.stringify(o)}return String(e)||"Unknown error"}
