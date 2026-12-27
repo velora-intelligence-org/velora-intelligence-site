@@ -16,7 +16,8 @@ begin
     if new.status <> 'verified' then
       raise exception 'A verified receipt cannot be downgraded; use a reversal or adjustment entry';
     end if;
-    if new.organization_id is distinct from old.organization_id
+    if new.id is distinct from old.id
+       or new.organization_id is distinct from old.organization_id
        or new.created_by is distinct from old.created_by
        or new.entry_type is distinct from old.entry_type
        or new.title is distinct from old.title
