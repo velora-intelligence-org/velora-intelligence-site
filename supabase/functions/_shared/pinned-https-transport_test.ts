@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
-import { parseHttpResponse } from "./pinned-https-transport.ts";
+import { fetchPinnedHttps, parseHttpResponse } from "./pinned-https-transport.ts";
 
 const encoder = new TextEncoder();
 const parse = (wire: string) => parseHttpResponse(encoder.encode(wire));
