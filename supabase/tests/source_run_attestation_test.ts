@@ -6,6 +6,14 @@ import {
   verifySourceRunManifestSignature,
   type SourceRunManifest,
 } from "../functions/_shared/source-run-attestation.ts";
+import {
+  canonicalTedFinalizationRequest,
+  canonicalWorldBankFinalizationRequest,
+  sha256FinalizationRequest,
+  type TedFinalizationRequest,
+  type WorldBankFinalizationRequest,
+  type CanonicalJson,
+} from "../functions/_shared/source-finalization-request.ts";
 
 const manifest: SourceRunManifest = {
   protocolVersion: "1",
@@ -126,4 +134,114 @@ Deno.test("multi-page digest uses ordered, length-prefixed raw response bytes", 
   let rejected = false;
   try { await sha256ResponsePages([]); } catch { rejected = true; }
   if (!rejected) throw new Error("Empty page list unexpectedly accepted");
+});
+
+
+const tedRequest: TedFinalizationRequest = {
+  source: "ted",
+  runId: "223e4567-e89b-42d3-a456-426614174000",
+  stateId: "523e4567-e89b-42d3-a456-426614174000",
+  leaseUpdatedAt: "2026-12-27T12:00:00.000Z",
+  iterationNextToken: "next-page-token",
+  pagesFetched: 2,
+  noticesFetched: 40,
+  firstTotalNoticeCount: 91,
+  iterationStatus: "running",
+  iterationCompletedAt: null,
+  fetchedCount: 40,
+  candidateCount: 35,
+  insertedCount: 20,
+  duplicateCount: 15,
+  rejectedCount: 5,
+  resultSummary: { z: true, nested: { beta: 2, alpha: 1 }, a: "summary" },
+};
+
+const worldBankRequest: WorldBankFinalizationRequest = {
+  source: "worldbank",
+  runId: "223e4567-e89b-42d3-a456-426614174000",
+  notices: [{ id: "OP123", title: "Road works", source_url: "https://projects.worldbank.org/example" }],
+  fetchedCount: 10,
+  candidateCount: 8,
+  insertedCount: 5,
+  duplicateCount: 3,
+  rejectedCount: 2,
+  resultSummary: { latest_window: true, page_size: 200 },
+};
+
+Deno.test("V2 TED request fingerprint binds every finalizer argument", async () => {
+  const baseline = canonicalTedFinalizationRequest(tedRequest);
+  const variants: TedFinalizationRequest[] = [
+    { ...tedRequest, iterationNextToken: "different-token" },
+    { ...tedRequest, pagesFetched: 3 },
+    { ...tedRequest, noticesFetched: 41 },
+    { ...tedRequest, firstTotalNoticeCount: 92 },
+    { ...tedRequest, iterationStatus: "completed" },
+    { ...tedRequest, iterationCompletedAt: "2026-12-27T12:01:00.000Z" },
+    { ...tedRequest, insertedCount: 19 },
+    { ...tedRequest, resultSummary: { z: true, changed: true } },
+  ];
+  for (const variant of variants) {
+    if (new TextDecoder().decode(canonicalTedFinalizationRequest(variant)) === new TextDecoder().decode(baseline)) {
+      throw new Error("Changed TED finalizer argument did not change canonical request bytes");
+    }
+  }
+  if (!/^[0-9a-f]{64}$/.test(await sha256FinalizationRequest(baseline))) {
+    throw new Error("TED request fingerprint is not lowercase SHA-256 hex");
+  }
+});
+
+Deno.test("V2 World Bank request fingerprint binds notices, counters and summary", () => {
+  const baseline = new TextDecoder().decode(canonicalWorldBankFinalizationRequest(worldBankRequest));
+  const variants: WorldBankFinalizationRequest[] = [
+    { ...worldBankRequest, notices: [{ id: "OP124" }] },
+    { ...worldBankRequest, fetchedCount: 11 },
+    { ...worldBankRequest, candidateCount: 9 },
+    { ...worldBankRequest, insertedCount: 4 },
+    { ...worldBankRequest, duplicateCount: 4 },
+    { ...worldBankRequest, rejectedCount: 3 },
+    { ...worldBankRequest, resultSummary: { latest_window: false, page_size: 200 } },
+  ];
+  for (const variant of variants) {
+    if (new TextDecoder().decode(canonicalWorldBankFinalizationRequest(variant)) === baseline) {
+      throw new Error("Changed World Bank finalizer argument did not change canonical request bytes");
+    }
+  }
+});
+
+Deno.test("V2 canonical JSON ignores object insertion order but preserves array order and null types", () => {
+  const a = canonicalWorldBankFinalizationRequest({
+    ...worldBankRequest, notices: [{ b: 2, a: 1 }, null, "null"],
+    resultSummary: { z: 1, a: { y: true, x: false } },
+  });
+  const b = canonicalWorldBankFinalizationRequest({
+    ...worldBankRequest, notices: [{ a: 1, b: 2 }, null, "null"],
+    resultSummary: { a: { x: false, y: true }, z: 1 },
+  });
+  if (new TextDecoder().decode(a) !== new TextDecoder().decode(b)) {
+    throw new Error("Object key insertion order changed canonical JSON");
+  }
+  const reordered = canonicalWorldBankFinalizationRequest({
+    ...worldBankRequest, notices: ["null", null, { a: 1, b: 2 }],
+    resultSummary: { a: { x: false, y: true }, z: 1 },
+  });
+  if (new TextDecoder().decode(a) === new TextDecoder().decode(reordered)) {
+    throw new Error("Array order must remain significant");
+  }
+});
+
+Deno.test("V2 canonical JSON rejects unsafe numeric and non-JSON values", () => {
+  let rejectedFraction = false;
+  try {
+    canonicalWorldBankFinalizationRequest({
+      ...worldBankRequest, resultSummary: { amount: 1.25 } as unknown as CanonicalJson,
+    });
+  } catch { rejectedFraction = true; }
+  if (!rejectedFraction) throw new Error("Fractional JSON number unexpectedly accepted");
+  let rejectedUndefined = false;
+  try {
+    canonicalWorldBankFinalizationRequest({
+      ...worldBankRequest, resultSummary: { absent: undefined } as unknown as CanonicalJson,
+    });
+  } catch { rejectedUndefined = true; }
+  if (!rejectedUndefined) throw new Error("Undefined JSON property unexpectedly accepted");
 });
