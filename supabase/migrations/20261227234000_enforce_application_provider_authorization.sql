@@ -3,6 +3,96 @@
 -- submission requires standing owner opt-in, a fresh verified-open opportunity,
 -- a tested adapter bound to the exact provider and URL, and explicit provider permission.
 -- Generic funding/procurement cases remain owner-approved and require the same adapter gates.
+-- Reconcile pre-existing application tasks conservatively without touching
+-- submitting/submission_unknown attempts. Authorized ordinary jobs remain
+-- eligible for automatic execution without a per-application approval step.
+UPDATE public.automation_jobs j
+SET status='queued',requires_human_approval=false,approved_by=NULL,approved_at=NULL,
+    approval_reason=NULL,locked_at=NULL,locked_by=NULL,
+    output=coalesce(j.output,'{}'::jsonb)||jsonb_build_object('execution_state','queued','submission_allowed',true),
+    updated_at=now()
+FROM public.job_applications a
+JOIN public.application_profiles p ON p.user_id=a.created_by
+JOIN public.sector_opportunities o ON o.id=coalesce(a.source_opportunity_id,a.opportunity_id)
+WHERE j.task_family='application_submission'
+  AND j.requires_human_approval=true
+  AND j.status IN ('queued','running','waiting_human')
+  AND coalesce(j.output->>'execution_state','') NOT IN ('submitting','submission_unknown')
+  AND a.id=(SELECT (x->>'entity_id')::uuid FROM jsonb_array_elements(j.input_refs) x WHERE x->>'entity_type'='job_application' LIMIT 1)
+  AND a.organization_id=j.organization_id AND a.created_by=j.created_by
+  AND p.auto_submit_enabled=true AND p.require_approval_for_portal=false
+  AND a.status='Ready for review' AND a.application_route='Permitted browser workflow'
+  AND a.submission_route_verified=true AND a.verified_submission_url ~* '^https://'
+  AND a.cv_document_id IS NOT NULL AND a.tailored_cv_draft IS NOT NULL
+  AND a.adapter_verified=true
+  AND a.adapter_verification_evidence->>'adapter_test_result'='passed'
+  AND nullif(btrim(a.portal_provider),'') IS NOT NULL
+  AND lower(coalesce(a.adapter_verification_evidence->>'provider_key',''))=lower(a.portal_provider)
+  AND lower(coalesce(a.adapter_verification_evidence #>> '{automation_permission,provider_key}',''))=lower(a.portal_provider)
+  AND a.adapter_verification_evidence->>'tested_submission_url'=a.verified_submission_url
+  AND a.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=a.verified_submission_url
+  AND CASE WHEN pg_input_is_valid(a.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
+    THEN (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' ELSE false END
+  AND CASE WHEN pg_input_is_valid(a.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
+    THEN (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' ELSE false END
+  AND a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
+  AND a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
+  AND length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
+  AND (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
+    OR length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,terms_clause}',''))>=20)
+  AND o.source_verified=true AND o.current_status_verification='verified_open'
+  AND o.current_status_checked_at>=now()-interval '7 days';
+
+-- Keep unverified, unsupported, stale or provider-mismatched applications as
+-- genuine exceptions; do not treat them as ordinary auto-submit work.
+UPDATE public.automation_jobs j
+SET status='waiting_human',locked_at=NULL,locked_by=NULL,
+    approval_reason='Manual exception: current-open status, exact provider permission, route or adapter verification is missing.',
+    output=coalesce(j.output,'{}'::jsonb)||jsonb_build_object('execution_state','human_checkpoint','submission_allowed',false),
+    updated_at=now()
+WHERE j.task_family='application_submission'
+  AND j.status IN ('queued','running')
+  AND coalesce(j.output->>'execution_state','') NOT IN ('submitting','submission_unknown')
+  AND NOT EXISTS (
+    SELECT 1 FROM public.job_applications a
+    JOIN public.application_profiles p ON p.user_id=a.created_by
+    JOIN public.sector_opportunities o ON o.id=coalesce(a.source_opportunity_id,a.opportunity_id)
+    WHERE a.id=(SELECT (x->>'entity_id')::uuid FROM jsonb_array_elements(j.input_refs) x WHERE x->>'entity_type'='job_application' LIMIT 1)
+      AND a.organization_id=j.organization_id AND a.created_by=j.created_by
+      AND p.auto_submit_enabled=true AND p.require_approval_for_portal=false
+      AND a.status='Ready for review' AND a.application_route='Permitted browser workflow'
+      AND a.submission_route_verified=true AND a.verified_submission_url ~* '^https://'
+      AND a.cv_document_id IS NOT NULL AND a.tailored_cv_draft IS NOT NULL
+      AND a.adapter_verified=true
+      AND a.adapter_verification_evidence->>'adapter_test_result'='passed'
+      AND nullif(btrim(a.portal_provider),'') IS NOT NULL
+      AND lower(coalesce(a.adapter_verification_evidence->>'provider_key',''))=lower(a.portal_provider)
+      AND lower(coalesce(a.adapter_verification_evidence #>> '{automation_permission,provider_key}',''))=lower(a.portal_provider)
+      AND a.adapter_verification_evidence->>'tested_submission_url'=a.verified_submission_url
+      AND a.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=a.verified_submission_url
+      AND CASE WHEN pg_input_is_valid(a.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
+        THEN (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' ELSE false END
+      AND CASE WHEN pg_input_is_valid(a.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
+        THEN (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' ELSE false END
+      AND a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
+      AND a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
+      AND length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
+      AND (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
+        OR length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,terms_clause}',''))>=20)
+      AND o.source_verified=true AND o.current_status_verification='verified_open'
+      AND o.current_status_checked_at>=now()-interval '7 days'
+  );
+
+-- Funding, tender and procurement submission cases remain owner-approved.
+UPDATE public.automation_jobs
+SET status='waiting_human',locked_at=NULL,locked_by=NULL,
+    approval_reason=coalesce(approval_reason,'Category-specific owner checkpoint required.'),
+    output=coalesce(output,'{}'::jsonb)||jsonb_build_object('execution_state','awaiting_human_approval'),
+    updated_at=now()
+WHERE task_family='submission_execution' AND requires_human_approval=true
+  AND approved_at IS NULL AND status IN ('queued','running')
+  AND coalesce(output->>'execution_state','') NOT IN ('submitting','submission_unknown');
+
 create or replace function public.velora_claim_browser_application_tasks(p_worker_id text,p_limit integer default 1)
 returns setof public.automation_jobs
 language plpgsql security definer set search_path=''
