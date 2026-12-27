@@ -183,6 +183,10 @@ Deno.serve(async (req) => {
     }, { headers: cors });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Import failed.";
+    if (sourceRunId && registryDb) await registryDb.from("sector_source_runs").update({
+      status: "failed", error_count: 1, error_summary: message.slice(0, 1000),
+      completed_at: new Date().toISOString()
+    }).eq("id", sourceRunId);
     return Response.json({ error: message }, { status: 502, headers: cors });
   }
 });
