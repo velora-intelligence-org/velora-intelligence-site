@@ -29,6 +29,11 @@ assert.match(migration, /s\.rights_status in \('open_data', 'permission_granted'
 assert.match(migration, /s\.access_mode = 'public_no_key'/);
 assert.match(migration, /s\.health_status = 'healthy'/);
 assert.match(migration, /s\.permitted_fields @> p_required_fields/);
+assert.match(migration, /s\.last_checked_at >= now\(\) - interval '7 days'/);
+assert.match(migration, /nullif\(trim\(s\.rate_limit_policy\), ''\) is not null/);
+assert.match(migration, /sector_source_runs/);
+assert.match(migration, /make_interval\(mins => greatest\(coalesce\(s\.refresh_interval_minutes, 60\), 1\)\)/);
+
 assert.match(reset, /set enabled = false,/);
 assert.match(sqlTest, /FAIL: missing source row passed preflight/);
 assert.match(sqlTest, /FAIL: disabled source passed preflight/);
