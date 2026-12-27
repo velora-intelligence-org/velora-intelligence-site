@@ -239,6 +239,7 @@ test("both submission consoles record portal confirmations only as unverified ca
     assert.ok(page.includes("confirmation_phrase"));
     assert.ok(page.includes("velora_confirm_submission_case_handoff") || page===consolePage);
     if(page===submissionHub){assert.ok(page.includes("Confirm I submitted this application"));assert.ok(page.includes("p_human_confirmed:true"));assert.ok(page.includes("window.confirm"));}
+    if(page===submissionHub)assert.ok(page.includes("provider receipt not independently verified"));
   }
 });
 
