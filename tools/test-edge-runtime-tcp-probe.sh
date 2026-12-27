@@ -22,8 +22,8 @@ cleanup() {
 }
 trap cleanup EXIT
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$TMP/ca.key" -out "$TMP/ca.crt" -days 1 -subj "/CN=Velora Runtime Probe CA" >/dev/null 2>&1
-openssl req -newkey rsa:2048 -nodes -keyout "$TMP/server.key" -out "$TMP/server.csr" -subj "/CN=source.test" >/dev/null 2>&1
-printf "subjectAltName=DNS:source.test\nextendedKeyUsage=serverAuth\n" > "$TMP/ext.cnf"
+openssl req -newkey rsa:2048 -nodes -keyout "$TMP/server.key" -out "$TMP/server.csr" -subj "/CN=source.example.com" >/dev/null 2>&1
+printf "subjectAltName=DNS:source.example.com\nextendedKeyUsage=serverAuth\n" > "$TMP/ext.cnf"
 openssl x509 -req -in "$TMP/server.csr" -CA "$TMP/ca.crt" -CAkey "$TMP/ca.key" -CAcreateserial -out "$TMP/server.crt" -days 1 -extfile "$TMP/ext.cnf" >/dev/null 2>&1
 TLS_KEY="$TMP/server.key" TLS_CERT="$TMP/server.crt" TLS_PORT="$TLS_PORT" node "$ROOT/supabase/tests/edge-runtime-tcp-probe/tls-server.mjs" >"$TMP/tls.log" 2>&1 &
 TLS_PID=$!
@@ -37,6 +37,7 @@ RUNTIME_ID="velora-edge-runtime-tcp-probe-$RANDOM"
 # registry returned "Data limit exceeded" in GitHub Actions before the probe ran.
 docker run -d --rm --name "$RUNTIME_ID" --network host \
   -v "$ROOT/supabase/tests/edge-runtime-tcp-probe:/probe:ro" \
+  -v "$ROOT/supabase/functions:/functions:ro" \
   supabase/edge-runtime:v1.84.1 start --main-service /probe/main --port "$RUNTIME_PORT" >/dev/null
 READY=0
 for _ in $(seq 1 60); do
@@ -53,11 +54,11 @@ import fs from "node:fs";
 const [runtimePort, tlsPort, caPath] = process.argv.slice(2);
 const base = `http://127.0.0.1:${runtimePort}/`;
 const caCert = fs.readFileSync(caPath, "utf8");
-async function probe(tlsHostname) {
+async function probe(tlsHostname, mode = "direct", dnsMode = "normal") {
   const response = await fetch(base, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ port: Number(tlsPort), caCert, tlsHostname }),
+    body: JSON.stringify({ port: Number(tlsPort), caCert, tlsHostname, mode, dnsMode }),
   });
   const body = await response.text();
   let data;
@@ -66,11 +67,30 @@ async function probe(tlsHostname) {
   }
   return { response, data };
 }
-const positive = await probe("source.test");
-if (!positive.response.ok || positive.data.ok !== true || positive.data.tlsHostname !== "source.test") {
+const positive = await probe("source.example.com");
+if (!positive.response.ok || positive.data.ok !== true || positive.data.tlsHostname !== "source.example.com") {
   throw new Error("Supabase Edge Runtime valid TLS hostname probe failed: " + JSON.stringify(positive.data));
 }
-const negative = await probe("wrong.test");
+const negative = await probe("wrong.example.com");
+const pinnedPositive = await probe("source.example.com", "pinned-transport");
+if (!pinnedPositive.response.ok || pinnedPositive.data.ok !== true ||
+    pinnedPositive.data.connectionTargets?.[0] !== "8.8.8.8:443" ||
+    pinnedPositive.data.resolverCalls?.join(",") !== "A,AAAA") {
+  throw new Error("Pinned HTTPS transport failed in Supabase Edge Runtime: " + JSON.stringify(pinnedPositive.data));
+}
+const pinnedNegative = await probe("wrong.example.com", "pinned-transport");
+if (pinnedNegative.response.status !== 500 || pinnedNegative.data.ok !== false ||
+    !/certificate|hostname|name|peer/i.test(String(pinnedNegative.data.error ?? ""))) {
+  throw new Error("Pinned HTTPS transport did not reject TLS hostname mismatch: " + JSON.stringify(pinnedNegative.data));
+}
+const mixedDns = await probe("source.example.com", "pinned-transport", "mixed");
+if (mixedDns.response.status !== 500 || mixedDns.data.blockedBeforeConnect !== true) {
+  throw new Error("Pinned HTTPS transport did not block mixed public/private DNS answers: " + JSON.stringify(mixedDns.data));
+}
+const resolverFailure = await probe("source.example.com", "pinned-transport", "resolver-error");
+if (resolverFailure.response.status !== 500 || resolverFailure.data.blockedBeforeConnect !== true) {
+  throw new Error("Pinned HTTPS transport did not fail closed on DNS resolver error: " + JSON.stringify(resolverFailure.data));
+}
 if (negative.response.status !== 500 || negative.data.ok !== false ||
     !/certificate|hostname|name|peer/i.test(String(negative.data.error ?? ""))) {
   throw new Error("Supabase Edge Runtime did not clearly reject TLS hostname mismatch: " + JSON.stringify(negative.data));
