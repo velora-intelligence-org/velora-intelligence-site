@@ -84,8 +84,8 @@ assert.deepEqual(canadaBuysFixture.permitted_fields, ["notice_title", "buyer", "
 assert.equal(canadaBuysFixture.rights_status, "open_data");
 assert.match(canadaBuysCsv, /assertGlobalSourceIntakeAllowed/);
 assert.match(canadaBuysCsv, /assertScheduledSourceAllowed/);
-const csvIntakeGate = canadaBuysCsv.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,SOURCE_NAME,CSV_URL");
-const csvRightsGate = canadaBuysCsv.indexOf("assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL");
+const csvIntakeGate = canadaBuysCsv.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,INTAKE_SOURCE_NAME,CSV_URL");
+const csvRightsGate = canadaBuysCsv.indexOf("assertScheduledSourceAllowed(db,ORG_ID,REGISTRY_SOURCE_NAME,CSV_URL,REGISTRY_PERMITTED_FIELDS");
 const csvFetch = canadaBuysCsv.indexOf("res=await fetch(CSV_URL");
 assert.ok(csvIntakeGate >= 0 && csvRightsGate > csvIntakeGate && csvFetch > csvRightsGate,
   "Scheduled CanadaBuys CSV connector must pass both intake and registry authorization before fetch");
