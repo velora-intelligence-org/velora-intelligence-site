@@ -292,4 +292,39 @@ begin
 end
 $immutable$;
 
+insert into public.sector_source_runs(
+ id,organization_id,source_registry_id,source_name,importer_key,status,started_at
+) values (
+ '523e4567-e89b-42d3-a456-426614174000',
+ 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
+ null,
+ 'USTDA public trade leads','ustda','running',
+ pg_catalog.clock_timestamp() - interval '1 minute'
+);
+
+do $legacy_importer_success$
+begin
+  update public.sector_source_runs
+     set status='succeeded', fetched_count=3, candidate_count=2,
+         inserted_count=1, duplicate_count=1, rejected_count=1,
+         error_count=0, completed_at=pg_catalog.clock_timestamp(),
+         result_summary='{"legacy_path_test":true}'::jsonb
+   where id='523e4567-e89b-42d3-a456-426614174000';
+
+  if not found or (select status from public.sector_source_runs
+                    where id='523e4567-e89b-42d3-a456-426614174000') <> 'succeeded' then
+    raise exception 'non-attested USTDA legacy success path was unexpectedly blocked';
+  end if;
+
+  begin
+    update public.sector_source_runs
+       set inserted_count=2
+     where id='523e4567-e89b-42d3-a456-426614174000';
+    raise exception 'successful legacy source run was mutable';
+  exception when sqlstate '55000' then
+    null;
+  end;
+end
+$legacy_importer_success$;
+
 rollback;
