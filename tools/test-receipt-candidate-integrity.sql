@@ -110,14 +110,14 @@ BEGIN
   IF (SELECT execution_state FROM public.job_applications WHERE id='30000000-0000-0000-0000-000000000001')<>'receipt_candidate' THEN RAISE EXCEPTION 'browser candidate state not persisted'; END IF;
   IF (SELECT status FROM public.job_applications WHERE id='30000000-0000-0000-0000-000000000001')<>'Ready for review' THEN RAISE EXCEPTION 'browser report marked application submitted'; END IF;
 END $$;
-DO $$
+DO $submission_candidate$
 DECLARE result jsonb;
 BEGIN
   result:=public.velora_report_submission_task('60000000-0000-0000-0000-000000000001','worker-b','receipt_candidate',
     '{"confirmation_reference":"candidate-456"}'::jsonb);
   IF result->>'receipt_verified'<>'false' THEN RAISE EXCEPTION 'submission receipt candidate was not marked unverified'; END IF;
   IF (SELECT status FROM public.velora_submission_cases WHERE id='40000000-0000-0000-0000-000000000001')<>'receipt_candidate' THEN RAISE EXCEPTION 'submission candidate status not persisted'; END IF;
-END $;
+END $submission_candidate$;
 
 -- A second workspace member cannot attest submission for another user's case.
 SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
