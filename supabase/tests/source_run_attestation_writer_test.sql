@@ -60,6 +60,68 @@ begin
 end
 $forged$;
 
+do $signed_negative_cases$
+declare
+  v_fields text[] := array[
+    '1','test-key-2026-01','fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
+    '123e4567-e89b-42d3-a456-426614174000','223e4567-e89b-42d3-a456-426614174000',
+    'ted','TED Europe public procurement Search API',
+    'https://api.ted.europa.eu/v3/notices/search','ted-notices-v1',repeat('a',64),
+    '1798286400000','1798286403000','200','10','10','8','5','3','2','0',
+    'abcdefghijklmnopqrstuv'
+  ];
+begin
+  v_fields[8] := 'https://example.com/api';
+  begin
+    perform public.record_source_run_attestation(v_fields,'b52d838e0d15b0ca122ace74df3d099ebc394b20da0cfc15395fedc6efc16592');
+    raise exception 'signed but unapproved endpoint was accepted';
+  exception when insufficient_privilege then null;
+  end;
+
+  v_fields[8] := 'https://api.ted.europa.eu/v3/notices/search';
+  v_fields[3] := 'fe577b61-ce5a-4a47-9663-32cf9a19b2d8';
+  begin
+    perform public.record_source_run_attestation(v_fields,'ca13bc0baaed3f5d32476bca047fc1328eec8ed0d6947701e32ae14b005a5408');
+    raise exception 'signed cross-tenant manifest was accepted';
+  exception when sqlstate '55000' then null;
+  end;
+
+  v_fields[3] := 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7';
+  v_fields[4] := '323e4567-e89b-42d3-a456-426614174000';
+  begin
+    perform public.record_source_run_attestation(v_fields,'36aeed83574da356872189599199693d9991eb557890fe138cce3fafb4deb408');
+    raise exception 'signed mismatched registry identity was accepted';
+  exception when sqlstate '55000' then null;
+  end;
+
+  v_fields[4] := '123e4567-e89b-42d3-a456-426614174000';
+  v_fields[11] := '1798200000000';
+  v_fields[12] := '1798200003000';
+  begin
+    perform public.record_source_run_attestation(v_fields,'4001622a8b10d45cbd56cb4d1d1239dbf829b7e6e4ab71c0975fc7247db43201');
+    raise exception 'stale signed manifest was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+
+  v_fields[11] := '1798286400000';
+  v_fields[12] := '1798286403000';
+  v_fields[13] := '503';
+  begin
+    perform public.record_source_run_attestation(v_fields,'5f1eee86d697c4cd7d685d0908d84d626be9fadeee3736f168dbe07762cf239c');
+    raise exception 'non-2xx signed response was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+
+  v_fields[13] := '200';
+  v_fields[16] := '4';
+  begin
+    perform public.record_source_run_attestation(v_fields,'5908aa667184b6268454df37f4299c71e27ea54f0f7d60bff340b8828af83afa');
+    raise exception 'inconsistent signed outcome counts were accepted';
+  exception when invalid_parameter_value then null;
+  end;
+end
+$signed_negative_cases$;
+
 select public.record_source_run_attestation(
   array[
     '1','test-key-2026-01','fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
