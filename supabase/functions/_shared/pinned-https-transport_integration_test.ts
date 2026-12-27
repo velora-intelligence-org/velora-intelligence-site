@@ -99,7 +99,7 @@ Deno.test("idle read timeout closes the TLS socket and rejects the request", asy
 Deno.test("redirect responses are returned and are not followed", async () => {
   const socket = fakeSocket();
   const wire = encoder.encode(
-    "HTTP/1.1 302 Found\\r\\nLocation: https://other.example/path\\r\\nContent-Length: 0\\r\\n\\r\\n",
+    "HTTP/1.1 302 Found\r\nLocation: https://other.example/path\r\nContent-Length: 0\r\n\r\n",
   );
   let delivered = false;
   const tls = fakeTls(async (buffer) => {
