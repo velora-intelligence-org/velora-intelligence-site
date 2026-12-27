@@ -120,7 +120,12 @@ export default {
     const all = rows || [];
     const checkable = all.filter((row: any) => CHECKABLE_ACCESS_MODES.has(String(row.access_mode)) && Array.isArray(row.permitted_fields) && row.permitted_fields.length > 0);
     const selected = checkable.slice(0, limit);
-    const skippedManual = all.filter((row: any) => row.access_mode === "manual").length;
+    const { count: skippedManual } = await db.from("sector_source_registry")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", ORG_ID)
+      .eq("access_mode", "manual")
+      .eq("enabled", false)
+      .eq("health_status", "not_tested");
     const skippedAuth = all.filter((row: any) => ["api_key_required", "oauth_required", "licensed"].includes(String(row.access_mode))).length;
     const results: any[] = [];
     let cursor = 0;
@@ -154,7 +159,7 @@ export default {
       degraded: results.filter((x) => x.outcome === "degraded").length,
       auth_required: results.filter((x) => x.outcome === "auth_required").length,
       manual_sources_probed: 0,
-      skipped_manual_only: skippedManual,
+      skipped_manual_only: skippedManual ?? 0,
       skipped_authorized_or_licensed: skippedAuth,
       remaining_public_no_key_not_tested: Math.max(0, checkable.length - selected.length),
       enabled_sources_changed: 0,
