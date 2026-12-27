@@ -55,26 +55,64 @@ function compareUtf8(a: string, b: string): number {
   return aa.length - bb.length;
 }
 
+function canonicalString(value: string): string {
+  if (value.includes("\\u0000")) throw new Error("Canonical JSON strings cannot contain U+0000");
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) {
+        throw new Error("Canonical JSON strings cannot contain unpaired UTF-16 surrogates");
+      }
+      i++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      throw new Error("Canonical JSON strings cannot contain unpaired UTF-16 surrogates");
+    }
+  }
+  return JSON.stringify(value);
+}
+
 function canonicalJson(value: CanonicalJson, depth = 0): string {
   if (depth > 64) throw new Error("Canonical JSON nesting exceeds 64 levels");
   if (value === null) return "null";
   if (typeof value === "boolean") return value ? "true" : "false";
-  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "string") return canonicalString(value);
   if (typeof value === "number") {
     if (!Number.isSafeInteger(value)) throw new Error("Canonical JSON numbers must be safe integers");
     return String(value);
   }
   if (Array.isArray(value)) {
-    return "[" + value.map((item) => canonicalJson(item, depth + 1)).join(",") + "]";
+    const ownKeys = Reflect.ownKeys(value);
+    if (ownKeys.some((key) => typeof key !== "string" || key !== "length" && !/^(0|[1-9][0-9]*)$/.test(key))) {
+      throw new Error("Canonical JSON arrays cannot contain symbols or non-index properties");
+    }
+    const items: string[] = [];
+    for (let i = 0; i < value.length; i++) {
+      if (!Object.prototype.hasOwnProperty.call(value, i)) {
+        throw new Error("Canonical JSON arrays cannot contain sparse elements");
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(i));
+      if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+        throw new Error("Canonical JSON arrays must contain ordinary data elements");
+      }
+      items.push(canonicalJson(descriptor.value as CanonicalJson, depth + 1));
+    }
+    return "[" + items.join(",") + "]";
   }
   if (typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) {
     throw new Error("Canonical JSON accepts only plain objects, arrays and JSON primitives");
   }
-  const keys = Object.keys(value).sort(compareUtf8);
+  const ownKeys = Reflect.ownKeys(value);
+  if (ownKeys.some((key) => typeof key !== "string")) {
+    throw new Error("Canonical JSON objects cannot contain symbol keys");
+  }
+  const keys = (ownKeys as string[]).sort(compareUtf8);
   return "{" + keys.map((key) => {
-    const item = value[key];
-    if (item === undefined) throw new Error("Canonical JSON does not permit undefined values");
-    return JSON.stringify(key) + ":" + canonicalJson(item, depth + 1);
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+      throw new Error("Canonical JSON objects must contain ordinary enumerable data properties");
+    }
+    return canonicalString(key) + ":" + canonicalJson(descriptor.value as CanonicalJson, depth + 1);
   }).join(",") + "}";
 }
 
