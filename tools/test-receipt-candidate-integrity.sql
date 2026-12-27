@@ -1,0 +1,88 @@
+-- Isolated PostgreSQL 17 integration test for receipt-candidate integrity.
+\set ON_ERROR_STOP on
+DO $$ BEGIN CREATE ROLE anon NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE authenticated NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE service_role NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+CREATE SCHEMA IF NOT EXISTS private;
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
+AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+GRANT USAGE ON SCHEMA auth,private,public TO authenticated;
+GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
+
+CREATE TABLE public.organization_members(organization_id uuid NOT NULL,user_id uuid NOT NULL);
+CREATE TABLE public.automation_jobs(
+ id uuid PRIMARY KEY,task_family text NOT NULL,status text NOT NULL,locked_by text,
+ organization_id uuid NOT NULL,input_refs jsonb NOT NULL DEFAULT '[]',locked_at timestamptz,
+ completed_at timestamptz,output jsonb,updated_at timestamptz
+);
+CREATE TABLE public.job_applications(
+ id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
+ submitted_at timestamptz,submission_reference text,submission_evidence_url text,
+ execution_state text,execution_last_report jsonb,execution_last_error text,updated_at timestamptz
+);
+CREATE TABLE public.velora_submission_cases(
+ id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
+ application_type text NOT NULL,execution_report jsonb,execution_error text,
+ submission_reference text,submission_evidence_url text,submitted_at timestamptz,updated_at timestamptz,
+ CONSTRAINT velora_submission_cases_status_check CHECK(status IN
+ ('draft','ready_for_review','queued','claimed','filled_waiting_review','human_checkpoint',
+  'submission_unknown','receipt_detected','submitted','withdrawn'))
+);
+CREATE TABLE public.automation_job_events(
+ organization_id uuid,job_id uuid,actor_id uuid,event_type text,message text,details jsonb
+);
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.organization_members,public.automation_jobs,
+ public.job_applications,public.velora_submission_cases,public.automation_job_events TO authenticated;
+
+INSERT INTO public.organization_members VALUES
+('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001');
+INSERT INTO public.job_applications(id,organization_id,created_by,status,execution_state)
+VALUES('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
+'20000000-0000-0000-0000-000000000001','Ready for review','ready');
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type)
+VALUES('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
+'20000000-0000-0000-0000-000000000001','human_checkpoint','job');
+INSERT INTO public.automation_jobs(id,task_family,status,locked_by,organization_id,input_refs)
+VALUES
+('50000000-0000-0000-0000-000000000001','application_submission','running','worker-a',
+'10000000-0000-0000-0000-000000000001',
+'[{"entity_type":"job_application","entity_id":"30000000-0000-0000-0000-000000000001"}]'),
+('60000000-0000-0000-0000-000000000001','submission_execution','running','worker-b',
+'10000000-0000-0000-0000-000000000001',
+'[{"entity_type":"submission_case","entity_id":"40000000-0000-0000-0000-000000000001"}]');
+
+\ir ../supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
+DO $$
+BEGIN
+  BEGIN UPDATE public.job_applications SET execution_state='receipt_detected' WHERE id='30000000-0000-0000-0000-000000000001'; RAISE EXCEPTION 'forged application receipt state unexpectedly succeeded'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN UPDATE public.job_applications SET execution_last_report='{"forged":true}'::jsonb WHERE id='30000000-0000-0000-0000-000000000001'; RAISE EXCEPTION 'forged application report unexpectedly succeeded'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN UPDATE public.job_applications SET submission_reference='forged-reference' WHERE id='30000000-0000-0000-0000-000000000001'; RAISE EXCEPTION 'forged application receipt unexpectedly succeeded'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN UPDATE public.velora_submission_cases SET status='submitted' WHERE id='40000000-0000-0000-0000-000000000001'; RAISE EXCEPTION 'forged case status unexpectedly succeeded'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN UPDATE public.velora_submission_cases SET submission_reference='forged-reference' WHERE id='40000000-0000-0000-0000-000000000001'; RAISE EXCEPTION 'forged case receipt unexpectedly succeeded'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.velora_report_browser_application_task('50000000-0000-0000-0000-000000000001','worker-a','{}'::jsonb,'receipt_detected'); RAISE EXCEPTION 'browser RPC accepted receipt_detected'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.velora_report_submission_task('60000000-0000-0000-0000-000000000001','worker-b','receipt_detected','{}'::jsonb); RAISE EXCEPTION 'submission RPC accepted receipt_detected'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+END $$;
+
+DO $$
+DECLARE result jsonb;
+BEGIN
+  result:=public.velora_report_browser_application_task('50000000-0000-0000-0000-000000000001','worker-a',
+    '{"confirmation_reference":"candidate-123"}'::jsonb,'receipt_candidate');
+  IF result->>'receipt_verified'<>'false' THEN RAISE EXCEPTION 'browser receipt candidate was not marked unverified'; END IF;
+  IF (SELECT execution_state FROM public.job_applications WHERE id='30000000-0000-0000-0000-000000000001')<>'receipt_candidate' THEN RAISE EXCEPTION 'browser candidate state not persisted'; END IF;
+  IF (SELECT status FROM public.job_applications WHERE id='30000000-0000-0000-0000-000000000001')<>'Ready for review' THEN RAISE EXCEPTION 'browser report marked application submitted'; END IF;
+END $$;
+DO $$
+DECLARE result jsonb;
+BEGIN
+  result:=public.velora_report_submission_task('60000000-0000-0000-0000-000000000001','worker-b','receipt_candidate',
+    '{"confirmation_reference":"candidate-456"}'::jsonb);
+  IF result->>'receipt_verified'<>'false' THEN RAISE EXCEPTION 'submission receipt candidate was not marked unverified'; END IF;
+  IF (SELECT status FROM public.velora_submission_cases WHERE id='40000000-0000-0000-0000-000000000001')<>'receipt_candidate' THEN RAISE EXCEPTION 'submission candidate status not persisted'; END IF;
+END $$;
+RESET ROLE;
+SELECT 'receipt candidate integrity integration tests passed' AS result;
