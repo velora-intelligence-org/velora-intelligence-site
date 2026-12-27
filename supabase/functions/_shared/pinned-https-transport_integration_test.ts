@@ -121,3 +121,39 @@ Deno.test("redirect responses are returned and are not followed", async () => {
   assertEquals(response.headers.get("location"), "https://other.example/path");
   assertEquals(connectCalls, 1);
 });
+
+
+Deno.test("connection timeout closes a socket that resolves after the deadline", async () => {
+  let lateSocket: ReturnType<typeof fakeSocket> | undefined;
+  await assertRejects(
+    () => fetchPinnedHttps("https://source.example.com/data", "*/*", {
+      resolveDns: publicResolver,
+      connect: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 3_100));
+        lateSocket = fakeSocket();
+        return lateSocket;
+      },
+      startTls: async () => {
+        throw new Error("TLS must not start after a connect timeout");
+      },
+    }),
+    Error,
+    "connect timeout",
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assertEquals(lateSocket?.closed, true);
+});
+
+Deno.test("TLS handshake timeout closes the underlying TCP socket", async () => {
+  const socket = fakeSocket();
+  await assertRejects(
+    () => fetchPinnedHttps("https://source.example.com/data", "*/*", {
+      resolveDns: publicResolver,
+      connect: async () => socket,
+      startTls: async () => new Promise<Deno.TlsConn>(() => {}),
+    }),
+    Error,
+    "TLS handshake timeout",
+  );
+  assertEquals(socket.closed, true);
+});
