@@ -104,3 +104,16 @@ The ledger stores versions and names; it does not expose historical SQL bodies o
 The read-only production snapshot materially improves knowledge of the **current** four-table schema: column types, defaults, constraint/index/policy counts and active triggers are now observed directly. However, the historical DDL provenance remains incomplete and several migration timestamp/path discrepancies are now explicit.
 
 **Current production catalog: observed. Historical migration replay: not yet reproducible.** Before PostgreSQL integration testing, recover authoritative applied SQL for the baseline and manual-script migrations, reconcile the timestamp discrepancies, and produce a dependency-ordered migration set. This work did not change the database.
+
+
+## Additional historical Git recovery pass (2026-12-27)
+
+A targeted Git-history search found commit `447484049c709d879c0f29588bed24c877ec0752`, titled **“Add unified 17-sector opportunity and revenue engine”** (16 December 2026). Inspection of the commit diff and its parent tree establishes:
+
+- The commit adds only `global-sector-revenue-engine.html`; it does not add SQL or a migration. Its title therefore must not be treated as evidence that it introduced the production tables.
+- The parent tree contains `backend/supabase/opportunity-desk.sql`, but that script creates the separate legacy `public.opportunities` table. It does not create `public.sector_opportunities` or `public.sector_source_registry`.
+- The `recovery/global-opportunity-framework` branch contains `backend/supabase/global-opportunity-metadata.sql` and `backend/supabase/expand_sector_source_geographic_coverage.sql`. Inspection confirms these are `ALTER TABLE` extensions of already-existing tables; neither creates the missing baseline tables.
+- The recovery branch's timestamped migration tree includes later opportunity evidence, application-linking and workflow migrations, but no baseline migration creating `sector_opportunities` or `sector_source_registry`.
+- A repository-wide targeted search for the original `CREATE TABLE public.sector_opportunities` and `CREATE TABLE public.sector_source_registry` statements did not locate an authoritative baseline. A test fixture does define a simplified `sector_opportunities` table, but remains test-only evidence and is not promoted to production provenance.
+
+This pass therefore **does not close the baseline DDL gap**. The most useful next recovery source is an authoritative Supabase schema-only backup/export or the exact SQL artifact retained by the original migration author/runner. Until such evidence is obtained, keep the replay blocked and do not synthesize a baseline from current catalog state or test fixtures.
