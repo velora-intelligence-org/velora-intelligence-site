@@ -44,15 +44,27 @@ async function resolveAndPin(hostname: string, deadline: number): Promise<string
   if (/^[0-9.]+$/.test(host) || host.includes(":")) {
     throw new Error("Malformed or non-global IP literal blocked.");
   }
-  if (!host || host === "localhost" || /\.(localhost|local|internal|test)$/.test(host)) {
+  const dnsName = host.replace(/\.$/, "").toLowerCase();
+  if (!dnsName || dnsName === "localhost" || /\.(localhost|local|internal|test)$/.test(dnsName)) {
     throw new Error("Reserved hostname blocked.");
   }
 
   const answers: string[] = [];
-  try { answers.push(...await Deno.resolveDns(host, "A")); } catch { /* try AAAA */ }
-  try { answers.push(...await Deno.resolveDns(host, "AAAA")); } catch { /* validated below */ }
+  try {
+    answers.push(...await within(
+      Deno.resolveDns(dnsName, "A"),
+      Math.min(1_500, remaining(deadline, "DNS A lookup")),
+      "DNS A lookup",
+    ));
+  } catch { /* try AAAA; the combined empty set fails closed */ }
+  try {
+    answers.push(...await within(
+      Deno.resolveDns(dnsName, "AAAA"),
+      Math.min(1_500, remaining(deadline, "DNS AAAA lookup")),
+      "DNS AAAA lookup",
+    ));
+  } catch { /* the combined empty set fails closed */ }
   const normalized = assertAllDnsAnswersGloballyRoutable(answers);
-  // The socket receives a numeric address, so it cannot perform another DNS lookup.
   return normalized[0];
 }
 
@@ -195,13 +207,19 @@ export async function fetchPinnedHttps(url: string, accept: string): Promise<Res
     throw new Error("Only credential-free standard HTTPS destinations are supported.");
   }
   const originalHost = parsed.hostname;
-  const pinnedIp = await resolveAndPin(originalHost);
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+  const pinnedIp = await resolveAndPin(originalHost, deadline);
   let socket: Deno.Conn | undefined;
   let tls: Deno.TlsConn | undefined;
   try {
     const connectPromise = Deno.connect({ hostname: pinnedIp, port: 443, transport: "tcp" });
-    socket = await within(connectPromise, Math.min(CONNECT_TIMEOUT_MS, remaining(deadline, "connect")), "connect");
+    try {
+      socket = await within(connectPromise, Math.min(CONNECT_TIMEOUT_MS, remaining(deadline, "connect")), "connect");
+    } catch (error) {
+      // Deno.connect has no AbortSignal; close any socket that resolves late.
+      void connectPromise.then((lateSocket) => lateSocket.close()).catch(() => {});
+      throw error;
+    }
     tls = await within(
       Deno.startTls(socket, { hostname: hostForSocket(originalHost), alpnProtocols: ["http/1.1"] }),
       Math.min(TLS_TIMEOUT_MS, remaining(deadline, "TLS")),
