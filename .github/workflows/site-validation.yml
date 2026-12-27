@@ -279,5 +279,5 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Verify pinned TCP and hostname-verified TLS inside Supabase Edge Runtime
+      - name: Verify DNS-pinned HTTPS, hostname verification and fail-closed DNS inside Supabase Edge Runtime
         run: bash tools/test-edge-runtime-tcp-probe.sh
