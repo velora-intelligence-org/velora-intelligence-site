@@ -193,6 +193,15 @@ begin
       where id='223e4567-e89b-42d3-a456-426614174000') <> 'succeeded' then
     raise exception 'matching signed evidence did not permit successful finalization';
   end if;
+
+  begin
+    update public.sector_source_runs
+       set inserted_count = 6
+     where id='223e4567-e89b-42d3-a456-426614174000';
+    raise exception 'successful source-run outcome counters were mutable';
+  exception when sqlstate '55000' then
+    null;
+  end;
 end
 $success_guard$;
 
