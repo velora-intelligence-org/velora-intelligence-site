@@ -70,7 +70,7 @@ export function validateRegistryCsv(csv, registry) {
   const seen = new Set();
   for (let i = 1; i < rows.length; i++) {
     if (rows[i].length !== headers.length) throw new Error(`${registry.id}: row ${i + 1} has ${rows[i].length} columns; expected ${headers.length}.`);
-    const prefixes = rows[i][prefixIndex].split(",").map((value) => value.trim()).filter(Boolean);
+    const prefixes = rows[i][prefixIndex].split(",").map((value) => value.trim().replace(/\\s+\\[\\d+\\]$/, "")).filter(Boolean);
     if (prefixes.length === 0) throw new Error(`${registry.id}: empty prefix at row ${i + 1}.`);
     for (const prefix of prefixes) {
       if (!validCidr(prefix, registry.family)) throw new Error(`${registry.id}: invalid IPv${registry.family} CIDR at row ${i + 1}: ${prefix}`);
