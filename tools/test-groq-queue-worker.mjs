@@ -71,5 +71,8 @@ test("prepared drafts continue to automated checks; human intervention is limite
  assert.match(source,/organization_members/);
  assert.match(source,/auto_prepare_enabled/);
  assert.match(source,/OWNER_DISABLED_PREPARATION/);
+ const deferredQueueTransitions=source.match(/status: "queued",\\s*available_at: "2099-12-31T23:59:59\\.000Z"/g)||[];
+ assert.equal(deferredQueueTransitions.length,2,"source-verification and owner-opt-out deferrals must release the claim back to queued");
+
 
 });
