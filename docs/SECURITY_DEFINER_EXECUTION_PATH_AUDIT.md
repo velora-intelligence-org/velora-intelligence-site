@@ -147,3 +147,14 @@ Both report functions accept `receipt_detected` when the caller supplies a non-e
 
 The browser claim RPC requires a signed-in user, an enabled/online application profile, a member organization, a user-owned application, a verified route, and a linked CV. It caps the claim batch at three and excludes already uncertain/submitting execution states. It seeds `submission_allowed=false`. The corresponding report RPC requires the application to be owned by the caller and treats `submission_unknown` as non-retryable. These are positive controls; they do not remove the heartbeat gap above.
 
+
+
+## Isolated heartbeat regression fixture
+
+Added `supabase/tests/security_definer_heartbeat_ownership_test.sql` and workflow `.github/workflows/security-definer-heartbeat-ownership-contract.yml` on this branch. The fixture creates disposable roles, minimal organization/job tables, a test `auth.uid()` implementation and two SECURITY DEFINER heartbeat predicates inside a transaction. It asserts that:
+- a second member of the same organization can read the first member's worker ID under the member SELECT policy;
+- the current production predicate's authorization shape accepts that second member's heartbeat;
+- a claimant-bound predicate rejects the second member and accepts the actual claimant.
+
+This is an isolated contract fixture that reproduces the observed predicate shape. It is not a test against production DDL or the live Supabase project, and it does not prove a production exploit. The environment used for this audit has no local PostgreSQL client or Docker runtime, so the fixture has **not** been executed locally. The GitHub Actions workflow was added to run it on PostgreSQL 17; no workflow run has yet been observed for the latest commit.
+
