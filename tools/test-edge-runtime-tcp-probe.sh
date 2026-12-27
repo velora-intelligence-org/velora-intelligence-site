@@ -6,8 +6,17 @@ TLS_PORT=19443
 RUNTIME_PORT=19000
 TLS_PID=""
 RUNTIME_ID=""
+PROBE_PASSED=0
 cleanup() {
-  if [[ -n "$RUNTIME_ID" ]]; then docker rm -f "$RUNTIME_ID" >/dev/null 2>&1 || true; fi
+  if [[ -n "$RUNTIME_ID" ]]; then
+    if [[ "$PROBE_PASSED" != "1" ]]; then
+      echo "=== Supabase Edge Runtime container logs ===" >&2
+      docker logs "$RUNTIME_ID" >&2 || true
+      echo "=== TLS test server logs ===" >&2
+      cat "$TMP/tls.log" >&2 || true
+    fi
+    docker rm -f "$RUNTIME_ID" >/dev/null 2>&1 || true
+  fi
   if [[ -n "$TLS_PID" ]]; then kill "$TLS_PID" >/dev/null 2>&1 || true; fi
   rm -rf "$TMP"
 }
@@ -29,10 +38,16 @@ RUNTIME_ID="velora-edge-runtime-tcp-probe-$RANDOM"
 docker run -d --rm --name "$RUNTIME_ID" --network host \
   -v "$ROOT/supabase/tests/edge-runtime-tcp-probe:/probe:ro" \
   supabase/edge-runtime:v1.84.1 start --main-service /probe/main --port "$RUNTIME_PORT" >/dev/null
+READY=0
 for _ in $(seq 1 60); do
-  code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$RUNTIME_PORT/" || true); if [[ "$code" == "405" ]]; then break; fi
+  code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$RUNTIME_PORT/" || true)
+  if [[ "$code" == "405" ]]; then READY=1; break; fi
   sleep 1
 done
+if [[ "$READY" != "1" ]]; then
+  echo "Supabase Edge Runtime did not become ready on port $RUNTIME_PORT" >&2
+  exit 1
+fi
 node --input-type=module - "$RUNTIME_PORT" "$TLS_PORT" "$TMP/ca.crt" <<'NODE'
 import fs from "node:fs";
 const [runtimePort, tlsPort, caPath] = process.argv.slice(2);
@@ -41,9 +56,14 @@ const response = await fetch(`http://127.0.0.1:${runtimePort}/`, {
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ port: Number(tlsPort), caCert: fs.readFileSync(caPath, "utf8") }),
 });
-const data = await response.json();
+const body = await response.text();
+let data;
+try { data = JSON.parse(body); } catch {
+  throw new Error(`Supabase Edge Runtime returned non-JSON HTTP ${response.status}: ${body.slice(0, 2000)}`);
+}
 if (!response.ok || data.ok !== true || data.tlsHostname !== "source.test") {
   throw new Error("Supabase Edge Runtime TCP/TLS probe failed: " + JSON.stringify(data));
 }
 console.log("SUPABASE_EDGE_RUNTIME_TCP_TLS_PROBE_PASSED", JSON.stringify(data));
 NODE
+PROBE_PASSED=1
