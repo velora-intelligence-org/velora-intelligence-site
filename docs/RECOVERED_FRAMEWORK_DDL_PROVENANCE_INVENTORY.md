@@ -202,14 +202,9 @@ No privileges, policies, triggers, functions, rows or schema objects were change
 
 ### Exposed-function cross-check (read-only, current catalog)
 
-A source-definition scan of public-schema functions referencing either table found 11 matching functions. PostgreSQL effective EXECUTE privileges show:
+An earlier bounded scan reported 11 source references, but its EXECUTE-grant summary was incomplete. A subsequent direct catalog query of every SECURITY DEFINER function in `public` that references either target table returned 10 functions. PostgreSQL effective privilege checks show that all 10 are executable by `authenticated` and none by `anon`. Their definitions set an empty search path and all explicitly reject a null `auth.uid()`. The functions include run recording, queue claim/heartbeat/report operations, queue metrics, and submission-case synchronization. The inspected definitions did not contain a TRUNCATE statement or apparent dynamic SQL pattern. Several perform scoped inserts/updates, so they remain privileged write surfaces requiring per-function authorization and tenant-scope review.
 
-- Ten matching functions are not executable by `anon`; only `velora_sync_submission_cases()` among the SECURITY DEFINER functions is executable by `authenticated`.
-- `velora_sync_submission_cases()` checks `auth.uid()` is non-null and its job-application sync is scoped to rows created by that user. Its sector-opportunity sync reads records where `created_by = auth.uid()`; it does not issue TRUNCATE.
-- The other SECURITY DEFINER workers/reconcilers in this result are executable by `service_role`, not `anon` or `authenticated`.
-- `validate_commercial_pipeline_links()` is an invoker-context trigger function, not a user-callable SECURITY DEFINER data-management endpoint.
-
-This is a bounded source-text and database EXECUTE-grant inspection, not a complete proof of all API exposure: schema USAGE, PostgREST configuration, other schemas, dynamic SQL, indirect function calls and operational credentials must also be reviewed. It narrows the immediate RPC concern but does not remove the excessive table-level TRUNCATE grants. Keep the privilege gap open until least-privilege grants and the full exposed API surface are independently reviewed.
+The current query is a bounded SECURITY DEFINER inventory, not a complete proof of all API exposure: schema USAGE, PostgREST configuration, other schemas, invoker-context functions, dynamic SQL beyond simple text markers, indirect function calls and operational credentials must also be reviewed. It does not remove the excessive table-level TRUNCATE grants. Keep the privilege gap open until least-privilege grants and the full exposed API surface are independently reviewed.
 
 
 ### Default privileges and schema-level cross-check
@@ -272,3 +267,28 @@ The `service_role`, `postgres`, and `supabase_admin` roles also have all listed 
 5. Validate all changes in a disposable/non-production database before proposing any production migration.
 
 No grants, default privileges, RLS policies, table data, or schema objects were changed by this audit. This finding is a catalog observation and remediation proposal, not evidence that exploitation occurred.
+
+
+## Public-table privilege census and SECURITY DEFINER follow-up (read-only, 2026-12-27)
+
+A database-wide catalog census checked effective privileges on all **150 ordinary/partitioned tables** in schema `public` for `anon`, `authenticated`, and `service_role`. It counted tables with each privilege, rather than assuming every object had the same ACL.
+
+| Role | Public tables | SELECT | INSERT | UPDATE | DELETE | TRUNCATE | REFERENCES | TRIGGER | MAINTAIN |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| anon | 150 | 4 | 0 | 0 | 0 | **68** | **68** | **68** | **68** |
+| authenticated | 150 | 126 | 118 | 109 | 90 | **87** | **87** | **87** | **87** |
+| service_role | 150 | 32 | 25 | 25 | 15 | 150 | 150 | 150 | 150 |
+
+This confirms that the non-RLS privilege pattern is widespread. In particular, 68 public tables grant all four checked non-RLS privileges to `anon`, and 87 grant them to `authenticated`. This does not mean every table has a public REST route or that these operations are callable through PostgREST; it is an effective PostgreSQL privilege census only. RLS is enabled on the inspected tables, but it does not govern TRUNCATE, REFERENCES, TRIGGER or MAINTAIN.
+
+### SECURITY DEFINER functions
+
+A separate query found 10 public-schema SECURITY DEFINER functions referencing either `sector_opportunities` or `sector_source_registry`. All are owned by `postgres`, set an empty search path, are executable by `authenticated`, and are not executable by `anon`. Their definitions all check for a non-null `auth.uid()`; the inspected source did not contain TRUNCATE or an apparent dynamic-SQL execution pattern. These functions are privileged write/read paths and still need a per-function review of membership, ownership, row scope, and input validation. This finding is deliberately narrower than a complete PostgREST/RPC exposure assessment.
+
+### Corrected function-scan statement
+
+This census supersedes the earlier sentence in the preceding section that said only `velora_sync_submission_cases()` was executable by `authenticated`. The fresh effective privilege query shows all 10 matching SECURITY DEFINER functions have authenticated EXECUTE, while none has anon EXECUTE. The source scan did not identify a TRUNCATE statement in those definitions. The previous summary was incomplete and should not be relied upon.
+
+### Disposition
+
+Treat this as a public-schema privilege-hardening workstream, not a targeted two-table fix. The next safe engineering step is an isolated PostgreSQL test fixture that captures the intended role/table privilege matrix and owner-specific default ACL behavior. Before writing a revoke migration, enumerate application dependencies on every affected grant, review the Supabase platform-managed defaults with the project owner, and validate API/RPC behavior in a disposable environment. No production privileges, default ACLs, functions, policies, rows, or schema objects were changed by this census.
