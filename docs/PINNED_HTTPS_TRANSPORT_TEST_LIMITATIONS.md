@@ -1,0 +1,36 @@
+# Pinned HTTPS transport — verification limits
+
+Status: candidate-only; PR #128 remains draft and unmerged.
+
+## Deterministic transport tests
+
+The shared transport test suite now includes injected resolver/socket cases for:
+
+- Private DNS answers and mixed public/private A/AAAA answers: the request must reject before the connector is invoked.
+- Aggregate response-byte limits enforced during socket reads.
+- Idle-read timeout cleanup of the TLS connection.
+- TCP connect timeout cleanup, including closing a socket that resolves after the timeout.
+- TLS handshake timeout cleanup of the underlying TCP connection.
+- Redirect responses: return the 3xx response and do not follow the Location target.
+
+These are deterministic dependency-injected tests. They do not replace independent security review or testing against the deployed Supabase Edge Runtime and production network path. Exact-head GitHub Actions execution has not yet been observed for the current PR head; do not describe these tests as passing until CI executes them.
+
+## Edge Runtime integration limitation
+
+The CI Edge Runtime probe exercises Deno TCP/TLS in the Supabase Edge Runtime and the pinned transport's resolver, policy and TLS-hostname behavior. In `pinned-transport` mode, however, the injected connector records the validated destination (currently `8.8.8.8:443`) and maps that destination to a local loopback TLS fixture. Therefore this probe does **not** exercise the production connector's direct `Deno.connect({ hostname: validatedIp, port: 443 })` against the validated public address. It is not evidence of production DNS pinning, public egress reachability, or production resolver behavior.
+
+## Destination policy limitation
+
+The IPv4/IPv6 special-use and global-routability policy is a dated, manually maintained snapshot. It is not automatically synchronized with IANA registries. Changes to IANA special-purpose registries, transition mechanisms, or provider network behavior may make the snapshot stale. Independent review must verify the complete policy and its update process.
+
+## Release gates
+
+Before enabling the connector in production:
+
+1. Obtain independent security review of the destination policy, DNS pinning, TLS identity, HTTP parser, timeouts, resource cleanup and redirect behavior.
+2. Verify resolver behavior and outbound egress from the actual Supabase production Edge Runtime using an approved, controlled test plan.
+3. Reconcile the manual address snapshot against current authoritative IANA registries and define an owned update/review cadence.
+4. Obtain exact-head CI results for the candidate and resolve every failure.
+5. Keep production source activation, migrations, deployments and external requests disabled until explicitly authorized.
+
+No production changes, deployments, migrations, source activation or live external source requests are performed by this test addition.
