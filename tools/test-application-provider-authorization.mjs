@@ -17,6 +17,7 @@ assert.match(migration, /pg_input_is_valid/);
 assert.match(migration, /a\.cv_document_id IS NOT NULL/);
 assert.match(migration, /a\.tailored_cv_draft IS NOT NULL/);
 assert.match(migration, /requires_human_approval=false/);
+assert.match(migration, /SET status='waiting_human',requires_human_approval=true,approved_by=NULL,approved_at=NULL/);
 assert.match(migration, /'waiting_human',65,true/);
 assert.match(migration, /j\.requires_human_approval is true and j\.approved_by is not null and j\.approved_at is not null/);
 assert.match(migration, /velora_decide_automation_job_approval/);
