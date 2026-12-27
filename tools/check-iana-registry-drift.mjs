@@ -9,6 +9,7 @@ export const REGISTRIES = [
     page: "https://www.iana.org/assignments/iana-ipv4-special-registry/",
     csv: "https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv",
     updated: "2026-12-08",
+    expectedSha256: "eb6a86019369dfaa928ce6122a9ffa64a60478654ea3122efd146892695d955b",
     columns: ["Address Block", "Name", "RFC", "Allocation Date", "Termination Date", "Source", "Destination", "Forwardable", "Globally Reachable", "Reserved-by-Protocol"],
     prefixColumn: "Address Block",
     family: 4,
@@ -18,6 +19,7 @@ export const REGISTRIES = [
     page: "https://www.iana.org/assignments/iana-ipv6-special-registry/",
     csv: "https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry-1.csv",
     updated: "2025-10-09",
+    expectedSha256: "bf56772aef97fbf9b4a27c98b8511f2bb1ba96da4b9ccc12ab203a2496faba66",
     columns: ["Address Block", "Name", "RFC", "Allocation Date", "Termination Date", "Source", "Destination", "Forwardable", "Globally Reachable", "Reserved-by-Protocol"],
     prefixColumn: "Address Block",
     family: 6,
@@ -27,6 +29,7 @@ export const REGISTRIES = [
     page: "https://www.iana.org/assignments/ipv6-unicast-address-assignments/",
     csv: "https://www.iana.org/assignments/ipv6-unicast-address-assignments/ipv6-unicast-address-assignments.csv",
     updated: "2025-10-10",
+    expectedSha256: "65d96c4fb7bfe5e314bb5832edb2f1957cfcfe764a7d983485a4e1704011ef18",
     columns: ["Prefix", "Designation", "Date", "WHOIS", "RDAP", "Status", "Note"],
     prefixColumn: "Prefix",
     family: 6,
@@ -57,6 +60,11 @@ function validCidr(value, family) {
   if (parts.length !== 2 || !/^\d+$/.test(parts[1])) return false;
   const bits = Number(parts[1]);
   return isIP(parts[0]) === family && bits >= 0 && bits <= (family === 4 ? 32 : 128);
+}
+
+export function digestDriftError(registry, observedSha256) {
+  if (observedSha256 === registry.expectedSha256) return null;
+  return `${registry.id}: SHA-256 changed from ${registry.expectedSha256} to ${observedSha256}; inspect and review the registry snapshot/policy.`;
 }
 
 export function validateRegistryCsv(csv, registry) {
@@ -109,6 +117,8 @@ export async function runMonitor({ fetcher = fetch } = {}) {
       const result = { id: registry.id, expectedLastUpdated: registry.updated, observedLastUpdated: observedUpdated, sha256, ...validated };
       results.push(result);
       if (observedUpdated !== registry.updated) errors.push(`${registry.id}: Last Updated changed from ${registry.updated} to ${observedUpdated}; inspect and review the snapshot/policy.`);
+      const digestError = digestDriftError(registry, sha256);
+      if (digestError) errors.push(digestError);
     } catch (error) {
       errors.push(`${registry.id}: ${error instanceof Error ? error.message : String(error)}`);
     }
