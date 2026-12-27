@@ -108,6 +108,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Test scheduled source-rights preflight contracts
         run: node tools/test-scheduled-source-rights-preflight.mjs
+      - name: Test CanadaBuys five-field URL identity contract
+        run: node --test tools/test-canadabuys-url-identity-contract.mjs
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
