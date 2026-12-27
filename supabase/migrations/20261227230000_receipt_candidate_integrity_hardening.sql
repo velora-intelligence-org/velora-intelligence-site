@@ -282,3 +282,140 @@ REVOKE ALL ON FUNCTION public.velora_heartbeat_browser_application_task(uuid,tex
 GRANT EXECUTE ON FUNCTION public.velora_heartbeat_browser_application_task(uuid,text) TO authenticated;
 REVOKE ALL ON FUNCTION public.velora_heartbeat_submission_task(uuid,text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.velora_heartbeat_submission_task(uuid,text) TO authenticated;
+
+
+-- A worker observation is never a verified receipt. The case creator may,
+-- however, explicitly attest that they personally completed the official
+-- submission after checking the portal. Preserve that as a user attestation,
+-- not as provider-verified evidence.
+CREATE OR REPLACE FUNCTION public.velora_confirm_submission_case_handoff(
+  p_case_id uuid,
+  p_human_confirmed boolean,
+  p_confirmation_reference text DEFAULT NULL,
+  p_confirmation_url text DEFAULT NULL,
+  p_confirmation_note text DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=''
+AS $function$
+DECLARE
+  v_user uuid:=auth.uid();
+  v_case public.velora_submission_cases%rowtype;
+  v_now timestamptz:=now();
+BEGIN
+  IF v_user IS NULL OR p_human_confirmed IS DISTINCT FROM true THEN
+    RAISE insufficient_privilege USING MESSAGE='Explicit authenticated user confirmation is required';
+  END IF;
+
+  SELECT * INTO v_case
+  FROM public.velora_submission_cases c
+  WHERE c.id=p_case_id
+    AND c.created_by=v_user
+    AND EXISTS (
+      SELECT 1 FROM public.organization_members om
+      WHERE om.organization_id=c.organization_id AND om.user_id=v_user
+    )
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE insufficient_privilege USING MESSAGE='Submission case is not owned by this authenticated workspace user';
+  END IF;
+
+  IF v_case.status='submitted' THEN
+    IF v_case.execution_report->>'human_confirmed_submission'='true'
+       AND v_case.submission_reference IS NOT DISTINCT FROM nullif(btrim(coalesce(p_confirmation_reference,'')),'')
+       AND v_case.submission_evidence_url IS NOT DISTINCT FROM nullif(btrim(coalesce(p_confirmation_url,'')),'') THEN
+      RETURN jsonb_build_object(
+        'ok',true,'case_id',v_case.id,'status','submitted',
+        'human_confirmed_submission',true,'receipt_verified',false,'idempotent',true
+      );
+    END IF;
+    RAISE check_violation USING MESSAGE='Submission case is already submitted with different confirmation evidence';
+  END IF;
+
+  IF v_case.status NOT IN ('receipt_candidate','filled_waiting_review','human_checkpoint','submission_unknown') THEN
+    RAISE check_violation USING MESSAGE='Only a prepared, candidate, checkpointed or uncertain case can be human-confirmed as submitted';
+  END IF;
+
+  IF nullif(btrim(coalesce(p_confirmation_reference,'')),'') IS NULL
+     AND nullif(btrim(coalesce(p_confirmation_url,'')),'') IS NULL THEN
+    RAISE invalid_parameter_value USING MESSAGE='A portal-issued reference or HTTPS confirmation URL is required';
+  END IF;
+  IF length(coalesce(p_confirmation_reference,''))>200 THEN
+    RAISE invalid_parameter_value USING MESSAGE='Confirmation reference is too long';
+  END IF;
+  IF p_confirmation_url IS NOT NULL AND (
+    length(p_confirmation_url)>2000
+    OR p_confirmation_url !~* '^https://[^[:space:]]+$'
+  ) THEN
+    RAISE invalid_parameter_value USING MESSAGE='Confirmation URL must be a valid HTTPS URL';
+  END IF;
+  IF length(btrim(coalesce(p_confirmation_note,'')))<20
+     OR length(p_confirmation_note)>1000 THEN
+    RAISE invalid_parameter_value USING MESSAGE='A meaningful human confirmation note is required';
+  END IF;
+
+  UPDATE public.velora_submission_cases
+  SET status='submitted',
+      submitted_at=v_now,
+      submission_reference=nullif(btrim(coalesce(p_confirmation_reference,'')),''),
+      submission_evidence_url=nullif(btrim(coalesce(p_confirmation_url,'')),''),
+      execution_error=NULL,
+      execution_report=coalesce(execution_report,'{}'::jsonb)||jsonb_build_object(
+        'human_confirmed_submission',true,
+        'confirmed_by',v_user,
+        'confirmed_at',v_now,
+        'confirmation_method','explicit_user_handoff',
+        'confirmation_note',btrim(p_confirmation_note),
+        'receipt_independently_verified',false
+      ),
+      updated_at=v_now
+  WHERE id=p_case_id;
+
+  IF v_case.execution_job_id IS NOT NULL THEN
+    UPDATE public.automation_jobs
+    SET status='completed',
+        completed_at=v_now,
+        locked_at=NULL,
+        locked_by=NULL,
+        output=coalesce(output,'{}'::jsonb)||jsonb_build_object(
+          'execution_state','human_confirmed_submitted',
+          'human_confirmed_submission',true,
+          'receipt_verified',false,
+          'confirmed_by',v_user,
+          'confirmed_at',v_now
+        ),
+        updated_at=v_now
+    WHERE id=v_case.execution_job_id
+      AND organization_id=v_case.organization_id;
+
+    INSERT INTO public.automation_job_events(
+      organization_id,job_id,actor_id,event_type,message,details
+    ) VALUES (
+      v_case.organization_id,v_case.execution_job_id,v_user,
+      'human_confirmed_submission',
+      'Case creator explicitly confirmed portal submission; receipt remains user-attested, not independently verified.',
+      jsonb_build_object(
+        'case_id',p_case_id,
+        'confirmation_reference',nullif(btrim(coalesce(p_confirmation_reference,'')),''),
+        'confirmation_url',nullif(btrim(coalesce(p_confirmation_url,'')),''),
+        'confirmation_note',btrim(p_confirmation_note),
+        'receipt_verified',false
+      )
+    );
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok',true,'case_id',p_case_id,'status','submitted',
+    'human_confirmed_submission',true,'receipt_verified',false,'idempotent',false
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.velora_confirm_submission_case_handoff(uuid,boolean,text,text,text)
+  FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.velora_confirm_submission_case_handoff(uuid,boolean,text,text,text)
+  TO authenticated;
+
+COMMENT ON FUNCTION public.velora_confirm_submission_case_handoff(uuid,boolean,text,text,text) IS
+  'Case-creator-only explicit human handoff for a portal submission. Stores a user attestation and evidence reference; it does not independently verify the external receipt.';
