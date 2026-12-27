@@ -25,10 +25,10 @@ export function sanitizeUnicode(value: string): string {
         output += value[i] + value[i + 1];
         i++;
       } else {
-        output += "\\uFFFD";
+        output += "\uFFFD";
       }
     } else if (code >= 0xdc00 && code <= 0xdfff) {
-      output += "\\uFFFD";
+      output += "\uFFFD";
     } else {
       output += value[i];
     }
