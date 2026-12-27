@@ -30,15 +30,19 @@ assert.equal(parsed.records[0].notice_url, "https://canadabuys.canada.ca/en/tend
 
 const existing = [
   { id: "match", source_record_id: parsed.records[0].notice_url, source_url: parsed.records[0].notice_url, title: "Bridge rehabilitation, phase 2" },
-  { id: "wrong-title", source_record_id: parsed.records[0].notice_url, source_url: parsed.records[0].notice_url, title: "Different tender" },
   { id: "wrong-source", source_record_id: "https://example.org/tender/123", source_url: "https://example.org/tender/123", title: "Bridge rehabilitation, phase 2" },
 ];
 const reconciled = reconcileByAuthorizedNoticeUrl(existing, parsed.records);
 assert.equal(reconciled.matches.length, 1);
 assert.equal(reconciled.matches[0].opportunity_id, "match");
-assert.equal(reconciled.titleMismatches, 1);
+assert.equal(reconciled.titleMismatches, 0);
 assert.equal(reconciled.unmatched, 1);
 assert.equal(reconciled.matches[0].closing_date, "2027-01-31");
+const titleMismatch = reconcileByAuthorizedNoticeUrl([
+  { id: "wrong-title", source_record_id: parsed.records[0].notice_url, source_url: parsed.records[0].notice_url, title: "Different tender" },
+], parsed.records);
+assert.equal(titleMismatch.matches.length, 0);
+assert.equal(titleMismatch.titleMismatches, 1);
 const duplicateExisting = reconcileByAuthorizedNoticeUrl([
   { id: "duplicate-a", source_record_id: parsed.records[0].notice_url, source_url: parsed.records[0].notice_url, title: parsed.records[0].notice_title },
   { id: "duplicate-b", source_record_id: parsed.records[0].notice_url, source_url: parsed.records[0].notice_url, title: parsed.records[0].notice_title },
