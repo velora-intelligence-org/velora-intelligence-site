@@ -80,13 +80,13 @@ Deno.serve(async(req)=>{
   if(!serviceRoleKey)return Response.json({error:"Trusted source-registry writer is unavailable."},{status:503,headers:cors});
   registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
   const sourceRegistryId=await assertScheduledSourceAllowed(registryDb,membership.organization_id,SOURCE,API,
+    ["notice_id","publication_number","title","description","publication_date","deadline","buyer","country","place_of_performance","cpv","notice_type","url"]);
   const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
    organization_id:membership.organization_id,source_registry_id:sourceRegistryId,source_name:SOURCE,
    importer_key:"ted_manual_import",trigger_type:"manual",status:"running",
    idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:new Date().toISOString(),created_by:userData.user.id
   }).select("id").single();
   if(sourceRunError)throw sourceRunError;sourceRunId=sourceRun.id;
-    ["notice_id","publication_number","title","description","publication_date","deadline","buyer","country","place_of_performance","cpv","notice_type","url"]);
   const body=await req.json().catch(()=>({}));
   const days=Math.max(1,Math.min(90,Number(body.days)||30));
   const since=new Date(Date.now()-days*86400000).toISOString().slice(0,10).replace(/-/g,"");
