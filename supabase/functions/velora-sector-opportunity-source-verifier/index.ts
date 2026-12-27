@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const MAX_BYTES = 262144;
@@ -116,6 +117,19 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     outcome = "source_domain_not_approved";
     detail = "The URL host does not match the approved domain for this registered source; no network request was made.";
   } else {
+    let sourceRegistryId = "";
+    try {
+      sourceRegistryId = await assertScheduledSourceAllowed(
+        row.db, ORG_ID, String(row.source_name || ""), String(row.source_url || ""),
+        ["title", "source_url"]
+      );
+    } catch (error) {
+      return {
+        id: row.id, title: row.title, source_name: row.source_name,
+        outcome: "source_rights_preflight_denied", source_verified: false,
+        detail: error instanceof Error ? error.message.slice(0, 400) : "Source rights preflight denied."
+      };
+    }
     try {
       const response = await fetch(url.toString(), {
         method: "GET",
@@ -171,7 +185,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     !Array.isArray(row.match_explanation) ? row.match_explanation : {};
   const verification = {
     checked_at: checkedAt,
-    method: "approved_source_domain_http_title_match",
+    method: "approved_source_domain_http_title_match",\n    source_registry_id: sourceRegistryId,
     outcome,
     source_host: host,
     http_status: httpStatus,
