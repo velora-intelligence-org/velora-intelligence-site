@@ -23,7 +23,7 @@ CREATE TABLE public.job_applications(
 );
 CREATE TABLE public.velora_submission_cases(
  id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
- application_type text NOT NULL,execution_report jsonb,execution_error text,
+ application_type text NOT NULL,execution_job_id uuid,execution_report jsonb,execution_error text,
  submission_reference text,submission_evidence_url text,submitted_at timestamptz,updated_at timestamptz,
  CONSTRAINT velora_submission_cases_status_check CHECK(status IN
  ('draft','ready_for_review','queued','claimed','filled_waiting_review','human_checkpoint',
@@ -40,9 +40,10 @@ INSERT INTO public.organization_members VALUES
 INSERT INTO public.job_applications(id,organization_id,created_by,status,execution_state)
 VALUES('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
 '20000000-0000-0000-0000-000000000001','Ready for review','ready');
-INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type)
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,execution_job_id)
 VALUES('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
-'20000000-0000-0000-0000-000000000001','human_checkpoint','job');
+'20000000-0000-0000-0000-000000000001','human_checkpoint','job',
+'60000000-0000-0000-0000-000000000001');
 INSERT INTO public.automation_jobs(id,task_family,status,locked_by,organization_id,input_refs)
 VALUES
 ('50000000-0000-0000-0000-000000000001','application_submission','running','worker-a',
@@ -116,6 +117,50 @@ BEGIN
     '{"confirmation_reference":"candidate-456"}'::jsonb);
   IF result->>'receipt_verified'<>'false' THEN RAISE EXCEPTION 'submission receipt candidate was not marked unverified'; END IF;
   IF (SELECT status FROM public.velora_submission_cases WHERE id='40000000-0000-0000-0000-000000000001')<>'receipt_candidate' THEN RAISE EXCEPTION 'submission candidate status not persisted'; END IF;
-END $$;
+END $;
+
+-- A second workspace member cannot attest submission for another user's case.
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
+DO $handoff_denial$
+BEGIN
+  BEGIN
+    PERFORM public.velora_confirm_submission_case_handoff(
+      '40000000-0000-0000-0000-000000000001',true,'candidate-456',
+      'https://portal.example/confirmation',
+      'I personally confirmed the official portal accepted this submission.'
+    );
+    RAISE EXCEPTION 'non-owner confirmed another user's submission';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+$handoff_denial$;
+
+-- The case creator can explicitly confirm a real portal handoff, but the
+-- resulting receipt remains user-attested rather than provider-verified.
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
+DO $handoff_success$
+DECLARE result jsonb;
+BEGIN
+  result:=public.velora_confirm_submission_case_handoff(
+    '40000000-0000-0000-0000-000000000001',true,'candidate-456',
+    'https://portal.example/confirmation',
+    'I personally confirmed the official portal accepted this submission.'
+  );
+  IF result->>'status'<>'submitted' OR result->>'human_confirmed_submission'<>'true'
+     OR result->>'receipt_verified'<>'false' THEN
+    RAISE EXCEPTION 'human handoff did not preserve unverified receipt semantics: %',result;
+  END IF;
+  IF (SELECT status FROM public.velora_submission_cases WHERE id='40000000-0000-0000-0000-000000000001')<>'submitted' THEN
+    RAISE EXCEPTION 'human-confirmed submission status was not persisted';
+  END IF;
+  IF (SELECT execution_report->>'receipt_independently_verified' FROM public.velora_submission_cases WHERE id='40000000-0000-0000-0000-000000000001')<>'false' THEN
+    RAISE EXCEPTION 'human attestation was incorrectly represented as provider verification';
+  END IF;
+  IF (SELECT status FROM public.automation_jobs WHERE id='60000000-0000-0000-0000-000000000001')<>'completed' THEN
+    RAISE EXCEPTION 'submission queue job was not completed after explicit handoff';
+  END IF;
+END
+$handoff_success$;
+
 RESET ROLE;
 SELECT 'receipt candidate integrity integration tests passed' AS result;
