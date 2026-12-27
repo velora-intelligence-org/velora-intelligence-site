@@ -19,14 +19,14 @@ AS $guard$
 BEGIN
   IF current_user IN ('anon','authenticated') THEN
     IF TG_OP='INSERT' THEN
-      IF coalesce(NEW.execution_state,'') IN ('receipt_detected','submitted')
+      IF coalesce(NEW.execution_state,'') IN ('receipt_candidate','receipt_detected','submitted')
          OR NEW.status='Submitted'
          OR NEW.submitted_at IS NOT NULL
          OR NEW.submission_reference IS NOT NULL
          OR NEW.submission_evidence_url IS NOT NULL THEN
         RAISE insufficient_privilege USING MESSAGE='Worker execution state and submission evidence require a trusted execution function or completed human-confirmation handoff';
       END IF;
-    ELSIF (coalesce(NEW.execution_state,'') IN ('receipt_detected','submitted')
+    ELSIF (coalesce(NEW.execution_state,'') IN ('receipt_candidate','receipt_detected','submitted')
            AND NEW.execution_state IS DISTINCT FROM OLD.execution_state)
        OR NEW.execution_last_report IS DISTINCT FROM OLD.execution_last_report
        OR (
@@ -50,14 +50,14 @@ AS $guard$
 BEGIN
   IF current_user IN ('anon','authenticated') THEN
     IF TG_OP='INSERT' THEN
-      IF NEW.status IN ('receipt_detected','submitted')
+      IF NEW.status IN ('receipt_candidate','receipt_detected','submitted')
          OR NEW.submitted_at IS NOT NULL
          OR NEW.submission_reference IS NOT NULL
          OR NEW.submission_evidence_url IS NOT NULL THEN
         RAISE insufficient_privilege USING MESSAGE='Submission status and receipt fields can only be written by trusted execution functions';
       END IF;
-    ELSIF OLD.status IN ('receipt_detected','submitted')
-       OR NEW.status IN ('receipt_detected','submitted')
+    ELSIF OLD.status IN ('receipt_candidate','receipt_detected','submitted')
+       OR NEW.status IN ('receipt_candidate','receipt_detected','submitted')
        OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
        OR NEW.submission_reference IS DISTINCT FROM OLD.submission_reference
        OR NEW.submission_evidence_url IS DISTINCT FROM OLD.submission_evidence_url
