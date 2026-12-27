@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { selectApprovedRemoteFeeds } from "./remote-source-rights.ts";
+import { sanitizeUnicode, selectApprovedRemoteFeeds } from "./remote-source-rights.ts";
 
 const jobicy = {
   source_name: "Jobicy", source_url: "https://jobicy.com/api/jobs?count=50",
@@ -36,4 +36,12 @@ Deno.test("does not mutate source registry rows", () => {
   const row = { ...jobicy };
   selectApprovedRemoteFeeds([row]);
   assertEquals(row, jobicy);
+});
+
+Deno.test("sanitizes isolated UTF-16 surrogates while preserving valid pairs and multilingual text", () => {
+  assertEquals(sanitizeUnicode("bad" + String.fromCharCode(0xd800) + "title"), "bad\uFFFDtitle");
+  assertEquals(sanitizeUnicode("bad" + String.fromCharCode(0xdc00) + "description"), "bad\uFFFDdescription");
+  assertEquals(sanitizeUnicode("valid " + String.fromCharCode(0xd83d, 0ude80) + " emoji"), "valid 🚀 emoji");
+  assertEquals(sanitizeUnicode("日本語 العربية हिन्दी français"), "日本語 العربية हिन्दी français");
+  assertEquals(sanitizeUnicode("plain ASCII"), "plain ASCII");
 });
