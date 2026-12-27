@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 const _publishableKeys = (() => { try { return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}"); } catch { return {}; } })();
 const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || _publishableKeys.default || "";
 
@@ -50,6 +51,8 @@ Deno.serve(async(req)=>{
   const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!serviceRoleKey)return json({error:"Trusted source-registry writer is unavailable."},503);
   const registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  await assertScheduledSourceAllowed(registryDb,m.organization_id,SOURCE,API,
+    ["ocid","id","date","tag","initiationType","parties","buyer","planning","tender","awards","contracts","implementation","relatedProcesses"]);
   const body=await req.json().catch(()=>({}));const maxPages=Math.max(1,Math.min(5,Number(body.pages)||2));const now=new Date().toISOString();
   const all:any[]=[];let pagesFetched=0;let endpointMeta:any=null;
   for(let page=0;page<maxPages;page++){
@@ -78,10 +81,6 @@ Deno.serve(async(req)=>{
    const detail=[ "Project ID: "+id,"Title: "+title,summary?"Description: "+summary:null,authority?"Public authority: "+authority:null,country?"Country: "+country:null,state?"Location: "+state:null,sectorText?"Published sector: "+sectorText:null,budgetValue!==null?"Published budget/cost: "+budgetValue+(currency?" "+currency:""):null ].filter(Boolean).join(" | ").slice(0,2800);
    const cls=classify([title,summary,sectorText,state].join(" "));
    rows.push({organization_id:m.organization_id,created_by:user.user.id,sector:cls.sector,opportunity_type:"Public infrastructure project / procurement intelligence",title:title.slice(0,240),buyer_or_counterparty:authority||null,country,region:state||null,description:detail,source_name:SOURCE,source_url:safeLink,evidence_excerpt:detail,evidence_captured_at:now,source_record_id:id,estimated_value:budgetValue,currency:/^[A-Z]{3}$/.test(currency)?currency:null,status:"new",eligibility_status:"unknown",match_score:0,match_explanation:{method:"KADPPA OC4IDS public project record; keyword sector classification only",sector_keyword_hits:cls.hits,published_sector:sectorText||null,eligibility_verified:false,review_required:true,source_project_id:id},duplicate_key:"KADPPA:"+id,source_verified:false,next_action:"Open the original project record. Confirm procurement stage, live tender status, funding, award status, eligibility and deadlines before contacting any buyer or supplier."});
-  }
-  if(all.length){
-   const {error:regErr}=await registryDb.from("sector_source_registry").upsert({organization_id:m.organization_id,created_by:user.user.id,sector:"construction",source_name:SOURCE,source_type:"official_api",source_url:API,access_mode:"public_no_key",terms_url:PORTAL,enabled:true,health_status:"healthy",last_checked_at:now,last_success_at:now,last_error:null,notes:"Public Kaduna State OC4IDS infrastructure export. Imported project records are discovery leads only; stage, tender status, award status and supplier eligibility require original-record review."},{onConflict:"organization_id,source_name,source_url"});
-   if(regErr)throw regErr;
   }
   let saved=0;for(let i=0;i<rows.length;i+=50){const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");if(error)throw error;saved+=(data??[]).length;}
   return json({ok:true,source:SOURCE,pages_fetched:pagesFetched,records_received:all.length,valid_records:rows.length,skipped_unrecognised:skipped,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),sample_shape:endpointMeta,note:"Public infrastructure project records are not necessarily open tenders or supplier opportunities. Verify each record and its current procurement stage before pursuit."});
