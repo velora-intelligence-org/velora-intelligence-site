@@ -13,6 +13,7 @@ const sourceIntakeHelper = read("supabase/functions/_shared/source-intake-prefli
 const freeTender = read("supabase/functions/velora-scheduled-freetender-discovery/index.ts");
 const nigeria = read("supabase/functions/velora-nigeria-open-contracting-discovery/index.ts");
 const southAfrica = read("supabase/functions/velora-south-africa-etenders-discovery/index.ts");
+const globalConnector = read("supabase/functions/velora-global-source-connector-engine/index.ts");
 const verifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
 const mapping = read("docs/VELORA_FOLLOWUP_SOURCE_PATH_MAPPING.md");
 
@@ -121,5 +122,15 @@ assert.match(mapping, /velora-nigeria-open-contracting-30m[\s\S]*velora-nigeria-
 assert.match(mapping, /velora-south-africa-etenders-daily[\s\S]*velora-south-africa-etenders-discovery/);
 assert.match(mapping, /velora-sector-opportunity-source-verifier-15m[\s\S]*velora-sector-opportunity-source-verifier/);
 assert.match(mapping, /velora-global-source-connector-engine-15m/);
+assert.match(globalConnector, /assertScheduledSourceAllowed/);
+assert.match(globalConnector, /permitted_actions\?\.includes\("ingest"\)/);
+assert.match(globalConnector, /permitted_actions\?\.includes\("read_public_records"\)/);
+const genericGate = globalConnector.indexOf("assertScheduledSourceAllowed(db,ORG_ID,row.source_name");
+const genericFetch = globalConnector.indexOf("fetchPublic(row.source_url");
+assert.ok(genericGate >= 0 && genericFetch > genericGate,
+  "Generic scheduled source connector must pass exact registry rights before publisher requests");
+assert.doesNotMatch(globalConnector, /update\.status="connected"|connector_state:outcome\.outcome/,
+  "Generic connector must not self-activate source-intake status or connector state");
+
 
 console.log("PASS: source-rights preflight contracts (" + importers.length + " existing importers + five uncovered paths)");
