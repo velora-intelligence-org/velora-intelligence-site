@@ -4,7 +4,7 @@
 
 **PR:** https://github.com/velora-intelligence-org/velora-intelligence-site/pull/128  
 **Repository:** `velora-intelligence-org/velora-intelligence-site`  
-**Review target:** review the current PR #128 head and its complete cumulative diff. At the time this handoff was refreshed, PR head was `0c94ea1da88e694442ca475aa43106f4d9388e90`. Re-check the PR head before beginning review; do not rely on an earlier commit SHA.  
+**Review target:** review the current PR #128 head and its complete cumulative diff. At the time of this handoff refresh, PR head was `e6a8cc0793f47cd9dacd20d2882133e76ffe7fad`. Re-check the PR head before beginning review; do not rely on an earlier commit SHA.  
 **Primary files:**
 - `supabase/functions/_shared/pinned-https-transport.ts`
 - `supabase/functions/_shared/global-source-destination-policy.ts`
@@ -41,11 +41,11 @@ The CI harness runs the candidate transport inside the official Supabase Edge Ru
 
 The test connector deliberately maps the asserted validated IP to a local TLS fixture. Therefore, these tests demonstrate transport control flow and TLS behavior inside the Edge Runtime, but **do not** demonstrate production DNS resolver behavior, actual external egress routing, or a real external socket connection to the selected public IP. They are not a production-network test.
 
-The six-job CI run `52158010125` completed successfully against the current PR head at the time of this handoff (`0c94ea1da88e694442ca475aa43106f4d9388e90`). It includes type-checking the lifecycle test file, deterministic transport boundary tests, and the Supabase Edge Runtime TCP/TLS fixture. Earlier run `52157942209` also passed all six jobs on the preceding cumulative PR state. Re-check CI on the exact head under review.
+The six-job CI run `52158010125` completed successfully on PR head `0c94ea1da88e694442ca475aa43106f4d9388e90`. It includes type-checking the lifecycle test file, deterministic transport boundary tests, and the Supabase Edge Runtime TCP/TLS fixture. The later IPv6 policy-boundary test additions have not yet been validated by a new CI run. Re-check CI on the exact head under review.
 
 ## 3. Address policy: scope and limitations
 
-The shared policy uses pinned `ipaddr.js@2.5.0`.
+The shared policy uses pinned `ipaddr.js@2.5.0`. The current IPv6 allocation list was compared with the IANA IPv6 Global Unicast Address Space registry (last updated 2025-10-10); the policy's listed allocation prefixes match the allocated blocks, while `2001::/23` is deliberately rejected by the special-purpose deny rule. The IANA IPv6 special-purpose registry snapshot is dated 2025-10-09, and the IPv4 special-purpose registry is dated 2026-12-08. This is a manual reconciliation, not an automated registry-sync mechanism.
 - IPv4: strict four-part decimal syntax plus a manually maintained denylist of private, shared, loopback, link-local, documentation, benchmarking, multicast, reserved and broadcast ranges.
 - IPv6: allowlist of selected allocated global-unicast prefixes from a dated IANA allocation snapshot, followed by exclusions for special-purpose, transition, documentation, ULA, link-local, site-local, multicast and other explicitly listed ranges.
 - IPv4-mapped IPv6, dotted IPv4 tails, zone identifiers and several translation/transition forms are rejected.
@@ -100,7 +100,7 @@ Please review the code, tests and assumptions—not only this summary—and reco
 
 ## 5. Additional tests required before release consideration
 
-The present test evidence is not exhaustive. Deterministic injected-dependency tests now cover cancellation during connect and late connect/TLS completion cleanup, TLS setup failure, TLS handshake timeout, TLS write timeout, and response-read idle timeout. The CI also type-checks the lifecycle test file. Additional tests still required include:
+The present test evidence is not exhaustive. Deterministic injected-dependency tests now cover cancellation during connect and late connect/TLS completion cleanup, TLS setup failure, TLS handshake timeout, TLS write timeout, and response-read idle timeout. The destination-policy test suite has also been extended to assert the first and last address of every allowlisted IPv6 allocation prefix and reject representative unallocated gaps. These new prefix-boundary tests were committed in `7cecff48d4c0bdcc70af596e0cb6696e842eec94`, with a follow-up correction to the unallocated-gap fixture in `e6a8cc0793f47cd9dacd20d2882133e76ffe7fad`. The latest six-job CI pass (`52158010125`) predates these new boundary tests; no CI run has yet been observed for the latest head. Additional tests still required include:
 - explicit cancellation at DNS, TLS, write and read phases (where the runtime contract supports it);
 - DNS, partial-write, repeated-zero-read and total-deadline races;
 - socket-close ordering and exactly-once cleanup under simultaneous timeout/cancellation/completion;
