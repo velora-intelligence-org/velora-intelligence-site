@@ -70,6 +70,7 @@ for (const [name, path, beforeMarker] of importers) {
 
 assert.match(grantsgov, /\["opportunity_id", "title", "agency", "open_date", "close_date"\]/);
 assert.doesNotMatch(grantsgov, /hit\.(?:oppStatus|alnist|number|docType)/);
+assert.doesNotMatch(grantsgov, /hit\.agencyCode/);
 assert.match(grantsgovDetails, /const DETAIL_SOURCE = "Grants\.gov Opportunity Detail API"/);
 assert.match(grantsgovDetails, /assertScheduledSourceAllowed\(db, ORG_ID, DETAIL_SOURCE, DETAIL_API, \[\.\.\.DETAIL_REQUIRED_FIELDS\]\)/);
 assert.doesNotMatch(grantsgovDetails, /assertScheduledSourceAllowed\(db, ORG_ID, SOURCE, "https:\/\/api\.grants\.gov\/v1\/api\/search2"/);
