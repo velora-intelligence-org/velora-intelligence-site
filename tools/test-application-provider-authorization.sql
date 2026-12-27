@@ -113,6 +113,21 @@ insert into public.automation_jobs(
 
 \ir ../supabase/migrations/20261227234000_enforce_application_provider_authorization.sql
 
+-- Only the trusted database role can issue route and adapter attestations.
+SET ROLE service_role;
+UPDATE public.job_applications
+SET submission_route_verified=true,
+    adapter_verified=true,
+    adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Trusted isolated test fixture with explicit provider permission evidence.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb
+WHERE id=:'browser_app_id';
+UPDATE public.velora_submission_cases
+SET submission_route_verified=true,
+    adapter_verified=true,
+    adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Trusted isolated test fixture with explicit provider permission evidence.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb
+WHERE id=:'submission_case_id';
+RESET ROLE;
+
+
 GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO authenticated;
 GRANT UPDATE ON public.job_applications,public.velora_submission_cases TO authenticated;
 GRANT USAGE ON SCHEMA auth TO authenticated;
