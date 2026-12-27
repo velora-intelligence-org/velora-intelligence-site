@@ -22,6 +22,7 @@ test("user-submitted referral payment evidence is never self-verified", () => {
   assert.ok(migration.includes("new.store_order_id is null"));
   assert.match(migration, /paystack_domain.*live/);
   assert.match(migration, /financial evidence is immutable/);
+  assert.ok(migration.includes("new.evidence_url is distinct from old.evidence_url"));
   assert.match(migration, /cannot be downgraded/);
   assert.match(engine, /\.eq\("status", "verified"\)/);
 });
