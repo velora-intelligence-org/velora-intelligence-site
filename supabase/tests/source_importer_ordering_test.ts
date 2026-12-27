@@ -197,9 +197,10 @@ Deno.test("TED and World Bank evidence digests use exact publisher response byte
   assert(ted.includes("sha256ResponsePages(rawResponsePages)"), "TED hashes ordered raw page bytes, not parsed notices");
   assert(ted.indexOf("rawResponsePages.push(rawBytes)") < ted.indexOf("JSON.parse(raw)"), "TED retains exact bytes before parsing");
   assert(ted.indexOf("if (!response.ok)") < ted.indexOf("JSON.parse(raw)"), "TED rejects non-success HTTP status before parsing or evidence");
-  assert(wb.includes('sha256ResponseBytes, signSourceRunManifest, sourceRunManifestFields'), "World Bank uses the shared raw-byte digest and signing helpers");
-  assert(wb.includes("new Uint8Array(await response.arrayBuffer())") && wb.includes("sha256ResponseBytes(rawBytes)"), "World Bank hashes exact response bytes before JSON parsing");
-  assert(wb.indexOf("rawResponseDigest=await sha256ResponseBytes(rawBytes)") < wb.indexOf("JSON.parse(raw)"), "World Bank digest is computed before parsing");
+  assert(wb.includes('sha256ResponsePages, signSourceRunManifest, sourceRunManifestFields'), "World Bank uses the shared raw-page digest and signing helpers");
+  assert(wb.includes("new Uint8Array(await response.arrayBuffer())") && wb.includes("rawResponsePages.push(rawBytes)"), "World Bank retains exact raw response bytes for every page");
+  assert(wb.indexOf("rawResponsePages.push(rawBytes)") < wb.indexOf("JSON.parse(raw)"), "World Bank captures every page before parsing");
+  assert(wb.includes("sha256ResponsePages(rawResponsePages)"), "World Bank hashes the ordered raw bytes from all pages");
   assert(wb.indexOf("if(!response.ok)") < wb.indexOf("JSON.parse(raw)"), "World Bank rejects non-success HTTP status before parsing or evidence");
   assert(!ted.includes("sha256Hex({ source: SOURCE") && !wb.includes("sha256Hex({ source: SOURCE"), "neither importer hashes reconstructed JSON as publisher evidence");
 });
