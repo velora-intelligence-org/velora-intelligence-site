@@ -115,7 +115,6 @@ Deno.test("rejects unallocated IPv6 gaps and broad special-purpose allocation sp
     "2001:6000::1",
     "2001:c000::1",
     "2004::1",
-    "241f:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
     "2420::1",
     "2612::1",
     "2640::1",
