@@ -158,6 +158,31 @@ SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
 UPDATE public.job_applications SET tailored_cv_draft='Owner-updated truthful tailored draft'
 WHERE id='33333333-3333-4333-8333-333333333333';
+
+DO $owner_cannot_self_attest$
+BEGIN
+  UPDATE public.job_applications
+  SET adapter_verification_evidence = jsonb_set(
+    coalesce(adapter_verification_evidence,'{}'::jsonb),
+    '{automation_permission}',
+    '{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Owner-authored assertion that must not be trusted.","terms_clause":"Automated submission is permitted."}'::jsonb,
+    true
+  )
+  WHERE id='33333333-3333-4333-8333-333333333333';
+  RAISE EXCEPTION 'Application owner unexpectedly minted provider permission evidence';
+EXCEPTION WHEN insufficient_privilege THEN NULL;
+END;
+$owner_cannot_self_attest$;
+
+DO $owner_cannot_reverify_route$
+BEGIN
+  UPDATE public.job_applications SET submission_route_verified=true
+  WHERE id='33333333-3333-4333-8333-333333333333';
+  RAISE EXCEPTION 'Application owner unexpectedly re-verified a submission route';
+EXCEPTION WHEN insufficient_privilege THEN NULL;
+END;
+$owner_cannot_reverify_route$;
+
 RESET ROLE;
 
 
