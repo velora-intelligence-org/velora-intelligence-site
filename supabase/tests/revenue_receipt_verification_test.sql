@@ -1,0 +1,134 @@
+\set ON_ERROR_STOP on
+create schema if not exists auth;
+create schema if not exists private;
+create or replace function auth.role() returns text
+language sql stable as $fn$
+  select current_setting('request.jwt.claim.role', true)
+$fn$;
+create or replace function auth.uid() returns uuid
+language sql stable as $fn$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$fn$;
+create or replace function private.is_org_member(p_org uuid, p_roles text[] default null)
+returns boolean language sql stable as $fn$
+  select coalesce(current_setting('test.is_owner_or_admin', true), 'false') = 'true'
+$fn$;
+
+create table public.global_revenue_ledger (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  created_by uuid,
+  entry_type text not null,
+  title text not null,
+  amount numeric not null,
+  currency_code text not null,
+  status text not null,
+  payment_reference text,
+  evidence_notes text,
+  store_order_id uuid,
+  verified_at timestamptz,
+  verified_by uuid,
+  updated_at timestamptz
+);
+\ir ../supabase/migrations/20261227235900_require_independent_receipt_verification.sql
+create trigger guard_global_revenue_verification
+before insert or update on public.global_revenue_ledger
+for each row execute function public.guard_global_revenue_verification();
+
+-- An owner cannot insert a self-verified receipt.
+select set_config('request.jwt.claim.role', 'authenticated', false);
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
+select set_config('test.is_owner_or_admin', 'true', false);
+do $test$
+begin
+  begin
+    insert into public.global_revenue_ledger(
+      organization_id, created_by, entry_type, title, amount, currency_code, status,
+      payment_reference, evidence_notes
+    ) values (
+      '11111111-1111-4111-8111-111111111111',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'receipt', 'Self-verified receipt', 100, 'USD', 'verified',
+      'REF-FAKE', '{"provider":"Other","verification":"user_supplied"}'
+    );
+    raise exception 'FAIL: owner inserted a self-verified receipt';
+  exception when others then
+    if sqlerrm not like '%cannot be verified on insertion%' then raise; end if;
+  end;
+end
+$test$;
+
+insert into public.global_revenue_ledger(
+  organization_id, created_by, entry_type, title, amount, currency_code, status,
+  payment_reference, evidence_notes
+) values (
+  '11111111-1111-4111-8111-111111111111',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'receipt', 'Reported referral receipt', 100, 'USD', 'reported',
+  'REF-REPORTED', 'User supplied evidence; pending review'
+);
+do $test$
+begin
+  if exists(select 1 from public.global_revenue_ledger where title='Reported referral receipt' and (verified_at is not null or verified_by is not null)) then
+    raise exception 'FAIL: reported receipt received verification attribution';
+  end if;
+  begin
+    update public.global_revenue_ledger set status='verified'
+    where title='Reported referral receipt';
+    raise exception 'FAIL: creator verified their own receipt';
+  exception when others then
+    if sqlerrm not like '%other than its creator%' then raise; end if;
+  end;
+end
+$test$;
+
+-- A different workspace owner/admin may independently verify a reported receipt.
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', false);
+update public.global_revenue_ledger set status='verified'
+where title='Reported referral receipt';
+do $test$
+begin
+  if not exists(select 1 from public.global_revenue_ledger where title='Reported referral receipt' and verified_by='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' and verified_at is not null) then
+    raise exception 'FAIL: independent reviewer verification was not recorded';
+  end if;
+end
+$test$;
+
+-- The trusted Paystack service role may insert a receipt only with a live,
+-- server-verified transaction bound to an order and payment reference.
+select set_config('request.jwt.claim.role', 'service_role', false);
+select set_config('request.jwt.claim.sub', '', false);
+insert into public.global_revenue_ledger(
+  organization_id, created_by, entry_type, title, amount, currency_code, status,
+  payment_reference, evidence_notes, store_order_id
+) values (
+  '11111111-1111-4111-8111-111111111111',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'receipt', 'Paystack live receipt', 100, 'USD', 'verified',
+  'VELORA-0123456789ABCDEF0123456789ABCDEF',
+  '{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345}',
+  '22222222-2222-4222-8222-222222222222'
+);
+do $test$
+begin
+  if not exists(select 1 from public.global_revenue_ledger where title='Paystack live receipt' and verified_by is null and verified_at is not null) then
+    raise exception 'FAIL: valid Paystack receipt was not accepted';
+  end if;
+  begin
+    insert into public.global_revenue_ledger(
+      organization_id, created_by, entry_type, title, amount, currency_code, status,
+      payment_reference, evidence_notes
+    ) values (
+      '11111111-1111-4111-8111-111111111111',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'receipt', 'Forged service receipt', 100, 'USD', 'verified',
+      'FAKE', '{"provider":"Paystack","verification":"user_supplied","paystack_domain":"live"}'
+    );
+    raise exception 'FAIL: unbound service-role receipt was accepted';
+  exception when others then
+    if sqlerrm not like '%requires a matching live Paystack order%' then raise; end if;
+  end;
+end
+$test$;
+
+select 'independent receipt verification regression tests passed' as result;
