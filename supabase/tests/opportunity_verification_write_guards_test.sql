@@ -172,8 +172,63 @@ insert into public.sector_source_registry(
  'global',array['NG'],array['en'],null,null
 );
 
+
+-- Negative controls: already-unverified/default rows should not be included in
+-- the reset cohort or have ordinary workflow/source metadata rewritten.
+insert into public.sector_opportunities(
+ id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ created_by,source_verified,current_status_verification,current_status_checked_at,
+ eligibility_status,eligible_countries,status
+) values (
+ '88888888-8888-4888-8888-888888888888',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','job','Already unverified control','Control source',
+ 'https://example.org/control','No trust assertions',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false,'unverified',null,
+ 'unassessed',array[]::text[],'new'
+);
+insert into public.sector_source_registry(
+ id,organization_id,sector,source_name,source_type,source_url,access_mode,enabled,
+ health_status,rights_status,permitted_fields,coverage_scope,country_codes,language_codes
+) values (
+ '99999999-9999-4999-8999-999999999999',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','Already unreviewed control','public_feed',
+ 'https://example.org/control-feed','manual',false,'not_tested','unreviewed',
+ array[]::text[],'unspecified',array[]::text[],array[]::text[]
+);
+
 \ir ../migrations/20261226200000_protect_opportunity_verification_and_source_rights.sql
 \ir ../migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql
+
+
+-- Negative controls remain outside the reset cohort and retain their defaults.
+do $reset_negative_controls$
+begin
+ if exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='88888888-8888-4888-8888-888888888888') then
+   raise exception 'FAIL: already-unverified opportunity was unnecessarily snapshotted';
+ end if;
+ if not exists(select 1 from public.sector_opportunities
+   where id='88888888-8888-4888-8888-888888888888'
+     and source_verified is false and current_status_verification='unverified'
+     and current_status_checked_at is null and eligibility_status='unassessed'
+     and cardinality(eligible_countries)=0 and status='new') then
+   raise exception 'FAIL: clean opportunity negative control changed during reset';
+ end if;
+ if exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='99999999-9999-4999-8999-999999999999') then
+   raise exception 'FAIL: already-unreviewed source was unnecessarily snapshotted';
+ end if;
+ if not exists(select 1 from public.sector_source_registry
+   where id='99999999-9999-4999-8999-999999999999'
+     and enabled is false and access_mode='manual'
+     and rights_status='unreviewed' and health_status='not_tested'
+     and cardinality(permitted_fields)=0 and coverage_scope='unspecified'
+     and cardinality(country_codes)=0 and cardinality(language_codes)=0) then
+   raise exception 'FAIL: clean source negative control changed during reset';
+ end if;
+end $reset_negative_controls$;
 
 -- Quantified isolated impact assertions. This fixture deliberately contains
 -- three different opportunity reset reasons and one enabled manual source.
