@@ -186,3 +186,14 @@ Deno.test("TED and World Bank bind each source run to the exact enabled registry
   assert(wb.includes("permission?.adapter_version!==ADAPTER_VERSION"), "World Bank fails closed on adapter-version drift");
   assert(wb.includes("source_registry_id:permission.id"), "World Bank run is bound to the selected registry row");
 });
+
+Deno.test("TED and World Bank evidence digests use exact publisher response bytes", async () => {
+  const ted = await Deno.readTextFile(new URL("../functions/velora-scheduled-ted-discovery/index.ts", import.meta.url));
+  const wb = await Deno.readTextFile(new URL("../functions/velora-scheduled-worldbank-discovery/index.ts", import.meta.url));
+  assert(ted.includes('import { sha256ResponsePages } from "../_shared/source-run-attestation.ts"'), "TED uses the shared raw-page digest helper");
+  assert(ted.includes("new Uint8Array(await response.arrayBuffer())") && ted.includes("rawResponsePages.push(rawBytes)"), "TED captures each exact response page before parsing");
+  assert(ted.includes("sha256ResponsePages(rawResponsePages)"), "TED hashes ordered raw page bytes, not parsed notices");
+  assert(wb.includes('import { sha256ResponseBytes } from "../_shared/source-run-attestation.ts"'), "World Bank uses the shared raw-byte digest helper");
+  assert(wb.includes("new Uint8Array(await response.arrayBuffer())") && wb.includes("sha256ResponseBytes(rawBytes)"), "World Bank hashes exact response bytes before JSON parsing");
+  assert(!ted.includes("sha256Hex({ source: SOURCE") && !wb.includes("sha256Hex({ source: SOURCE"), "neither importer hashes reconstructed JSON as publisher evidence");
+});
