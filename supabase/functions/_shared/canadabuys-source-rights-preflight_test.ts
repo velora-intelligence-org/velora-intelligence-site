@@ -95,3 +95,22 @@ Deno.test("CanadaBuys preflight rejects an empty field scope before making an RP
   assertEquals(message.includes("non-empty source field scope"), true);
   assertEquals(calls, 0);
 });
+
+Deno.test("CanadaBuys preflight rejects blank field names before making an RPC", async () => {
+  let calls = 0;
+  const db = { rpc() { calls++; return Promise.resolve({ data: productionRegistryRow.id, error: null }); } };
+  let message = "";
+  try {
+    await assertScheduledSourceAllowed(
+      db,
+      productionRegistryRow.organization_id,
+      productionRegistryRow.source_name,
+      productionRegistryRow.source_url,
+      ["notice_title", "   "],
+    );
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  assertEquals(message.includes("non-empty source field scope"), true);
+  assertEquals(calls, 0);
+});
