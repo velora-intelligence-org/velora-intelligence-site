@@ -19,6 +19,7 @@ on:
       - "supabase/tests/source_importer_ordering_test.ts"
       - "supabase/tests/source_run_attestation_test.ts"
       - "supabase/functions/_shared/source-run-attestation.ts"
+      - "supabase/functions/_shared/source-finalization-request.ts"
       - "supabase/migrations/20261226120000_extend_global_source_inventory_metadata.sql"
       - "supabase/migrations/20261226150000_server_only_source_evidence_writer.sql"
       - ".github/workflows/source-importer-ordering.yml"
