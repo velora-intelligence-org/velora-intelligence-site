@@ -70,8 +70,8 @@ assert.match(sourceIntakeHelper, /\.contains\("permitted_actions", requiredActio
 
 assert.match(canadaBuys, /assertGlobalSourceIntakeAllowed/);
 assert.match(canadaBuys, /assertScheduledSourceAllowed/);
-const reconcileIntakeGate = canadaBuys.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,SOURCE_NAME,CSV_URL");
-const reconcileRightsGate = canadaBuys.indexOf("assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL");
+const reconcileIntakeGate = canadaBuys.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,INTAKE_SOURCE_NAME,CSV_URL");
+const reconcileRightsGate = canadaBuys.indexOf("assertScheduledSourceAllowed(db,ORG_ID,REGISTRY_SOURCE_NAME,CSV_URL");
 const reconcileScopeGuard = canadaBuys.indexOf('outcome:"adapter_scope_incompatible"');
 const reconcileFetch = canadaBuys.indexOf("const dataset=await fetchDataset()");
 assert.ok(reconcileIntakeGate >= 0 && reconcileRightsGate > reconcileIntakeGate &&
@@ -83,8 +83,8 @@ assert.doesNotMatch(canadaBuys, /from\(["']sector_source_registry["']\)\.(?:upse
 
 assert.match(canadaBuysCsv, /assertGlobalSourceIntakeAllowed/);
 assert.match(canadaBuysCsv, /assertScheduledSourceAllowed/);
-const csvIntakeGate = canadaBuysCsv.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,SOURCE_NAME,CSV_URL");
-const csvRightsGate = canadaBuysCsv.indexOf("assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL");
+const csvIntakeGate = canadaBuysCsv.indexOf("assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,INTAKE_SOURCE_NAME,CSV_URL");
+const csvRightsGate = canadaBuysCsv.indexOf("assertScheduledSourceAllowed(db,ORG_ID,REGISTRY_SOURCE_NAME,CSV_URL");
 const csvFetch = canadaBuysCsv.indexOf("res=await fetch(CSV_URL");
 assert.ok(csvIntakeGate >= 0 && csvRightsGate > csvIntakeGate && csvFetch > csvRightsGate,
   "Scheduled CanadaBuys CSV connector must pass both intake and registry authorization before fetch");
