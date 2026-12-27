@@ -120,8 +120,19 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     detail = "The URL host does not match the approved domain for this registered source; no network request was made.";
   } else {
     try {
+      // The registry URL is the publisher's registered feed/API endpoint; each
+      // opportunity URL is a notice-specific page and must separately match the
+      // approved publisher domain above.
+      const { data: registryIdentity, error: registryIdentityError } = await row.db
+        .from("sector_source_registry").select("source_url")
+        .eq("organization_id", ORG_ID)
+        .eq("source_name", String(row.source_name || ""))
+        .maybeSingle();
+      if (registryIdentityError || !registryIdentity?.source_url) {
+        throw new Error("Exact source registry identity was not found.");
+      }
       sourceRegistryId = await assertScheduledSourceAllowed(
-        row.db, ORG_ID, String(row.source_name || ""), String(row.source_url || ""),
+        row.db, ORG_ID, String(row.source_name || ""), String(registryIdentity.source_url),
         ["title", "source_url"]
       );
     } catch (error) {
