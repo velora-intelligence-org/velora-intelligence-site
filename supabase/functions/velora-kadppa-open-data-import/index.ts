@@ -43,6 +43,7 @@ Deno.serve(async(req)=>{
  const url=Deno.env.get("SUPABASE_URL"),key=_publishable??Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
  if(!url||!key)return json({error:"Supabase public environment configuration missing."},503);
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:auth}}});
+ let registryDb:any=null;let sourceRunId:string|null=null;
  try{
   const {data:user,error:userErr}=await db.auth.getUser(auth.slice(7));if(userErr||!user)return json({error:"Session could not be authenticated."},401);
   const {data:members,error:memberErr}=await db.from("organization_members").select("organization_id,organizations(name)").eq("user_id",user.user.id).order("created_at",{ascending:true});
@@ -50,8 +51,14 @@ Deno.serve(async(req)=>{
   const m=members.find((x:any)=>String(x.organizations?.name??"").trim()==="VELORA INTELLIGENCE")??members[0];
   const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!serviceRoleKey)return json({error:"Trusted source-registry writer is unavailable."},503);
-  const registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  registryDb=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
   await assertScheduledSourceAllowed(registryDb,m.organization_id,SOURCE,API,
+  const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
+   organization_id:m.organization_id,source_registry_id:sourceRegistryId,source_name:SOURCE,
+   importer_key:"kadppa_manual_import",trigger_type:"manual",status:"running",
+   idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:new Date().toISOString(),created_by:user.user.id
+  }).select("id").single();
+  if(sourceRunError)throw sourceRunError;sourceRunId=sourceRun.id;
     ["ocid","id","date","tag","initiationType","parties","buyer","planning","tender","awards","contracts","implementation","relatedProcesses"]);
   const body=await req.json().catch(()=>({}));const maxPages=Math.max(1,Math.min(5,Number(body.pages)||2));const now=new Date().toISOString();
   const all:any[]=[];let pagesFetched=0;let endpointMeta:any=null;
@@ -83,6 +90,8 @@ Deno.serve(async(req)=>{
    rows.push({organization_id:m.organization_id,created_by:user.user.id,sector:cls.sector,opportunity_type:"Public infrastructure project / procurement intelligence",title:title.slice(0,240),buyer_or_counterparty:authority||null,country,region:state||null,description:detail,source_name:SOURCE,source_url:safeLink,evidence_excerpt:detail,evidence_captured_at:now,source_record_id:id,estimated_value:budgetValue,currency:/^[A-Z]{3}$/.test(currency)?currency:null,status:"new",eligibility_status:"unknown",match_score:0,match_explanation:{method:"KADPPA OC4IDS public project record; keyword sector classification only",sector_keyword_hits:cls.hits,published_sector:sectorText||null,eligibility_verified:false,review_required:true,source_project_id:id},duplicate_key:"KADPPA:"+id,source_verified:false,next_action:"Open the original project record. Confirm procurement stage, live tender status, funding, award status, eligibility and deadlines before contacting any buyer or supplier."});
   }
   let saved=0;for(let i=0;i<rows.length;i+=50){const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");if(error)throw error;saved+=(data??[]).length;}
+  const {error:runUpdateError}=await registryDb.from("sector_source_runs").update({status:"succeeded",fetched_count:all.length,candidate_count:rows.length,inserted_count:saved,duplicate_count:Math.max(0,rows.length-saved),rejected_count:skipped,completed_at:new Date().toISOString(),result_summary:{pages_fetched:pagesFetched}}).eq("id",sourceRunId);
+  if(runUpdateError)throw runUpdateError;
   return json({ok:true,source:SOURCE,pages_fetched:pagesFetched,records_received:all.length,valid_records:rows.length,skipped_unrecognised:skipped,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),sample_shape:endpointMeta,note:"Public infrastructure project records are not necessarily open tenders or supplier opportunities. Verify each record and its current procurement stage before pursuit."});
  }catch(e){return json({error:e instanceof Error?e.message:"KADPPA import failed."},502);}
 });
