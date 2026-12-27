@@ -1,5 +1,6 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { captureRunLedgerFailure } from "./run-ledger.ts";
+import { sha256ResponsePages } from "../_shared/source-run-attestation.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API = "https://api.ted.europa.eu/v3/notices/search";
@@ -46,12 +47,6 @@ function asText(value: unknown): string {
 function asList(value: unknown): string[] {
   return Array.isArray(value) ? value.map(asText).filter(Boolean) : value == null ? [] : [asText(value)].filter(Boolean);
 }
-async function sha256Hex(value: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify(value));
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 function classify(value: string) {
   const source = value.toLowerCase();
   let best: { sector: string; hits: string[] } = { sector: "public_sector", hits: [] };
@@ -197,6 +192,7 @@ export default {
       leaseUpdatedAt = String(state.updated_at);
       const query = state.query_text as string;
       const pageLimit = Number(state.page_limit) || limit;
+      const rawResponsePages: Uint8Array[] = [];
       const requestPage = async (token: string | null) => {
         try {
           const payloadBody: Record<string, unknown> = {
@@ -210,7 +206,9 @@ export default {
             body: JSON.stringify(payloadBody),
             signal: AbortSignal.timeout(20000)
           });
-          const raw = await response.text();
+          const rawBytes = new Uint8Array(await response.arrayBuffer());
+          rawResponsePages.push(rawBytes);
+          const raw = new TextDecoder().decode(rawBytes);
           if (!response.ok) throw new Error("TED API HTTP " + response.status + " during iteration: " + raw.slice(0, 500));
           const payload = JSON.parse(raw);
           if (payload.timedOut) throw new Error("TED iteration query timed out.");
@@ -312,7 +310,7 @@ export default {
       }
       // Append publisher-response evidence through the service-role-only, source-allowlisted RPC.
       // This proves a successful TED API response was captured; it does not promote lifecycle state.
-      const evidenceDigest = await sha256Hex({ source: SOURCE, endpoint: SOURCE_URL, notices });
+      const evidenceDigest = await sha256ResponsePages(rawResponsePages);
       const { data: evidenceId, error: evidenceError } = await db.rpc("record_source_verification_evidence", {
         p_source_name: SOURCE,
         p_official_endpoint: SOURCE_URL,
