@@ -29,6 +29,12 @@ test("rejects duplicate and malformed prefixes", () => {
   assert.throws(() => validateRegistryCsv([header,row.replace("192.0.2.0/24","192.0.2.0/99")].join("\n"), REGISTRIES[0]), /invalid IPv4 CIDR/);
 });
 
+test("validates multiple CIDRs within one quoted registry field", () => {
+  const header = REGISTRIES[0].columns.join(",");
+  const row = '"192.0.0.170/32, 192.0.0.171/32",NAT64,RFC 8880,2013-02,N/A,False,False,False,False,True';
+  assert.deepEqual(validateRegistryCsv([header,row].join("\n"), REGISTRIES[0]), { rowCount: 1, prefixes: 2 });
+});
+
 test("rejects unexpected schema changes", () => {
   assert.throws(() => validateRegistryCsv("Address Block,Name\n192.0.2.0/24,Doc", REGISTRIES[0]), /missing required column/);
 });
