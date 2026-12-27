@@ -1,6 +1,6 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { captureRunLedgerFailure } from "../velora-scheduled-ted-discovery/run-ledger.ts";
-import { sha256ResponseBytes, signSourceRunManifest, sourceRunManifestFields } from "../_shared/source-run-attestation.ts";
+import { sha256ResponsePages, signSourceRunManifest, sourceRunManifestFields } from "../_shared/source-run-attestation.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API_BASE = "https://search.worldbank.org/api/v2/procnotices";
@@ -86,7 +86,7 @@ export default {
    const pagesToFetch=1;
    const skip=0;
    const records:Record<string,unknown>[]=[];
-   let rawResponseDigest:string|null=null;
+   const rawResponsePages:Uint8Array[]=[];
    const fetchedAtMs=Date.now();
    let responseHttpStatus=200;
    for(let page=0;page<pagesToFetch;page++) {
@@ -97,7 +97,7 @@ export default {
     responseHttpStatus=response.status;
     const rawBytes=new Uint8Array(await response.arrayBuffer());
     if(!response.ok)throw new Error("World Bank API page "+(page+1)+" HTTP "+response.status+": "+new TextDecoder().decode(rawBytes).slice(0,500));
-    rawResponseDigest=await sha256ResponseBytes(rawBytes);
+    rawResponsePages.push(rawBytes);
     const raw=new TextDecoder().decode(rawBytes);
     const payload=JSON.parse(raw);
     const totalValue=Number(payload.total);
@@ -181,8 +181,8 @@ export default {
 
 
    // The exact raw response digest is signed with this run's identity and outcome.
-   if(!rawResponseDigest)throw new Error("World Bank raw publisher response digest is missing.");
-   const evidenceDigest = rawResponseDigest;
+   if(rawResponsePages.length===0)throw new Error("World Bank raw publisher response pages are missing.");
+   const evidenceDigest = await sha256ResponsePages(rawResponsePages);
 
    // Provenance and run success commit in one database transaction.
    if(!runId)throw new Error("World Bank run ID is missing at finalization.");
