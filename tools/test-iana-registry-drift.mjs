@@ -59,15 +59,15 @@ test("pinned SHA-256 baselines pass unchanged content and fail on content drift"
 });
 
 test("rejects a quote appearing inside an unquoted CSV field", () => {
-  assert.throws(() => parseCsv('a,b\\nvalue"bad,tail\\n'), /quote inside an unquoted field/);
+  assert.throws(() => parseCsv('a,b\nvalue"bad,tail\n'), /quote inside an unquoted field/);
 });
 
 test("rejects non-delimiter characters after a closing CSV quote", () => {
-  assert.throws(() => parseCsv('a,b\\n"quoted"x,tail\\n'), /characters after a closing quote/);
+  assert.throws(() => parseCsv('a,b\n"quoted"x,tail\n'), /characters after a closing quote/);
 });
 
 test("strict CSV parser accepts CRLF records and quoted CRLF fields", () => {
-  assert.deepEqual(parseCsv('a,b\\r\\n1,"two\\r\\nlines"\\r\\n'), [["a","b"],["1","two\\nlines"]]);
+  assert.deepEqual(parseCsv('a,b\r\n1,"two\r\nlines"\r\n'), [["a","b"],["1","two\nlines"]]);
 });
 
 test("IANA request URLs must be HTTPS on an approved host without credentials", () => {
