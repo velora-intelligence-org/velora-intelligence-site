@@ -49,21 +49,22 @@ async function resolveAndPin(hostname: string, deadline: number): Promise<string
     throw new Error("Reserved hostname blocked.");
   }
 
-  const answers: string[] = [];
-  try {
-    answers.push(...await within(
-      Deno.resolveDns(dnsName, "A"),
-      Math.min(1_500, remaining(deadline, "DNS A lookup")),
-      "DNS A lookup",
-    ));
-  } catch { /* try AAAA; the combined empty set fails closed */ }
-  try {
-    answers.push(...await within(
-      Deno.resolveDns(dnsName, "AAAA"),
-      Math.min(1_500, remaining(deadline, "DNS AAAA lookup")),
-      "DNS AAAA lookup",
-    ));
-  } catch { /* the combined empty set fails closed */ }
+  async function lookup(recordType: "A" | "AAAA"): Promise<string[]> {
+    try {
+      return await within(
+        Deno.resolveDns(dnsName, recordType),
+        Math.min(1_500, remaining(deadline, `DNS ${recordType} lookup`)),
+        `DNS ${recordType} lookup`,
+      );
+    } catch (error) {
+      // A missing record family is normal; timeout, resolver failure, and all
+      // other errors are not evidence that the destination is safe.
+      if (error instanceof Deno.errors.NotFound) return [];
+      throw new Error(`DNS ${recordType} lookup failed; destination blocked.`);
+    }
+  }
+  const [a, aaaa] = await Promise.all([lookup("A"), lookup("AAAA")]);
+  const answers = [...a, ...aaaa];
   const normalized = assertAllDnsAnswersGloballyRoutable(answers);
   return normalized[0];
 }
