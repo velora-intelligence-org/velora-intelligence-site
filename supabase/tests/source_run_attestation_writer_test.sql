@@ -327,4 +327,48 @@ begin
 end
 $legacy_importer_success$;
 
+do $protected_importer_insert_gate$
+begin
+  begin
+    insert into public.sector_source_runs(
+      id,organization_id,source_registry_id,source_name,importer_key,status,
+      fetched_count,candidate_count,inserted_count,duplicate_count,rejected_count,error_count,
+      started_at,completed_at
+    ) values (
+      '623e4567-e89b-42d3-a456-426614174000',
+      'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
+      '123e4567-e89b-42d3-a456-426614174000',
+      'TED Europe public procurement Search API','ted','succeeded',
+      1,1,1,0,0,0,pg_catalog.clock_timestamp()-interval '1 minute',pg_catalog.clock_timestamp()
+    );
+    raise exception 'direct TED success insert without attestation was accepted';
+  exception when check_violation then null;
+  end;
+
+  begin
+    insert into public.sector_source_runs(
+      id,organization_id,source_registry_id,source_name,importer_key,status,
+      fetched_count,candidate_count,inserted_count,duplicate_count,rejected_count,error_count,
+      started_at,completed_at
+    ) values (
+      '723e4567-e89b-42d3-a456-426614174000',
+      'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
+      '323e4567-e89b-42d3-a456-426614174000',
+      'World Bank Group Procurement Notice dataset','worldbank','succeeded',
+      1,1,1,0,0,0,pg_catalog.clock_timestamp()-interval '1 minute',pg_catalog.clock_timestamp()
+    );
+    raise exception 'direct World Bank success insert without attestation was accepted';
+  exception when check_violation then null;
+  end;
+
+  begin
+    update public.sector_source_runs
+       set importer_key='ustda',status='succeeded'
+     where id='423e4567-e89b-42d3-a456-426614174000';
+    raise exception 'TED run escaped attestation gate by changing importer_key';
+  exception when check_violation then null;
+  end;
+end
+$protected_importer_insert_gate$;
+
 rollback;
