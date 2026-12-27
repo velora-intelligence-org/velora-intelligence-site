@@ -208,6 +208,8 @@ Deno.serve(async (req: Request) => {
         verification: "server_to_server_success",
         paystack_domain: tx.domain ?? "unknown",
         transaction_id: tx.id ?? null,
+        amount_minor: tx.amount,
+        currency: tx.currency,
         channel: tx.channel ?? null,
         paid_at: paidAt,
       }),
