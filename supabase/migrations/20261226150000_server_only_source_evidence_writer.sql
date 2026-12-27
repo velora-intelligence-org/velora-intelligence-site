@@ -1,13 +1,26 @@
 
--- Normalize the existing World Bank endpoint before installing the trusted-identity guard.
--- The guard intentionally rejects runtime changes to this identity and adapter version.
-update public.sector_source_registry
-set source_url = 'https://search.worldbank.org/api/v2/procnotices',
-    adapter_version = 'worldbank-procnotices-v1',
-    official_documentation_url = 'https://projects.worldbank.org/en/projects-operations/procurement?srce=both'
-where organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
-  and source_name = 'World Bank Group Procurement Notice dataset'
-  and source_url = 'https://projects.worldbank.org/en/projects-operations/procurement?srce=both';
+-- Reconcile only the known production World Bank registry row. The exact UUID,
+-- organization, publisher name and pre-migration portal URL must all match.
+-- Fail the migration rather than silently updating zero or ambiguous rows.
+do $worldbank_endpoint$
+declare
+  v_updated integer;
+begin
+  update public.sector_source_registry
+  set source_url = 'https://search.worldbank.org/api/v2/procnotices',
+      adapter_version = 'worldbank-procnotices-v1',
+      official_documentation_url = 'https://projects.worldbank.org/en/projects-operations/procurement?srce=both'
+  where id = 'ecf2548a-4018-46bd-a525-1ea52be7736d'::uuid
+    and organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    and source_name = 'World Bank Group Procurement Notice dataset'
+    and source_url = 'https://projects.worldbank.org/en/projects-operations/procurement?srce=both';
+
+  get diagnostics v_updated = row_count;
+  if v_updated <> 1 then
+    raise exception 'World Bank endpoint reconciliation expected exactly one matching registry row; updated %', v_updated;
+  end if;
+end;
+$worldbank_endpoint$;
 
 -- Protect the allowlisted publisher identity at the table boundary. The earlier
 -- checks in the RPC are not a substitute for guarding registry INSERT/UPDATE.
@@ -108,15 +121,7 @@ create trigger sector_source_registry_trusted_publisher_guard
 before insert or update or delete on public.sector_source_registry
 for each row execute function public.guard_trusted_publisher_registry_identity();
 
--- The registry URL for this importer must identify the actual API request endpoint,
--- not the human-facing procurement landing page. Preserve the latter as documentation.
-update public.sector_source_registry
-set source_url = 'https://search.worldbank.org/api/v2/procnotices',
-    adapter_version = 'worldbank-procnotices-v1',
-    official_documentation_url = 'https://projects.worldbank.org/en/projects-operations/procurement?srce=both'
-where organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
-  and source_name = 'World Bank Group Procurement Notice dataset'
-  and source_url = 'https://projects.worldbank.org/en/projects-operations/procurement?srce=both';
+-- The registry URL now identifies the API request endpoint; the portal remains documentation.
 
 -- Narrow, server-only evidence writer for the two approved scheduled publisher importers.
 -- It records an immutable digest of the response captured by the importer. It does not
