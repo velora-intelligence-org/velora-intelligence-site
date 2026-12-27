@@ -154,3 +154,47 @@ A second read-only pg_catalog query captured the complete current column metadat
 The catalog query reads PostgreSQL system catalogs only; it does not read application rows or change database state. It captures current columns, types, nullability, defaults, constraints, indexes, policies and triggers, but not the historical SQL text, original object introduction timestamps, prior definitions, grants/ownership, or the exact SQL body recorded by Supabase's migration runner. The two snapshots must not be turned into CREATE TABLE statements and labeled as the original baseline.
 
 **Next gate remains unchanged:** recover the authoritative schema-only export or original applied SQL and reconcile it against this current-state snapshot. Only then can an ordered disposable PostgreSQL replay be considered.
+
+
+## Effective table privileges and RLS boundary inspection (read-only, 2026-12-27)
+
+A further read-only catalog inspection checked both raw table ACLs and PostgreSQL's effective `has_table_privilege` results for `anon`, `authenticated`, `service_role` and `postgres`. It also retrieved the exact current RLS policy expressions and the definition/security attributes of the only non-internal trigger function on these two tables.
+
+### Effective privileges
+
+| Role | Table | SELECT | INSERT | UPDATE | DELETE | TRUNCATE | REFERENCES | TRIGGER |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| anon | sector_opportunities | no | no | no | no | **yes** | yes | yes |
+| anon | sector_source_registry | no | no | no | no | **yes** | yes | yes |
+| authenticated | sector_opportunities | yes | yes | yes | yes | **yes** | yes | yes |
+| authenticated | sector_source_registry | yes | yes | yes | yes | **yes** | yes | yes |
+| service_role | both | yes | yes | yes | yes | yes | yes | yes |
+| postgres | both | yes | yes | yes | yes | yes | yes | yes |
+
+These are effective database-role privileges reported by PostgreSQL, not merely a visual interpretation of the ACL string. In particular, both `anon` and `authenticated` have the `TRUNCATE` privilege on both tables. PostgreSQL row-level security does not filter or authorize `TRUNCATE`; it is a table-level operation. Thus RLS policies alone do not provide a complete privilege boundary for these tables.
+
+The `anon` role does not have SELECT, INSERT, UPDATE or DELETE on either table in the effective privilege check, but it does have TRUNCATE, REFERENCES and TRIGGER. The `authenticated` role has all checked table privileges, including TRUNCATE, while its row-level SELECT/INSERT/UPDATE/DELETE access is additionally filtered by the policies below. Do not infer from this database-level grant alone that the PostgREST REST interface accepts a direct TRUNCATE request: reachable exposure also depends on exposed RPC functions and execution context. That API-path review remains outstanding.
+
+### Current RLS policy expressions
+
+Both tables have RLS enabled but `relforcerowsecurity = false`.
+
+- SELECT: `private.is_org_member(organization_id)`.
+- INSERT: `private.is_org_member(organization_id) AND created_by = auth.uid()`.
+- UPDATE: `private.is_org_member(organization_id)` as both USING and WITH CHECK; it is not restricted to the creator.
+- DELETE: `private.is_org_member(organization_id, ARRAY['owner','admin'])`.
+
+The current policies therefore provide organization-membership scoping for ordinary row operations, with owner/admin restriction for DELETE. They do not restrict UPDATE to `created_by`, and they do not govern TRUNCATE.
+
+### Trigger/function boundary
+
+- `sector_opportunities` has one non-internal trigger, `audit_sector_opportunities`, calling `public.capture_operations_activity()`.
+- `sector_source_registry` has no non-internal trigger.
+- The current `capture_operations_activity()` function is owned by `postgres`, is not SECURITY DEFINER, and has an empty search path. It writes an activity event from the row operation; it is an audit function, not a source-rights authorization guard.
+- No source-rights or activation write-guard trigger was found on either table.
+
+### Security disposition
+
+**Confirmed current-state privilege gap:** both API roles have TRUNCATE privilege on both tables; RLS does not mitigate this operation. The authenticated role also has broad table-level DML grants, with row operations relying on RLS. This warrants an independent security review of role grants, exposed RPC functions and schema privileges before any production activation or source-registry write path is trusted.
+
+No privileges, policies, triggers, functions, rows or schema objects were changed. Do not apply a revoke/grant migration based solely on this inventory; prepare and review a narrowly scoped least-privilege remediation, test it against the actual API/RPC surface in an isolated environment, and obtain explicit production authorization before applying it.
