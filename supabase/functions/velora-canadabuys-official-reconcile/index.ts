@@ -4,7 +4,9 @@ import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight
 import { assertGlobalSourceIntakeAllowed } from "../_shared/source-intake-preflight.ts";
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE_ID="74766e20-30b4-48e5-9360-f59a970c10c3";
-const SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
+const INTAKE_SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
+const REGISTRY_SOURCE_NAME="CanadaBuys federal tender opportunities";
+const REGISTRY_PERMITTED_FIELDS=["notice_title","buyer","publication_date","closing_date","notice_url"];
 const CSV_URL="https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv";
 
 const MAX_BYTES=20*1024*1024;
@@ -33,7 +35,7 @@ async function loadExisting(db:any){
  const result:any[]=[];const pageSize=250;
  for(let offset=0;offset<2500;offset+=pageSize){
   const {data,error}=await db.from("sector_opportunities").select("id,source_record_id,source_reference_id,title")
-   .eq("organization_id",ORG_ID).eq("source_name",SOURCE_NAME).order("created_at",{ascending:true}).range(offset,offset+pageSize-1);
+   .eq("organization_id",ORG_ID).eq("source_name",REGISTRY_SOURCE_NAME).order("created_at",{ascending:true}).range(offset,offset+pageSize-1);
   if(error)throw new Error("Existing CanadaBuys records could not be loaded: "+error.message);
   result.push(...(data||[]));if(!data||data.length<pageSize)break;
  }
@@ -44,8 +46,9 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
  const startedAt=new Date().toISOString();const db=ctx.supabaseAdmin;
  let body:{commit?:boolean}={};try{body=await req.json();}catch{/* empty scheduler body is valid */}
  try{
-  const intakeAuthorizationId=await assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,SOURCE_NAME,CSV_URL,["ingest","read_public_records"]);
-  const registryId=await assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL,["title","source_url","deadline","status","reference_number","solicitation_number","publication_date"]);
+  const intakeAuthorizationId=await assertGlobalSourceIntakeAllowed(db,ORG_ID,SOURCE_ID,INTAKE_SOURCE_NAME,CSV_URL,["ingest","read_public_records"]);
+  const registryId=await assertScheduledSourceAllowed(db,ORG_ID,REGISTRY_SOURCE_NAME,CSV_URL,REGISTRY_PERMITTED_FIELDS);
+  return json({ok:false,outcome:"adapter_scope_incompatible",source_intake_authorization_id:intakeAuthorizationId,source_registry_id:registryId,source_registry_name:REGISTRY_SOURCE_NAME,permitted_fields:REGISTRY_PERMITTED_FIELDS,note:"The existing reconciliation parser requires reference-number and tender-status fields that are not authorized by the production source registry. No CSV request or reconciliation was performed; replace the parser with a five-field URL-identity implementation before enabling this path."},409);
   const dataset=await fetchDataset();const parsed=parseCanadaBuysCsv(dataset.text);
   const existing=await loadExisting(db);
   const reconciliation=reconcileExistingRecords(existing,parsed.records,Date.now());
@@ -63,7 +66,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
   for(let offset=0;offset<reconciliation.matches.length;offset+=BATCH_SIZE){
    const batch=reconciliation.matches.slice(offset,offset+BATCH_SIZE);
    const {data,error}=await db.rpc("velora_reconcile_canadabuys_records",{p_rows:batch,p_http_status:dataset.status,p_content_type:dataset.contentType});
-   if(error)throw new Error("CanadaBuys reconciliation batch failed: "+error.message);
+   if(error)throw new Error("CanadaBuys reconciliation batch failed: "+(error?.message??String(error)));
    const result=typeof data==="string"?JSON.parse(data):data;
    updated+=Number(result?.updated||0);verifiedOpen+=Number(result?.verified_open||0);verifiedNotOpen+=Number(result?.verified_not_open||0);
   }
@@ -76,7 +79,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     updated_records:updated,verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
     title_mismatches:reconciliation.titleMismatches,eligibility_verified:false}
   });
-  if(logError)throw new Error("Records were reconciled but run audit logging failed: "+logError.message);
+  if(logError)throw new Error("Records were reconciled but run audit logging failed: "+(logError?.message??String(logError)));
   return json({ok:true,mode:"official_dataset_reconciliation",dry_run:false,http_status:dataset.status,rows_parsed:parsed.records.length,
    existing_records:existing.length,matched_records:reconciliation.matches.length,updated_records:updated,
    verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
