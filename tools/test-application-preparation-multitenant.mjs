@@ -20,7 +20,7 @@ assert.match(worker, /app\.created_by/);
 assert.match(worker, /organization_members/);
 assert.match(worker, /auto_prepare_enabled/);
 assert.match(worker, /OWNER_DISABLED_PREPARATION/);
-const queueDeferrals = worker.match(/status: "queued",\\s*available_at: "2099-12-31T23:59:59\\.000Z"/g) || [];
+const queueDeferrals = worker.match(/status: "queued",\s*available_at: "2099-12-31T23:59:59\.000Z"/g) || [];
 assert.equal(queueDeferrals.length, 2, "both owner opt-out and source-verification deferrals must return claimed jobs to queued");
 
 assert.match(worker, /NEEDS APPLICANT'S INPUT/);
