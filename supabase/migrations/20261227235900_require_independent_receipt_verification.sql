@@ -10,6 +10,17 @@ declare
   v_payment_evidence jsonb;
   v_order public.store_orders%rowtype;
 begin
+  -- Once any ledger entry is verified, it cannot be downgraded or converted
+  -- into a different revenue type. Use a separate reversal or adjustment.
+  if tg_op = 'UPDATE' and old.status = 'verified' then
+    if new.status <> 'verified' then
+      raise exception 'A verified revenue entry cannot be downgraded; use a reversal or adjustment entry';
+    end if;
+    if new.entry_type is distinct from old.entry_type then
+      raise exception 'A verified revenue entry type cannot be changed';
+    end if;
+  end if;
+
   -- A verified receipt is immutable. Corrections require a separate reversal or
   -- adjustment entry so the original payment evidence remains auditable.
   if tg_op = 'UPDATE' and old.entry_type = 'receipt' and old.status = 'verified' then
