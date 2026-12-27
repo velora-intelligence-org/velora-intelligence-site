@@ -86,6 +86,12 @@ jobs:
         run: deno check --no-lock supabase/functions/velora-scheduled-grantsgov-discovery/index.ts supabase/functions/velora-scheduled-ted-discovery/index.ts supabase/functions/velora-scheduled-ustda-discovery/index.ts supabase/functions/velora-afdb-procurement-import/index.ts supabase/functions/velora-afdb-corporate-solicitations-import/index.ts supabase/functions/velora-grantsgov-detail-enrichment/index.ts
       - name: Type-check production Edge Function sources
         run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts
+      - name: Type-check follow-up scheduled source-rights importers
+        run: deno check --no-lock supabase/functions/velora-scheduled-freetender-discovery/index.ts supabase/functions/velora-nigeria-open-contracting-discovery/index.ts supabase/functions/velora-south-africa-etenders-discovery/index.ts supabase/functions/velora-canadabuys-csv-connector/index.ts supabase/functions/velora-sector-opportunity-source-verifier/index.ts
+      - name: Test source-rights preflight revocation behavior
+        run: deno test --no-check supabase/functions/_shared/source-rights-preflight_test.ts
+      - name: Test all five scheduled source-rights contracts
+        run: node tools/test-scheduled-source-rights-followup.mjs
       - name: Type-check trusted source-registry importer writers
         run: deno check --no-lock supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check Shopify OAuth callback
