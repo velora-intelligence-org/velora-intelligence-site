@@ -110,7 +110,7 @@ jobs:
       - name: Check critical integration contracts
         run: node tools/test-source-contracts.mjs
       - name: Type-check referral revenue engine
-        run: deno check --no-lock supabase/functions/velora-referral-revenue-engine/index.ts
+        run: deno check --no-lock supabase/functions/velora-referral-revenue-engine/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/paystack-verify/index.ts
       - name: Test referral receipt evidence cannot self-verify
         run: node --test tools/test-referral-revenue-receipts.mjs
       - name: Test submission reconciliation matching and duplicate safety
