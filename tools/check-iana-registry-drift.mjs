@@ -38,20 +38,37 @@ export const REGISTRIES = [
 
 export function parseCsv(input) {
   const rows = [];
-  let row = [], field = "", quoted = false;
+  let row = [], field = "", quoted = false, afterQuote = false;
+  const endRow = () => { row.push(field); rows.push(row); row = []; field = ""; afterQuote = false; };
   for (let i = 0; i < input.length; i++) {
     const c = input[i];
     if (quoted) {
       if (c === '"' && input[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') quoted = false;
-      else field += c;
-    } else if (c === '"' && field.length === 0) quoted = true;
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n") { row.push(field.replace(/\r$/, "")); rows.push(row); row = []; field = ""; }
+      else if (c === '"') { quoted = false; afterQuote = true; }
+      else if (c === "\r") {
+        if (input[i + 1] !== "\n") throw new Error("CSV contains a bare carriage return inside a quoted field.");
+        field += "\n"; i++;
+      } else field += c;
+      continue;
+    }
+    if (afterQuote) {
+      if (c === ",") { row.push(field); field = ""; afterQuote = false; }
+      else if (c === "\n") endRow();
+      else if (c === "\r" && input[i + 1] === "\n") { endRow(); i++; }
+      else throw new Error("CSV contains characters after a closing quote.");
+      continue;
+    }
+    if (c === '"') {
+      if (field.length !== 0) throw new Error("CSV contains a quote inside an unquoted field.");
+      quoted = true;
+    } else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n") endRow();
+    else if (c === "\r" && input[i + 1] === "\n") { endRow(); i++; }
+    else if (c === "\r") throw new Error("CSV contains a bare carriage return.");
     else field += c;
   }
   if (quoted) throw new Error("CSV ends inside a quoted field.");
-  if (field.length || row.length) { row.push(field.replace(/\r$/, "")); rows.push(row); }
+  if (afterQuote || field.length || row.length) { row.push(field); rows.push(row); }
   return rows.filter((r) => !(r.length === 1 && r[0] === ""));
 }
 
@@ -96,10 +113,29 @@ function lastUpdatedFromHtml(html) {
   return match[1];
 }
 
-async function fetchText(url) {
-  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "Velora-IANA-Registry-Drift-Check/1.0", accept: "text/csv,text/html;q=0.9" }, signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
-  return response.text();
+const IANA_HOSTS = new Set(["www.iana.org", "data.iana.org"]);
+
+export function validateIanaUrl(value, label = "IANA URL") {
+  let url;
+  try { url = new URL(value); }
+  catch { throw new Error(`${label} is missing or malformed.`); }
+  if (url.protocol !== "https:" || !IANA_HOSTS.has(url.hostname) ||
+      (url.port !== "" && url.port !== "443") || url.username || url.password) {
+    throw new Error(`${label} must be credential-free HTTPS on an approved IANA host.`);
+  }
+  return url;
+}
+
+export function validateIanaResponse(initialUrl, response, label = "IANA response") {
+  const initial = validateIanaUrl(initialUrl, `${label} request URL`);
+  if (!response || typeof response.url !== "string" || response.url.trim() === "") {
+    throw new Error(`${label} has no final response URL.`);
+  }
+  const finalUrl = validateIanaUrl(response.url, `${label} final URL`);
+  if (!IANA_HOSTS.has(finalUrl.hostname) || finalUrl.origin !== `https://${finalUrl.host}`) {
+    throw new Error(`${label} redirected outside the approved IANA HTTPS boundary.`);
+  }
+  return finalUrl;
 }
 
 export async function runMonitor({ fetcher = fetch } = {}) {
@@ -107,10 +143,17 @@ export async function runMonitor({ fetcher = fetch } = {}) {
   const errors = [];
   for (const registry of REGISTRIES) {
     try {
-      const [html, csv] = await Promise.all([
-        fetcher(registry.page, { redirect: "follow", signal: AbortSignal.timeout(20000) }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status} for registry page`); if (!["www.iana.org", "data.iana.org"].includes(new URL(r.url).hostname)) throw new Error("Registry page redirected outside IANA."); return r.text(); }),
-        fetcher(registry.csv, { redirect: "follow", signal: AbortSignal.timeout(20000) }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status} for CSV`); if (!["www.iana.org", "data.iana.org"].includes(new URL(r.url).hostname)) throw new Error("CSV redirected outside IANA."); return r.text(); }),
+      const pageUrl = validateIanaUrl(registry.page, "Registry page request URL");
+      const csvUrl = validateIanaUrl(registry.csv, "Registry CSV request URL");
+      const [pageResponse, csvResponse] = await Promise.all([
+        fetcher(pageUrl.href, { redirect: "follow", signal: AbortSignal.timeout(20000) }),
+        fetcher(csvUrl.href, { redirect: "follow", signal: AbortSignal.timeout(20000) }),
       ]);
+      validateIanaResponse(pageUrl.href, pageResponse, "Registry page");
+      validateIanaResponse(csvUrl.href, csvResponse, "Registry CSV");
+      if (!pageResponse.ok) throw new Error(`HTTP ${pageResponse.status} for registry page`);
+      if (!csvResponse.ok) throw new Error(`HTTP ${csvResponse.status} for CSV`);
+      const [html, csv] = await Promise.all([pageResponse.text(), csvResponse.text()]);
       const observedUpdated = lastUpdatedFromHtml(html);
       const validated = validateRegistryCsv(csv, registry);
       const sha256 = createHash("sha256").update(csv, "utf8").digest("hex");
