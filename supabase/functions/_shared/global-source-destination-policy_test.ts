@@ -47,6 +47,20 @@ Deno.test("rejects non-canonical IPv4 forms, zone IDs, embedded IPv4 and malform
   }
 });
 
+
+Deno.test("checks boundaries adjacent to denied special-purpose prefixes", () => {
+  // Immediately adjacent public controls remain accepted.
+  assertEquals(isGloballyRoutableDestination("198.17.255.255"), true);
+  assertEquals(isGloballyRoutableDestination("198.20.0.0"), true);
+  assertEquals(isGloballyRoutableDestination("192.0.1.255"), true);
+  assertEquals(isGloballyRoutableDestination("192.0.2.0"), false);
+  assertEquals(isGloballyRoutableDestination("198.18.0.0"), false);
+  assertEquals(isGloballyRoutableDestination("198.19.255.255"), false);
+  assertEquals(isGloballyRoutableDestination("198.20.0.0"), true);
+  assertEquals(isGloballyRoutableDestination("2001:1ff:ffff::1"), false);
+  assertEquals(isGloballyRoutableDestination("2001:200::1"), true);
+});
+
 Deno.test("fails closed for empty, malformed and mixed DNS answer sets", () => {
   assertThrows(() => assertAllDnsAnswersGloballyRoutable([]), Error, "no destination");
   assertThrows(
