@@ -1,4 +1,4 @@
-export const GRANTSGOV_STATUSES = Object.freeze(["posted", "forecasted", "closed", "archived"]);
+// This module is deliberately pure: network, registry-scope and persistence gates belong to its caller.\nexport const GRANTSGOV_STATUSES = Object.freeze(["posted", "forecasted", "closed", "archived"]);
 
 export function normalizeOpportunityId(value) {
   const text = String(value ?? "").trim();
