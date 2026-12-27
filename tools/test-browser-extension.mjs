@@ -231,8 +231,8 @@ test("worker receipt observations remain unverified candidates, never confirmed 
 test("both submission consoles record portal confirmations only as unverified candidates", () => {
   for (const page of [consolePage, submissionHub]) {
     assert.ok(page.includes("Record receipt candidate (unverified)"));
-    assert.ok(page.includes('report("receipt_candidate"'));
-    assert.ok(!page.includes('report("receipt_detected"'));
+    assert.ok(page.includes('sendReport("receipt_candidate"') || page.includes('report("receipt_candidate"'));
+    assert.ok(!page.includes('receipt_detected"'));
     assert.ok(page.includes("receipt-phrase"));
     assert.ok(page.includes("confirmation_phrase"));
   }
