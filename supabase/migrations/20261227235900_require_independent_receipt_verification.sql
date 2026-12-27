@@ -9,6 +9,25 @@ as $function$
 declare
   v_payment_evidence jsonb;
 begin
+  -- A verified receipt is immutable. Corrections require a separate reversal or
+  -- adjustment entry so the original payment evidence remains auditable.
+  if tg_op = 'UPDATE' and old.entry_type = 'receipt' and old.status = 'verified' then
+    if new.status <> 'verified' then
+      raise exception 'A verified receipt cannot be downgraded; use a reversal or adjustment entry';
+    end if;
+    if new.organization_id is distinct from old.organization_id
+       or new.created_by is distinct from old.created_by
+       or new.entry_type is distinct from old.entry_type
+       or new.title is distinct from old.title
+       or new.amount is distinct from old.amount
+       or new.currency_code is distinct from old.currency_code
+       or new.payment_reference is distinct from old.payment_reference
+       or new.evidence_notes is distinct from old.evidence_notes
+       or new.store_order_id is distinct from old.store_order_id then
+      raise exception 'Verified receipt financial evidence is immutable; use a reversal or adjustment entry';
+    end if;
+  end if;
+
   -- Preserve the original verification attribution on already-verified rows.
   if tg_op = 'UPDATE' and old.status = 'verified' and new.status = 'verified' then
     new.verified_at := old.verified_at;
