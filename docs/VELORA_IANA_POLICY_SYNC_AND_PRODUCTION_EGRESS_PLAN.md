@@ -6,10 +6,10 @@ Use the IANA-maintained machine-readable registries, not copied mirrors:
 
 - IPv4 special-purpose registry CSV: https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv
 - IPv6 special-purpose registry CSV: https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry-1.csv
-- IPv6 global-unicast assignment CSV: https://www.iana.org/assignments/ipv6-unicast-address-assignments/ipv6-unicast-address-assignments-1.csv
+- IPv6 global-unicast assignment CSV: https://www.iana.org/assignments/ipv6-unicast-address-assignments/ipv6-unicast-address-assignments.csv
 - Registry directory: https://www.iana.org/numbers/registries
 
-The IPv4 special-purpose registry reports an update date of 2026-12-08. The IPv6 global-unicast assignment registry reports 2025-10-10; the top-level IPv6 address-space registry reports 2025-10-23. The current code comments should be treated as snapshot metadata, not proof that the policy is synchronized.
+The observed Last Updated metadata in the successful 2026-12-27 live check was 2026-12-08 (IPv4 special-purpose), 2025-10-09 (IPv6 special-purpose), and 2025-10-10 (IPv6 global-unicast assignments).
 
 ## Required synchronization design
 
@@ -38,6 +38,6 @@ Until that authorization and independent security review exist, do not run produ
 
 The engineering branch `feat/iana-registry-drift-monitor` adds a weekly/manual GitHub Actions check that fetches these three IANA pages and CSVs, validates required headers, CIDR syntax, duplicate prefixes and row shape, records SHA-256 digests, and fails when a registry Last Updated date changes. The check never writes to the runtime destination policy. Fixture tests cover quoted multiline CSV, multiple prefixes in one field, duplicate/malformed prefixes, IPv4/IPv6 family bounds, and schema drift.
 
-Important limitation: the initial monitor pins registry Last Updated dates and reports content hashes, but does not yet compare those hashes to a committed digest baseline. A content-only change without a Last Updated change will be visible in the run report but will not independently fail the check. After the first successful authoritative fetch, commit reviewed digest baselines and make digest mismatch a review-required failure. This implementation is not a complete replacement for the planned snapshot review process.
+The first successful authoritative live check completed on 2026-12-27. It validated 25 IPv4 special-purpose rows (26 prefixes), 25 IPv6 special-purpose rows (25 prefixes), and 51 IPv6 global-unicast assignment rows (51 prefixes). Reviewed SHA-256 baselines from that exact run are pinned in the monitor. Any content-hash or Last Updated mismatch now fails the check and requires inspection. The hashes are monitoring baselines, not a complete replacement for versioned row snapshots or the planned human-reviewed policy synchronization process.
 
 Production resolver/egress verification remains unperformed and requires explicit authorization plus independent security review.
