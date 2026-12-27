@@ -1,7 +1,7 @@
 name: Velora source validation
 on:
   push:
-    branches: [main, reconcile/outbound-safety-from-main]
+    branches: [main, feature/global-funding-source-registry, reconcile/global-coverage-on-funding-registry, reconcile/source-inventory-on-global-coverage, security/run-bound-source-attestation-ci, security/past-completion-attestation-vectors, security/signed-source-importer-integration]
   pull_request:
     branches: [main, feature/global-funding-source-registry, reconcile/global-coverage-on-funding-registry, reconcile/source-inventory-on-global-coverage, security/run-bound-source-attestation-ci
       - security/past-completion-attestation-vectors
