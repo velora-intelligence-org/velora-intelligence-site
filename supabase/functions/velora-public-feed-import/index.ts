@@ -86,6 +86,8 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: auth } }
   });
+  let registryDb: any = null;
+  let sourceRunId: string | null = null;
 
   try {
     const { data: userData, error: userError } = await db.auth.getUser(auth.slice(7));
