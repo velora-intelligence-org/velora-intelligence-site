@@ -273,6 +273,8 @@ revoke all on function public.record_source_run_attestation(text[],text)
 grant execute on function public.record_source_run_attestation(text[],text)
   to service_role;
 
+revoke all on function public.prevent_source_run_evidence_mutation() from public, anon, authenticated, service_role;
+
 create or replace function public.require_attested_source_run_success()
 returns trigger
 language plpgsql
@@ -291,10 +293,17 @@ begin
     return new;
   end if;
 
+  -- HMAC attestation is mandatory for the two importers whose finalizers
+  -- are protected by this protocol. Other importers retain their existing
+  -- success path until they are migrated to an equivalent attested finalizer.
+  -- Check both identities on UPDATE so a TED/World Bank run cannot evade the
+  -- gate by changing importer_key in the same statement that marks it success.
   if tg_op = 'INSERT' then
-    v_requires_attestation := true;
+    v_requires_attestation := new.importer_key in ('ted','worldbank');
   elsif tg_op = 'UPDATE' then
-    v_requires_attestation := old.status is distinct from 'succeeded';
+    v_requires_attestation :=
+      old.importer_key in ('ted','worldbank')
+      or new.importer_key in ('ted','worldbank');
   end if;
 
   if new.status = 'succeeded' and v_requires_attestation then
@@ -334,6 +343,7 @@ begin
 end;
 $function$;
 
+revoke all on function public.require_attested_source_run_success() from public, anon, authenticated, service_role;
 drop trigger if exists sector_source_run_attestation_success_guard on public.sector_source_runs;
 create trigger sector_source_run_attestation_success_guard
 before insert or update on public.sector_source_runs
