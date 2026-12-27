@@ -66,17 +66,17 @@ export default {
   const body=await req.json().catch(()=>({}));
   const triggerType=body?.trigger_type==="manual_authenticated"?"manual":"scheduled";
   const {data:permission,error:permissionError}=await db.from("sector_source_registry")
-   .select("enabled,rights_status,health_status")
+   .select("id,enabled,rights_status,health_status,adapter_version")
    .eq("organization_id",ORG_ID).eq("source_name",SOURCE).eq("source_url",SOURCE_URL).maybeSingle();
   if(permissionError)return Response.json({ok:false,error:"Source permission preflight failed; no publisher request made."},{status:503});
-  if(permission?.enabled!==true||permission?.rights_status!=="open_data"||!["healthy","degraded"].includes(permission.health_status))
+  if(permission?.enabled!==true||permission?.rights_status!=="open_data"||permission?.adapter_version!==ADAPTER_VERSION||!["healthy","degraded"].includes(permission.health_status))
    return Response.json({ok:true,skipped:true,reason:"World Bank source is not enabled, rights-approved and healthy; no publisher request made."},{status:409});
   const runKey=crypto.randomUUID();
   const started=new Date().toISOString();
   let runId:string|null=null;
   try {
    const {data:run,error:runError}=await db.from("sector_source_runs").insert({
-    organization_id:ORG_ID,source_name:SOURCE,importer_key:"worldbank",
+    organization_id:ORG_ID,source_registry_id:permission.id,source_name:SOURCE,importer_key:"worldbank",
     trigger_type:triggerType,status:"running",idempotency_key:runKey,
     attempt_number:1,started_at:started,created_by:null
    }).select("id").single();
