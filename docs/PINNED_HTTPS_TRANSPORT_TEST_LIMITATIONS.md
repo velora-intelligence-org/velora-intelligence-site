@@ -1,6 +1,6 @@
 # Pinned HTTPS transport — verification limits
 
-Status: candidate-only; PR #128 remains draft and unmerged.
+Status: isolated current-main candidate in PR #149; not wired into active global source connectors or production. The older PR #128 stack still contains a duplicate copy pending consolidation.
 
 ## Deterministic transport tests
 
@@ -13,7 +13,7 @@ The shared transport test suite now includes injected resolver/socket cases for:
 - TLS handshake timeout cleanup of the underlying TCP connection.
 - Redirect responses: return the 3xx response and do not follow the Location target.
 
-These are deterministic dependency-injected tests. They do not replace independent security review or testing against the deployed Supabase Edge Runtime and production network path. Exact-head GitHub Actions run `52160442550` passed all six jobs on source head `df8f2dec1ef0152d937ed16259e6f6e01fba24c0`, including the deterministic IPv4 boundary tests. This is CI evidence, not independent review or production-network validation.
+These are deterministic dependency-injected tests. They do not replace independent security review or testing against the deployed Supabase Edge Runtime and production network path. An older exact-head GitHub Actions run `52160442550` passed all six jobs on source head `df8f2dec1ef0152d937ed16259e6f6e01fba24c0`, including deterministic IPv4 boundary tests. PR #149 adds the transport and Edge Runtime probes to current-main CI so the new exact head can be verified. CI evidence is not independent review or production-network validation.
 
 ## Edge Runtime integration limitation
 
@@ -33,4 +33,4 @@ Before enabling the connector in production:
 4. Obtain exact-head CI results for the candidate and resolve every failure.
 5. Keep production source activation, migrations, deployments and external requests disabled until explicitly authorized.
 
-No production changes, deployments, migrations, source activation or live external source requests are performed by this test addition.
+The Edge Runtime probe uses a local TLS fixture and a dependency-injected validated-IP connector. It does not contact public publishers or exercise production public egress. No production changes, deployments, migrations, source activation or live external source requests are performed by this test addition.
