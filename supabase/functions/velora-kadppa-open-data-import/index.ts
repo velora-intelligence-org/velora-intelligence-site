@@ -6,7 +6,7 @@ const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE
 const ORIGIN="https://odorhenry002.github.io";
 const API="https://kadppa-backend-972168318932.us-central1.run.app/api/v1/exports/oc4ids";
 const PORTAL="https://ipdata.kdsg.gov.ng/public/open-data";
-const SOURCE="Kaduna State Open Contracting Infrastructure API";
+const SOURCE="Kaduna State KADPPA OC4IDS Infrastructure Projects";
 const cors={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"};
 const json=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers:{...cors,"Content-Type":"application/json"}});
 const sectors:[string,string[]][]=[
