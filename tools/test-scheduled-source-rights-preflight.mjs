@@ -46,7 +46,7 @@ assert.match(sqlTest, /FAIL: authenticated user executed service-only source pre
 for (const [name, path, beforeMarker] of importers) {
   const source = read(path);
   assert.match(source, /assertScheduledSourceAllowed/ , name + " must import the shared preflight");
-  const gate = source.search(/assertScheduledSourceAllowed\((?:db|row\.db),/);
+  const gate = source.search(/assertScheduledSourceAllowed\(\s*(?:db|row\.db)\s*,/);
   const marker = source.indexOf(beforeMarker);
   assert.ok(gate >= 0 && marker >= 0 && gate < marker, name + " must gate before publisher fetch or downstream opportunity query");
   assert.doesNotMatch(source, /from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/,
