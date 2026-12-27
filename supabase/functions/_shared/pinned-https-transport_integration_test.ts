@@ -40,27 +40,23 @@ Deno.test("DNS rejection never invokes the socket connector", async () => {
       },
     }),
     Error,
-    "DNS",
-  ).catch(async () => {
-    // The policy error is intentionally independent of its exact wording.
-  });
+  );
   assertEquals(connectCalls, 0);
 });
 
 Deno.test("mixed public and private DNS answers never invoke the connector", async () => {
   let connectCalls = 0;
-  try {
-    await fetchPinnedHttps("https://source.example.com/data", "*/*", {
+  await assertRejects(
+    () => fetchPinnedHttps("https://source.example.com/data", "*/*", {
       resolveDns: async (_host, type) =>
         type === "A" ? ["8.8.8.8"] : ["10.0.0.8"],
       connect: async () => {
         connectCalls++;
         return fakeSocket();
       },
-    });
-  } catch {
-    // A mixed answer set must fail closed before opening any socket.
-  }
+    }),
+    Error,
+  );
   assertEquals(connectCalls, 0);
 });
 
