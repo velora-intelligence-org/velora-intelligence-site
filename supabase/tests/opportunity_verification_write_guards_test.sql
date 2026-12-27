@@ -312,15 +312,15 @@ insert into public.sector_source_registry(
 ),(
  '11111111-1111-4111-8111-111111111111','public_sector',
  'Disabled test feed','public_feed','https://example.org/disabled-feed',
- 'public_no_key',false,'healthy','open_data',array['title']
+ 'public_no_key',false,'healthy','open_data',array['title'],now(),now(),60,'One request per hour.'
 ),(
  '11111111-1111-4111-8111-111111111111','public_sector',
  'Manual test feed','public_feed','https://example.org/manual-feed',
- 'manual',true,'healthy','open_data',array['title']
+ 'manual',true,'healthy','open_data',array['title'],now(),now(),60,'One request per hour.'
 ),(
  '11111111-1111-4111-8111-111111111111','public_sector',
  'Empty-scope test feed','public_feed','https://example.org/empty-feed',
- 'public_no_key',true,'healthy','open_data',array[]::text[]
+ 'public_no_key',true,'healthy','open_data',array[]::text[],now(),now(),60,'One request per hour.'
 ),(
  '11111111-1111-4111-8111-111111111111','public_sector',
  'Stale health test feed','public_feed','https://example.org/stale-feed',
