@@ -55,3 +55,52 @@ Consequently, a disposable PostgreSQL integration run cannot yet be described as
 **Schema reconstruction: incomplete. PostgreSQL replay: not yet safe to claim.**
 
 This audit changes documentation only. It does not connect to Supabase, export production data, execute SQL, change staging/production, activate sources, submit applications, merge PRs or deploy the website.
+
+
+## Read-only production catalog and migration-ledger comparison (2026-12-27)
+
+The connected Supabase project `gecptrxvdjwdtlktmmry` was confirmed `ACTIVE_HEALTHY`, PostgreSQL 17.12. The Supabase migration ledger contains **154 applied entries**. A read-only catalog query inspected columns, types, defaults, constraints, indexes, RLS policies and non-internal triggers for the four target tables. No DDL, DML, migration or deployment was run.
+
+### Live catalog summary
+
+| Table | Columns | Constraints | Indexes | RLS policies | Non-internal triggers | RLS |
+|---|---:|---:|---:|---:|---:|---|
+| `job_applications` | 37 | 12 | 10 | 4 | 1 | enabled |
+| `sector_opportunities` | 52 | 12 | 16 | 4 | 1 | enabled |
+| `sector_source_registry` | 24 | 14 | 7 | 4 | 0 | enabled |
+| `velora_submission_cases` | 39 | 5 | 5 | 3 | 0 | enabled |
+
+The catalog confirms the four tables exist with their current column types and defaults. It does **not** establish the historical sequence that created every object or prove that repository SQL bytes match the SQL applied in production.
+
+### Applied migration ledger entries relevant to these tables
+
+The live ledger includes:
+
+- `20261216193004 unified_sector_opportunity_and_revenue_engine`
+- `20261216201131 sector_source_run_ledger`
+- `20261218151558 expand_sector_source_geographic_coverage`
+- `20261218173650 global_opportunity_metadata`
+- `20261219071810 remove_global_job_application_caps`
+- `20261219160805 global_work_opportunity_application_queue`
+- `20261220222651 unified_submission_case_execution`
+- `20261220222711 submission_case_documents_and_heartbeat`
+- `20261224212843 index_sector_opportunities_source_verification_probes`
+- `20261224232900 add_secure_sector_source_run_recorder`
+
+The ledger stores versions and names; it does not expose historical SQL bodies or content checksums through this inspection.
+
+### Repository-to-production discrepancies requiring reconciliation
+
+1. The ledger records `20261216193004 unified_sector_opportunity_and_revenue_engine`, but the expected path `supabase/migrations/20261216193004_unified_sector_opportunity_and_revenue_engine.sql` is absent from the inspected `main` tree (GitHub contents API returned 404). Code search did not locate an authoritative original `CREATE TABLE` for `sector_opportunities` or `sector_source_registry`. The live catalog is now known, but the original table-creation SQL and its full dependency order are still not recovered.
+2. The source-registry additions are represented in the repository as `backend/supabase/expand_sector_source_geographic_coverage.sql`, while the production ledger records the same migration name at version `20261218151558`. This is an applied script artifact, not a canonical timestamped migration under `supabase/migrations`; confirm its exact applied contents from an authoritative backup or migration artifact before replay.
+3. The opportunity metadata additions are represented as `backend/supabase/global-opportunity-metadata.sql`; the ledger records `global_opportunity_metadata` at version `20261218173650`. Again, the checked-in manual script is not by itself proof of the exact applied SQL body.
+4. `backend/supabase/application-engine.sql` is the only original job-application creation script found in this inspection and explicitly says to run it once in the SQL Editor. Production has 37 columns, including later execution and source-link fields. Its exact initial execution and all intervening alterations remain unproven.
+5. The repository files `20261221005900_unified_submission_case_execution.sql` and `20261221010000_submission_case_documents_and_heartbeat.sql` have the same migration names as ledger entries `20261220222651` and `20261220222711`, respectively, but the timestamps differ. The catalog shows the resulting case table and its 39 columns; the migration ledger alone cannot prove that the checked-in file contents are byte-for-byte those applied.
+6. The repository file `20261218061000_link_applications_to_sector_opportunities.sql` is present, but no matching version/name appears in the inspected 154-entry production ledger. The live `source_opportunity_id` column and its FK/indexes do exist. Determine which applied migration or manual SQL operation introduced them; do not assume this repository file was applied.
+7. The current live catalog has no non-internal trigger on `sector_source_registry`; `sector_opportunities` has only the `audit_sector_opportunities` activity trigger; `job_applications` has `trg_job_applications_submission_evidence`; and `velora_submission_cases` has none. The later repository trust-guard migration that adds opportunity/source-registry write guards is not present in the inspected production ledger. Do not treat that proposed protection as already active in production.
+
+### Updated conclusion
+
+The read-only production snapshot materially improves knowledge of the **current** four-table schema: column types, defaults, constraint/index/policy counts and active triggers are now observed directly. However, the historical DDL provenance remains incomplete and several migration timestamp/path discrepancies are now explicit.
+
+**Current production catalog: observed. Historical migration replay: not yet reproducible.** Before PostgreSQL integration testing, recover authoritative applied SQL for the baseline and manual-script migrations, reconcile the timestamp discrepancies, and produce a dependency-ordered migration set. This work did not change the database.
