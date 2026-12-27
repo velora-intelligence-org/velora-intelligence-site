@@ -302,28 +302,56 @@ insert into public.sector_source_runs(
  pg_catalog.clock_timestamp() - interval '1 minute'
 );
 
+-- Exercise the exact importer keys used by the other live, non-attested
+-- discovery paths. These remain outside the TED/World Bank HMAC gate.
+insert into public.sector_source_runs(
+ id,organization_id,source_registry_id,source_name,importer_key,status,started_at
+) values
+ ('823e4567-e89b-42d3-a456-426614174000',
+  'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',null,
+  'Grants.gov public opportunities','grantsgov','running',
+  pg_catalog.clock_timestamp() - interval '1 minute'),
+ ('923e4567-e89b-42d3-a456-426614174000',
+  'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',null,
+  'Velora remote-work public feeds','remote_work','running',
+  pg_catalog.clock_timestamp() - interval '1 minute'),
+ ('a23e4567-e89b-42d3-a456-426614174000',
+  'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',null,
+  'African Development Bank procurement RSS','afdb_project_procurement_rss','running',
+  pg_catalog.clock_timestamp() - interval '1 minute');
+
 do $legacy_importer_success$
+declare
+  v_run record;
 begin
-  update public.sector_source_runs
-     set status='succeeded', fetched_count=3, candidate_count=2,
-         inserted_count=1, duplicate_count=1, rejected_count=1,
-         error_count=0, completed_at=pg_catalog.clock_timestamp(),
-         result_summary='{"legacy_path_test":true}'::jsonb
-   where id='523e4567-e89b-42d3-a456-426614174000';
-
-  if not found or (select status from public.sector_source_runs
-                    where id='523e4567-e89b-42d3-a456-426614174000') <> 'succeeded' then
-    raise exception 'non-attested USTDA legacy success path was unexpectedly blocked';
-  end if;
-
-  begin
+  for v_run in
+    select id,importer_key from public.sector_source_runs
+     where id in (
+       '523e4567-e89b-42d3-a456-426614174000',
+       '823e4567-e89b-42d3-a456-426614174000',
+       '923e4567-e89b-42d3-a456-426614174000',
+       'a23e4567-e89b-42d3-a456-426614174000'
+     )
+     order by importer_key
+  loop
     update public.sector_source_runs
-       set inserted_count=2
-     where id='523e4567-e89b-42d3-a456-426614174000';
-    raise exception 'successful legacy source run was mutable';
-  exception when sqlstate '55000' then
-    null;
-  end;
+       set status='succeeded', fetched_count=3, candidate_count=2,
+           inserted_count=1, duplicate_count=1, rejected_count=1,
+           error_count=0, completed_at=pg_catalog.clock_timestamp(),
+           result_summary=jsonb_build_object('legacy_path_test',true,'importer',v_run.importer_key)
+     where id=v_run.id;
+
+    if not found or (select status from public.sector_source_runs where id=v_run.id) <> 'succeeded' then
+      raise exception 'non-attested legacy success path was unexpectedly blocked for %',v_run.importer_key;
+    end if;
+
+    begin
+      update public.sector_source_runs set inserted_count=2 where id=v_run.id;
+      raise exception 'successful legacy source run was mutable for %',v_run.importer_key;
+    exception when sqlstate '55000' then
+      null;
+    end;
+  end loop;
 end
 $legacy_importer_success$;
 
