@@ -187,7 +187,7 @@ Deno.serve(async (req) => {
         tailored_cv_draft: tailoredCv,
         application_draft: output,
         status: "Ready for review",
-        next_action: "Review every CV fact and employer requirement, confirm the vacancy is open, then submit through the original platform if permitted.",
+        next_action: "Continue automated eligibility, source-freshness, official-route and provider-permission checks. Escalate only missing candidate facts, legally required declarations or signatures, contracts or spending, provider-required human steps, or genuine exceptions. This preparation worker does not submit.",
         updated_at: new Date().toISOString(),
       }).eq("id", id).eq("organization_id", organizationId).eq("created_by", userId);
       if (saveError) throw new Error("Draft generated but could not be saved: " + saveError.message);
