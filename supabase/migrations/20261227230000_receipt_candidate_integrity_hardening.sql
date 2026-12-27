@@ -231,3 +231,54 @@ REVOKE ALL ON FUNCTION public.velora_report_browser_application_task(uuid,text,j
 GRANT EXECUTE ON FUNCTION public.velora_report_browser_application_task(uuid,text,jsonb,text) TO authenticated;
 REVOKE ALL ON FUNCTION public.velora_report_submission_task(uuid,text,text,jsonb) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.velora_report_submission_task(uuid,text,text,jsonb) TO authenticated;
+
+
+-- Bind task heartbeats to the authenticated owner of the referenced application/case,
+-- not merely to any workspace member who knows a worker ID and task UUID.
+CREATE OR REPLACE FUNCTION public.velora_heartbeat_browser_application_task(p_job_id uuid,p_worker_id text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
+AS $function$
+DECLARE v_user uuid:=auth.uid(); v_count integer;
+BEGIN
+  IF v_user IS NULL THEN RAISE insufficient_privilege USING MESSAGE='Sign-in required'; END IF;
+  UPDATE public.automation_jobs j SET locked_at=now(),updated_at=now()
+  WHERE j.id=p_job_id AND j.task_family='application_submission'
+    AND j.status='running' AND j.locked_by=p_worker_id
+    AND j.organization_id IN (SELECT organization_id FROM public.organization_members WHERE user_id=v_user)
+    AND EXISTS (
+      SELECT 1 FROM jsonb_array_elements(coalesce(j.input_refs,'[]'::jsonb)) x
+      JOIN public.job_applications a ON a.id=(x->>'entity_id')::uuid
+      WHERE x->>'entity_type'='job_application'
+        AND a.organization_id=j.organization_id AND a.created_by=v_user
+    );
+  GET DIAGNOSTICS v_count=ROW_COUNT;
+  IF v_count=0 THEN RAISE insufficient_privilege USING MESSAGE='Active task lease not found for this application owner and worker'; END IF;
+  RETURN jsonb_build_object('ok',true,'lease_refreshed_at',now());
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.velora_heartbeat_submission_task(p_job_id uuid,p_worker_id text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
+AS $function$
+DECLARE v_user uuid:=auth.uid(); v_count integer;
+BEGIN
+  IF v_user IS NULL THEN RAISE insufficient_privilege USING MESSAGE='Sign-in required'; END IF;
+  UPDATE public.automation_jobs j SET locked_at=now(),updated_at=now()
+  WHERE j.id=p_job_id AND j.task_family='submission_execution'
+    AND j.status='running' AND j.locked_by=p_worker_id
+    AND j.organization_id IN (SELECT organization_id FROM public.organization_members WHERE user_id=v_user)
+    AND EXISTS (
+      SELECT 1 FROM jsonb_array_elements(coalesce(j.input_refs,'[]'::jsonb)) x
+      JOIN public.velora_submission_cases c ON c.id=(x->>'entity_id')::uuid
+      WHERE x->>'entity_type'='submission_case'
+        AND c.organization_id=j.organization_id AND c.created_by=v_user
+    );
+  GET DIAGNOSTICS v_count=ROW_COUNT;
+  IF v_count=0 THEN RAISE insufficient_privilege USING MESSAGE='Active submission lease not found for this case owner and worker'; END IF;
+  RETURN jsonb_build_object('ok',true,'lease_refreshed_at',now());
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.velora_heartbeat_browser_application_task(uuid,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.velora_heartbeat_browser_application_task(uuid,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.velora_heartbeat_submission_task(uuid,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.velora_heartbeat_submission_task(uuid,text) TO authenticated;
