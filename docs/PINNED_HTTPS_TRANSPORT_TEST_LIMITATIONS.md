@@ -13,7 +13,7 @@ The shared transport test suite now includes injected resolver/socket cases for:
 - TLS handshake timeout cleanup of the underlying TCP connection.
 - Redirect responses: return the 3xx response and do not follow the Location target.
 
-These are deterministic dependency-injected tests. They do not replace independent security review or testing against the deployed Supabase Edge Runtime and production network path. Exact-head GitHub Actions execution has not yet been observed for the current PR head; do not describe these tests as passing until CI executes them.
+These are deterministic dependency-injected tests. They do not replace independent security review or testing against the deployed Supabase Edge Runtime and production network path. Exact-head GitHub Actions run `52160442550` passed all six jobs on source head `df8f2dec1ef0152d937ed16259e6f6e01fba24c0`, including the deterministic IPv4 boundary tests. This is CI evidence, not independent review or production-network validation.
 
 ## Edge Runtime integration limitation
 
