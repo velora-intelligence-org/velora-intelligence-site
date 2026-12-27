@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 -- PostgreSQL 17 isolated semantics test only.
 -- This creates disposable roles/schema/tables inside a transaction and rolls
 -- everything back. It does not connect to or inspect the Velora Supabase project.
@@ -10,10 +10,10 @@ begin;
 do $roles$
 begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then
-    create role anon nologin;
+    execute 'create role anon nologin';
   end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then
-    create role authenticated nologin;
+    execute 'create role authenticated nologin';
   end if;
 end
 $roles$;
@@ -33,8 +33,8 @@ declare
   role_name text;
   privilege_name text;
 begin
-  foreach role_name in array array['anon','authenticated'] loop
-    foreach privilege_name in array array['TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'] loop
+  foreach role_name in array ARRAY['anon','authenticated'] loop
+    foreach privilege_name in array ARRAY['TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'] loop
       if not has_table_privilege(role_name,
           'velora_privilege_regression.before_default_revoke', privilege_name) then
         raise exception 'FAIL: expected pre-revoke % privilege for %', privilege_name, role_name;
@@ -60,8 +60,8 @@ declare
   role_name text;
   privilege_name text;
 begin
-  foreach role_name in array array['anon','authenticated'] loop
-    foreach privilege_name in array array['TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'] loop
+  foreach role_name in array ARRAY['anon','authenticated'] loop
+    foreach privilege_name in array ARRAY['TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'] loop
       if has_table_privilege(role_name,
           'velora_privilege_regression.after_default_revoke', privilege_name) then
         raise exception 'FAIL: future table retained % privilege for %', privilege_name, role_name;
@@ -69,15 +69,15 @@ begin
     end loop;
   end loop;
 
-  foreach privilege_name in array array['SELECT','INSERT','UPDATE','DELETE'] loop
+  foreach privilege_name in array ARRAY['SELECT','INSERT','UPDATE','DELETE'] loop
     if not has_table_privilege('authenticated',
         'velora_privilege_regression.after_default_revoke', privilege_name) then
       raise exception 'FAIL: explicit authenticated row privilege % was not preserved', privilege_name;
     end if;
   end loop;
 
-  foreach role_name in array array['anon','authenticated'] loop
-    foreach privilege_name in array array['TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'] loop
+  foreach role_name in array ARRAY['anon','authenticated'] loop
+    foreach privilege_name in array ARRAY['TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'] loop
       if not has_table_privilege(role_name,
           'velora_privilege_regression.before_default_revoke', privilege_name) then
         raise exception 'FAIL: default-ACL change unexpectedly altered existing table % for %',
