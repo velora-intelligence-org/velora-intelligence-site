@@ -117,3 +117,40 @@ A targeted Git-history search found commit `447484049c709d879c0f29588bed24c877ec
 - A repository-wide targeted search for the original `CREATE TABLE public.sector_opportunities` and `CREATE TABLE public.sector_source_registry` statements did not locate an authoritative baseline. A test fixture does define a simplified `sector_opportunities` table, but remains test-only evidence and is not promoted to production provenance.
 
 This pass therefore **does not close the baseline DDL gap**. The most useful next recovery source is an authoritative Supabase schema-only backup/export or the exact SQL artifact retained by the original migration author/runner. Until such evidence is obtained, keep the replay blocked and do not synthesize a baseline from current catalog state or test fixtures.
+
+
+## Current-state catalog detail for the two missing baseline tables (read-only, 2026-12-27)
+
+A second read-only pg_catalog query captured the complete current column metadata, constraints, index definitions, policies and non-internal triggers for the two tables whose original create migrations remain missing. This is a **current-state reference snapshot**, not recovered historical DDL and not a replayable migration.
+
+### public.sector_opportunities
+
+- 52 columns; 12 constraints; 16 indexes; 4 RLS policies; 1 non-internal trigger.
+- Columns (name: type; NOT NULL shown where applicable):
+  - id: uuid NOT NULL (default gen_random_uuid()); organization_id: uuid NOT NULL; sector: text NOT NULL; opportunity_type: text NOT NULL; title: text NOT NULL.
+  - buyer_or_counterparty: text; country: text; region: text; city: text; description: text; eligibility_summary: text; deadline_at: timestamptz; published_at: timestamptz.
+  - source_name: text NOT NULL; source_url: text NOT NULL; evidence_excerpt: text NOT NULL; evidence_captured_at: timestamptz NOT NULL (default now()); source_record_id: text.
+  - estimated_value: numeric; currency: char(3); status: text NOT NULL (default 'new'); eligibility_status: text NOT NULL (default 'unassessed'); match_score: integer NOT NULL (default 0); match_explanation: jsonb NOT NULL (default {}); duplicate_key: text NOT NULL; source_verified: boolean NOT NULL (default false).
+  - assigned_to: uuid; next_action: text; next_action_at: timestamptz; created_by: uuid; created_at: timestamptz NOT NULL (default now()); updated_at: timestamptz NOT NULL (default now()).
+  - opportunity_category: text; original_source_name: text; source_reference_id: text; submission_route: text; submission_url: text; qualification_requirements: text; published_value: numeric; published_currency: char(3); partnership_commission_route: text.
+  - current_status_verification: text NOT NULL (default 'unverified'); current_status_checked_at: timestamptz; engagement_type: text; work_arrangement: text; eligible_countries: text[] NOT NULL (default {}); compensation_min: numeric; compensation_max: numeric; compensation_currency: char(3); payment_terms: text; country_code: text; source_provider_key: text.
+- The 12 current constraints include the primary key, organization and user foreign keys, unique (organization_id, duplicate_key), sector/status/eligibility checks, 0–100 match score, non-negative estimated value, three-letter currency, and HTTPS source URL.
+- Current indexes include organization/sector/status/deadline and country/sector lookup indexes, status/score queues, Grants.gov detail/status partial indexes, source-verification probe and unverified-handoff queue indexes, plus foreign-key and unique indexes.
+- Current RLS policies are member-scoped select/insert/update and owner/admin delete. The only non-internal trigger is audit_sector_opportunities, which calls capture_operations_activity(). No source-rights write guard is present.
+
+### public.sector_source_registry
+
+- 24 columns; 14 constraints; 7 indexes; 4 RLS policies; **0 non-internal triggers**.
+- Columns (name: type; NOT NULL shown where applicable):
+  - id: uuid NOT NULL (default gen_random_uuid()); organization_id: uuid NOT NULL; sector: text NOT NULL; source_name: text NOT NULL; source_type: text NOT NULL; source_url: text NOT NULL.
+  - access_mode: text NOT NULL (default 'manual'); terms_url: text; enabled: boolean NOT NULL (default false); health_status: text NOT NULL (default 'not_tested'); last_checked_at: timestamptz; last_success_at: timestamptz; last_error: text; notes: text; created_by: uuid; created_at: timestamptz NOT NULL (default now()); updated_at: timestamptz NOT NULL (default now()).
+  - coverage_scope: text NOT NULL (default 'unspecified'); country_codes: text[] NOT NULL (default {}); language_codes: text[] NOT NULL (default {}); rights_status: text NOT NULL (default 'unreviewed'); permitted_fields: text[] NOT NULL (default {}); refresh_interval_minutes: integer; rate_limit_policy: text.
+- The 14 current constraints include primary/foreign keys, unique (organization_id, source_name, source_url), and checks for access mode, coverage scope, country-code array format, health status, rights status, sector, source type, HTTPS source URL/terms URL, and positive refresh interval.
+- Current indexes include organization/sector/enabled, organization/coverage/rights, country and language GIN indexes, creator FK and unique/primary-key indexes.
+- Current RLS policies are member-scoped select/insert/update and owner/admin delete. There are no non-internal triggers, so the proposed registry write guard remains absent from the live catalog.
+
+### Snapshot limitations and next action
+
+The catalog query reads PostgreSQL system catalogs only; it does not read application rows or change database state. It captures current columns, types, nullability, defaults, constraints, indexes, policies and triggers, but not the historical SQL text, original object introduction timestamps, prior definitions, grants/ownership, or the exact SQL body recorded by Supabase's migration runner. The two snapshots must not be turned into CREATE TABLE statements and labeled as the original baseline.
+
+**Next gate remains unchanged:** recover the authoritative schema-only export or original applied SQL and reconcile it against this current-state snapshot. Only then can an ordered disposable PostgreSQL replay be considered.
