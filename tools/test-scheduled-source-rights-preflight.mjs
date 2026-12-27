@@ -76,6 +76,18 @@ assert.match(health, /manual_sources_probed: 0/);
 assert.doesNotMatch(health, /row\.access_mode === "manual"\)\s*\{\s*method = "HEAD"/);
 
 for (const path of [
+  "supabase/functions/velora-scheduled-remote-work-discovery/index.ts",
+  "supabase/functions/velora-freelance-opportunity-import/index.ts"
+]) {
+  const source = read(path);
+  assert.match(source, /source_url:"https:\/\/himalayas\.app"/);
+  assert.match(source, /submission_url:link/);
+  assert.match(source, /application_link_preserved_unchanged:true/);
+  assert.match(source, /guid:x\.guid/);
+  assert.match(source, /x\.categories/);
+  assert.match(source, /v<1000000000000\?v\*1000:v/);
+}
+for (const path of [
   "supabase/functions/velora-kadppa-open-data-import/index.ts",
   "supabase/functions/velora-scheduled-worldbank-discovery/index.ts",
   "supabase/functions/velora-ted-procurement-import/index.ts",
