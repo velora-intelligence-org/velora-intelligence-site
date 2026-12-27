@@ -64,4 +64,5 @@ values
 \ir source_run_attested_finalizer_test.sql
 \ir ../migrations/20261227030000_bind_attestation_to_finalizer_run.sql
 \ir source_run_attested_finalizer_run_binding_test.sql
+-- Exercise signed evidence append + successful finalization and forced downstream rollback.
 \ir source_run_attested_finalizer_atomicity_test.sql
