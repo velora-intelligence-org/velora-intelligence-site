@@ -1,0 +1,245 @@
+import {
+  assertAllDnsAnswersGloballyRoutable,
+  isGloballyRoutableDestination,
+} from "./global-source-destination-policy.ts";
+
+const MAX_RESPONSE_BYTES = 1_000_000;
+const MAX_HEADER_BYTES = 32_768;
+const CONNECT_TIMEOUT_MS = 3_000;
+const TLS_TIMEOUT_MS = 3_000;
+const READ_IDLE_TIMEOUT_MS = 3_000;
+const TOTAL_TIMEOUT_MS = 10_000;
+
+function remaining(deadline: number, phase: string): number {
+  const ms = Math.min(READ_IDLE_TIMEOUT_MS, deadline - Date.now());
+  if (ms <= 0) throw new Error(`Pinned HTTPS total deadline exceeded during ${phase}.`);
+  return ms;
+}
+
+async function within<T>(promise: Promise<T>, ms: number, phase: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Pinned HTTPS ${phase} timeout.`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+function hostForSocket(hostname: string): string {
+  return hostname.startsWith("[") && hostname.endsWith("]")
+    ? hostname.slice(1, -1)
+    : hostname;
+}
+
+async function resolveAndPin(hostname: string): Promise<string> {
+  const host = hostForSocket(hostname);
+  if (isGloballyRoutableDestination(host)) return host;
+
+  // IP-looking literals must never fall through to DNS resolution.
+  if (/^[0-9.]+$/.test(host) || host.includes(":")) {
+    throw new Error("Malformed or non-global IP literal blocked.");
+  }
+  if (!host || host === "localhost" || /\.(localhost|local|internal|test)$/.test(host)) {
+    throw new Error("Reserved hostname blocked.");
+  }
+
+  const answers: string[] = [];
+  try { answers.push(...await Deno.resolveDns(host, "A")); } catch { /* try AAAA */ }
+  try { answers.push(...await Deno.resolveDns(host, "AAAA")); } catch { /* validated below */ }
+  const normalized = assertAllDnsAnswersGloballyRoutable(answers);
+  // The socket receives a numeric address, so it cannot perform another DNS lookup.
+  return normalized[0];
+}
+
+function concat(parts: Uint8Array[], total: number): Uint8Array {
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
+function indexOfBytes(bytes: Uint8Array, needle: number[]): number {
+  outer: for (let i = 0; i <= bytes.length - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+function parseChunked(input: Uint8Array): Uint8Array {
+  const text = new TextDecoder("latin1").decode(input);
+  const chunks: Uint8Array[] = [];
+  let cursor = 0;
+  let total = 0;
+  while (true) {
+    const lineEnd = text.indexOf("\r\n", cursor);
+    if (lineEnd < 0) throw new Error("Malformed chunked response: missing size line.");
+    const sizeText = text.slice(cursor, lineEnd).split(";", 1)[0].trim();
+    if (!/^[0-9a-fA-F]+$/.test(sizeText)) throw new Error("Malformed chunk size.");
+    const size = Number.parseInt(sizeText, 16);
+    if (!Number.isSafeInteger(size) || size < 0 || total + size > MAX_RESPONSE_BYTES) {
+      throw new Error("Chunked response exceeds size limit.");
+    }
+    cursor = lineEnd + 2;
+    if (size === 0) {
+      const trailerEnd = text.indexOf("\r\n\r\n", cursor);
+      if (text.slice(cursor, cursor + 2) === "\r\n") {
+        cursor += 2;
+      } else if (trailerEnd >= 0) {
+        const trailers = text.slice(cursor, trailerEnd);
+        if (trailers.split("\r\n").some((line) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+:\s*[^\r\n]*$/.test(line))) {
+          throw new Error("Malformed chunk trailers.");
+        }
+        cursor = trailerEnd + 4;
+      } else {
+        throw new Error("Malformed chunked response: incomplete trailers.");
+      }
+      if (cursor !== text.length) throw new Error("Unexpected bytes after final chunk.");
+      return concat(chunks, total);
+    }
+    if (cursor + size + 2 > input.length || text.slice(cursor + size, cursor + size + 2) !== "\r\n") {
+      throw new Error("Truncated or malformed chunk data.");
+    }
+    chunks.push(input.slice(cursor, cursor + size));
+    total += size;
+    cursor += size + 2;
+  }
+}
+
+function parseHttpResponse(raw: Uint8Array): Response {
+  const headerEnd = indexOfBytes(raw, [13, 10, 13, 10]);
+  if (headerEnd < 0 || headerEnd > MAX_HEADER_BYTES) throw new Error("Missing or oversized HTTP response headers.");
+  const headerText = new TextDecoder("latin1").decode(raw.slice(0, headerEnd));
+  const lines = headerText.split("\r\n");
+  const statusMatch = lines.shift()?.match(/^HTTP\/1\.[01] ([1-5][0-9]{2})(?: [\x20-\x7e]*)?$/);
+  if (!statusMatch) throw new Error("Malformed HTTP status line.");
+  const status = Number(statusMatch[1]);
+  const headers = new Headers();
+  const seen = new Set<string>();
+  for (const line of lines) {
+    if (/^[ \t]/.test(line)) throw new Error("Obsolete folded HTTP headers are rejected.");
+    const colon = line.indexOf(":");
+    if (colon <= 0) throw new Error("Malformed HTTP header.");
+    const name = line.slice(0, colon);
+    const value = line.slice(colon + 1).trim();
+    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n\0]/.test(value)) {
+      throw new Error("Invalid HTTP header syntax.");
+    }
+    const lower = name.toLowerCase();
+    if (seen.has(lower)) throw new Error("Duplicate HTTP response header rejected: " + lower);
+    seen.add(lower);
+    headers.set(name, value);
+  }
+
+  const bodyStart = headerEnd + 4;
+  const wireBody = raw.slice(bodyStart);
+  const transferEncoding = headers.get("transfer-encoding");
+  const contentLength = headers.get("content-length");
+  const contentEncoding = headers.get("content-encoding");
+  if (contentEncoding && contentEncoding.toLowerCase() !== "identity") {
+    throw new Error("Compressed source responses are not supported.");
+  }
+  if (transferEncoding && contentLength) throw new Error("Ambiguous Transfer-Encoding and Content-Length rejected.");
+  if (transferEncoding && transferEncoding.toLowerCase() !== "chunked") {
+    throw new Error("Unsupported HTTP transfer encoding.");
+  }
+
+  let body: Uint8Array;
+  if (status === 204 || status === 304) {
+    if (wireBody.length !== 0) throw new Error("Unexpected body for bodyless HTTP status.");
+    body = new Uint8Array();
+  } else if (transferEncoding) {
+    body = parseChunked(wireBody);
+  } else if (contentLength !== null) {
+    if (!/^(0|[1-9][0-9]*)$/.test(contentLength)) throw new Error("Invalid Content-Length.");
+    const expected = Number(contentLength);
+    if (!Number.isSafeInteger(expected) || expected > MAX_RESPONSE_BYTES || expected !== wireBody.length) {
+      throw new Error("Content-Length mismatch or response size limit exceeded.");
+    }
+    body = wireBody;
+  } else {
+    // Connection: close was requested; close-delimited framing is unambiguous here.
+    if (wireBody.length > MAX_RESPONSE_BYTES) throw new Error("Response exceeds size limit.");
+    body = wireBody;
+  }
+  if (body.length > MAX_RESPONSE_BYTES) throw new Error("Response exceeds size limit.");
+  return new Response(new TextDecoder().decode(body), { status, headers });
+}
+
+async function writeAll(conn: Deno.Conn, bytes: Uint8Array, deadline: number): Promise<void> {
+  let offset = 0;
+  while (offset < bytes.length) {
+    const count = await within(conn.write(bytes.subarray(offset)), remaining(deadline, "write"), "write");
+    if (count <= 0) throw new Error("Socket closed while writing request.");
+    offset += count;
+  }
+}
+
+/**
+ * HTTPS GET over a TCP socket pinned to an address validated from one DNS
+ * answer set. TLS SNI and certificate identity remain bound to the URL host.
+ * Redirects are returned to the caller and are never followed here.
+ */
+export async function fetchPinnedHttps(url: string, accept: string): Promise<Response> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
+      (parsed.port !== "" && parsed.port !== "443")) {
+    throw new Error("Only credential-free standard HTTPS destinations are supported.");
+  }
+  const originalHost = parsed.hostname;
+  const pinnedIp = await resolveAndPin(originalHost);
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+  let socket: Deno.Conn | undefined;
+  let tls: Deno.TlsConn | undefined;
+  try {
+    const connectPromise = Deno.connect({ hostname: pinnedIp, port: 443, transport: "tcp" });
+    socket = await within(connectPromise, Math.min(CONNECT_TIMEOUT_MS, remaining(deadline, "connect")), "connect");
+    tls = await within(
+      Deno.startTls(socket, { hostname: hostForSocket(originalHost), alpnProtocols: ["http/1.1"] }),
+      Math.min(TLS_TIMEOUT_MS, remaining(deadline, "TLS")),
+      "TLS handshake",
+    );
+    const target = (parsed.pathname || "/") + parsed.search;
+    const request = [
+      `GET ${target} HTTP/1.1`,
+      `Host: ${parsed.host}`,
+      "User-Agent: Velora-Source-Connector/1.0",
+      `Accept: ${accept}`,
+      "Accept-Encoding: identity",
+      "Connection: close",
+      "",
+      "",
+    ].join("\r\n");
+    await writeAll(tls, new TextEncoder().encode(request), deadline);
+
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const buffer = new Uint8Array(16_384);
+    while (true) {
+      const count = await within(
+        tls.read(buffer),
+        remaining(deadline, "response read"),
+        "response read",
+      );
+      if (count === null) break;
+      if (count === 0) continue;
+      total += count;
+      if (total > MAX_RESPONSE_BYTES + MAX_HEADER_BYTES + 4) {
+        throw new Error("HTTP response exceeds the configured byte limit.");
+      }
+      chunks.push(buffer.slice(0, count));
+    }
+    return parseHttpResponse(concat(chunks, total));
+  } finally {
+    try { tls?.close(); } catch { /* best effort */ }
+    if (!tls) try { socket?.close(); } catch { /* best effort */ }
+  }
+}
