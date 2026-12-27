@@ -56,6 +56,8 @@ for (const [name, path, beforeMarker] of importers) {
 assert.match(verifier, /assertScheduledSourceAllowed/);
 assert.match(verifier, /let sourceRegistryId = ""/);
 assert.match(verifier, /sourceRegistryId = await assertScheduledSourceAllowed/);
+assert.match(verifier, /registryIdentity\.source_url/);
+assert.match(verifier, /source_name", String\(row\.source_name/);
 assert.match(verifier, /closureSignals = \[/);
 assert.match(verifier, /current_status_verification = "verified_not_open"/);
 assert.doesNotMatch(verifier, /current_status_verification = "verified_open"/);
