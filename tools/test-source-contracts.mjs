@@ -54,6 +54,7 @@ const preparationGateMigration = read("supabase/migrations/20261224124000_applic
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const replyMonitor = read("supabase/functions/velora-email-reply-monitor/index.ts");
+const opportunityVerifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
 
 check("one automatic Pages deployment workflow", () => {
   assert.match(deploy, /push:\s*\n\s*branches:\s*\[main\]/);
@@ -450,6 +451,13 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /set search_path to ''/i);
   assert.match(preparationGateMigration, /revoke all on function public\.velora_application_preparation_is_enabled\(\) from public, anon, authenticated/i);
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
+});
+
+check("scheduled opportunity verifier uses DNS-pinned HTTPS and never follows redirects", () => {
+  assert.match(opportunityVerifier, /import \{ fetchPinnedHttps \} from "\.\.\/_shared\/pinned-https-transport\.ts"/);
+  assert.match(opportunityVerifier, /await fetchPinnedHttps\(/);
+  assert.doesNotMatch(opportunityVerifier, /await fetch\(/);
+  assert.match(opportunityVerifier, /AbortSignal\.timeout\(TIMEOUT_MS\)/);
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
