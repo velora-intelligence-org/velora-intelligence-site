@@ -103,7 +103,7 @@ $requeue$;
 DO $claim$
 DECLARE n integer; v_app uuid; v_org uuid;
 BEGIN
-  SELECT count(*),min(application_id),min(organization_id)
+  SELECT count(*),(array_agg(application_id))[1],(array_agg(organization_id))[1]
   INTO n,v_app,v_org
   FROM public.velora_claim_application_preparation_jobs(10,'tenant-test-worker');
   IF n <> 1 OR v_app <> 'a2000000-0000-4000-8000-000000000001' OR v_org <> 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' THEN
