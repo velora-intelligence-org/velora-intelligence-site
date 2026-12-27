@@ -6,6 +6,7 @@ const helper = read("supabase/functions/_shared/source-rights-preflight.ts");
 const migration = read("supabase/migrations/20261226230000_enforce_scheduled_source_rights_preflight.sql");
 const reset = read("supabase/migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql");
 const health = read("supabase/functions/velora-source-registry-health-check/index.ts");
+const verifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
 const sqlTest = read("supabase/tests/opportunity_verification_write_guards_test.sql");
 
 const importers = [
@@ -52,6 +53,12 @@ for (const [name, path, beforeMarker] of importers) {
     name + " must not self-create, self-enable, or self-mark source health");
 }
 
+assert.match(verifier, /assertScheduledSourceAllowed/);
+assert.match(verifier, /let sourceRegistryId = ""/);
+assert.match(verifier, /sourceRegistryId = await assertScheduledSourceAllowed/);
+assert.match(verifier, /closureSignals = \[/);
+assert.match(verifier, /current_status_verification = "verified_not_open"/);
+assert.doesNotMatch(verifier, /current_status_verification = "verified_open"/);
 assert.match(health, /\.eq\("access_mode", "public_no_key"\)/);
 assert.match(health, /\.in\("rights_status", \["open_data", "permission_granted", "licensed"\]\)/);
 assert.match(health, /manual_sources_probed: 0/);
