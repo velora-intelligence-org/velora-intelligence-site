@@ -44,6 +44,11 @@ assert.match(migration, /nullif\(trim\(s\.rate_limit_policy\), ''\) is not null/
 assert.match(migration, /sector_source_runs/);
 assert.match(migration, /make_interval\(mins => greatest\(coalesce\(s\.refresh_interval_minutes, 60\), 1\)\)/);
 
+assert.match(reservationMigration, /pg_advisory_xact_lock/);
+assert.match(reservationMigration, /sector_source_ingestion_reservations/);
+assert.match(reservationMigration, /on conflict \\(source_registry_id\\) do update/);
+assert.match(reservationMigration, /reserved_until <= now\\(\\)/);
+assert.match(reservationMigration, /grant execute on function public\\.velora_reserve_source_ingestion/);
 assert.match(reset, /set enabled = false,/);
 assert.match(sqlTest, /FAIL: missing source row passed preflight/);
 assert.match(sqlTest, /FAIL: disabled source passed preflight/);
