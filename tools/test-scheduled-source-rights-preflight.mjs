@@ -108,7 +108,8 @@ assert.match(verifier, /source_rights_preflight_denied/);
 assert.match(verifier, /source_registry_id: sourceRegistryId/);
 assert.match(verifier, /\.select\("source_url"\)/);
 assert.match(verifier, /registryRows\.length !== 1/);
-assert.match(verifier, /sourceRegistryUrl,/);\nassert.match(verifier, /south africa national treasury etenders.*etenders\\.gov\\.za/);
+assert.match(verifier, /sourceRegistryUrl,/);
+assert.match(verifier, /south africa national treasury etenders.*etenders\.gov\.za/);
 const verifierGate = verifier.indexOf("sourceRegistryId = await assertScheduledSourceAllowed");
 const verifierFetch = verifier.indexOf("const response = await fetch(url.toString()");
 assert.ok(verifierGate >= 0 && verifierFetch > verifierGate,
