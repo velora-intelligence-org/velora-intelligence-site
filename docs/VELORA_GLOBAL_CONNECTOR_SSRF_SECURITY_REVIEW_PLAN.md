@@ -2,7 +2,7 @@
 
 Status: **BLOCKED — candidate DNS-pinned transport and controlled Supabase Edge Runtime integration tests are implemented and passing CI; independent security review and further production-specific validation remain required. No production deployment or activation is authorized.**
 
-Scope: `supabase/functions/velora-global-source-connector-engine/index.ts` on the CanadaBuys alignment branch. The current implementation resolves a hostname, checks returned A/AAAA strings with ad-hoc predicates, then calls ordinary `fetch(url)`. The DNS result checked by the application is therefore not cryptographically or transport-bound to the address used by the HTTP connection. This leaves a DNS-rebinding / time-of-check-to-time-of-use gap.
+Scope: `supabase/functions/velora-global-source-connector-engine/index.ts` and `supabase/functions/_shared/pinned-https-transport.ts` on the CanadaBuys alignment branch. The connector now calls a candidate transport that resolves A/AAAA records, validates the complete returned set, chooses a validated numeric address, opens TCP to that numeric address, and starts TLS with the original URL hostname for SNI and certificate verification. It does not call ordinary `fetch(url)` for source requests. The candidate remains blocked pending independent security review, production resolver/egress validation, and staged operational verification.
 
 ## Required security properties
 
