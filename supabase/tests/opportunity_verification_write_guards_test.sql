@@ -303,7 +303,7 @@ end $reset_impact$;
 -- The preflight is exact-identity, read-only, and requires explicit permission.
 insert into public.sector_source_registry(
  organization_id,sector,source_name,source_type,source_url,access_mode,enabled,
- health_status,rights_status,permitted_fields
+ health_status,rights_status,permitted_fields,last_checked_at,last_success_at,refresh_interval_minutes,rate_limit_policy
 ) values (
  '11111111-1111-4111-8111-111111111111','public_sector',
  'Approved test feed','public_feed','https://example.org/approved-feed',
