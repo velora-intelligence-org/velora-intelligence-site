@@ -97,7 +97,15 @@ export function reconcileByAuthorizedNoticeUrl(existingRows, incomingRecords) {
   let unmatched = 0;
   let titleMismatches = 0;
   let ambiguous = 0;
-  const seenExisting = new Set();
+  const existingUrlCounts = new Map();
+  for (const existing of existingRows) {
+    const rawIdentity = existing.source_record_id || existing.source_url || "";
+    if (!rawIdentity) continue;
+    try {
+      const normalized = normalizeCanadaBuysNoticeUrl(rawIdentity);
+      existingUrlCounts.set(normalized, (existingUrlCounts.get(normalized) ?? 0) + 1);
+    } catch { /* invalid identities are counted as unmatched below */ }
+  }
   for (const existing of existingRows) {
     const identity = existing.source_record_id || existing.source_url || "";
     if (!identity) { unmatched += 1; continue; }
@@ -106,7 +114,7 @@ export function reconcileByAuthorizedNoticeUrl(existingRows, incomingRecords) {
     catch { unmatched += 1; continue; }
     const candidates = byUrl.get(url) ?? [];
     if (candidates.length === 0) { unmatched += 1; continue; }
-    if (candidates.length !== 1 || seenExisting.has(url)) { ambiguous += 1; continue; }
+    if (candidates.length !== 1 || (existingUrlCounts.get(url) ?? 0) !== 1) { ambiguous += 1; continue; }
     const candidate = candidates[0];
     if (existing.source_url && normalizeCanadaBuysNoticeUrl(existing.source_url) !== url) {
       unmatched += 1; continue;
@@ -114,7 +122,6 @@ export function reconcileByAuthorizedNoticeUrl(existingRows, incomingRecords) {
     if (normalizeTitle(existing.title) !== normalizeTitle(candidate.notice_title)) {
       titleMismatches += 1; continue;
     }
-    seenExisting.add(url);
     matches.push({
       opportunity_id: existing.id,
       notice_url: url,
