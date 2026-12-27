@@ -274,6 +274,7 @@ export default {
 
     const now = Date.now();
     const pending: any[] = [];
+    const selectedSourceNames = new Set<string>();
     let offset = 0;
     const pageSize = 250;
     while (pending.length < limit) {
@@ -295,8 +296,10 @@ export default {
         const checkedAt = row.match_explanation?.source_verification?.checked_at;
         const parsed = checkedAt ? Date.parse(String(checkedAt)) : Number.NaN;
         const stale = !Number.isFinite(parsed) || now - parsed > 30 * 24 * 60 * 60 * 1000;
-        if (stale) {
+        const sourceKey = String(row.source_name || "").trim().toLowerCase();
+        if (stale && sourceKey && !selectedSourceNames.has(sourceKey)) {
           pending.push(row);
+          selectedSourceNames.add(sourceKey);
           if (pending.length >= limit) break;
         }
       }
