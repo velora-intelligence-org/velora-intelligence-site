@@ -242,3 +242,26 @@ The documented spot checks now cover 17 of the 32 deployed functions with gatewa
 The latest PR commit's two isolated PostgreSQL workflows passed: SECURITY DEFINER heartbeat ownership contract and public-table privilege default-ACL contract. Those tests do not validate Edge Function authentication, network egress, or live PostgREST reachability. No submitted independent review or inline review thread was present at the last PR review-state check.
 
 No production function, source configuration, scheduler, row, secret, ACL, RLS policy, migration, external submission, merge or deployment was changed by this review.
+
+
+## Five further gateway-JWT-disabled discovery/importer reviews (2026-12-27)
+
+Five deployed handlers were fetched read-only. All use the scheduler-secret wrapper. The observations below concern the returned deployed versions, not repository proposals or future PR code.
+
+| Function (deployed version) | Observed behavior | Security / release disposition |
+|---|---|---|
+| `velora-scheduled-ustda-discovery` v8 | The handler returns an unconditional `paused: true` response immediately after the POST check. The later feed-fetch and import implementation is unreachable in this deployed version. | **Positive current stop control:** no USTDA feed fetch or database write occurs through this handler path. Do not infer that its dormant import code has passed rights review; keep paused until commercial reuse and bidder-eligibility review is completed. |
+| `velora-canadabuys-csv-connector` v5 | Fixed CanadaBuys CSV URL; manual redirect handling blocks 3xx responses; 10 MB response cap; default dry-run; `commit: true` causes import and updates the fixed global-source-intake row. | **Source-rights preflight gap in deployed code:** before the `commit` branch, the handler does not read or validate the intake row's current permission/rights decision, approved field scope, or source authorization. A scheduler-secret caller can set `commit: true` and reach the import path. This is a high-priority finding; reconcile against the newer PR #123/#124 source-rights work and do not treat the deployed v5 handler as covered by repository-only tests. The source URL is fixed and redirects are blocked, so no arbitrary URL SSRF was observed in this handler. |
+| `velora-grantsgov-eligibility-retry` v1 | Fixed Grants.gov detail endpoint; defaults to dry-run; verifies exact source ID, opportunity number and normalized title; saves official eligibility text only when explicitly invoked with `dry_run: false`. | Positive identity-match and non-promotion controls: saved records retain `eligibility_status: "unassessed"` and explicitly state that foreign applicant eligibility is not inferred. Test the queue RPC's tenant scope and exact identity matching independently. |
+| `velora-nigeria-open-contracting-discovery` v12 | Fixed Taraba OCDS and Kaduna KADPPA/CoST OC4IDS endpoints; fetches records, writes opportunities and upserts registry rows with `enabled: true`. | **Source-rights preflight gap:** this handler does not check an existing source-rights/permission decision before publisher requests or before enabling/upserting registry entries. It hardcodes licence descriptions/terms URLs. Confirm source-specific reuse rights, exact permitted fields and current authorization before activation; do not equate a public endpoint or a licence URL with completed rights approval. The endpoints are hardcoded, not caller-supplied. |
+| `velora-uk-procurement-discovery` v2 | Fixed UK Find a Tender and Contracts Finder endpoints; pagination accepts only HTTPS links on the two named hosts; upserts registry rows as enabled/open-data and imports notices with current status and bidder eligibility unverified. | Positive pagination-host and non-submission controls. **Source-rights governance gap:** the handler itself writes `rights_status: "open_data"` and enables each source without consulting a separately approved source-rights decision. Validate the OGL terms, source-specific reuse scope and field permissions through the source-rights workflow before relying on this as an authorization gate. Pagination is host-allowlisted, though DNS destination pinning is not demonstrated by this source inspection. |
+
+### Updated coverage and next controls
+
+Documented source inspection now covers 22 of the 32 deployed gateway-JWT-disabled functions; ten remain. This is not a complete security audit, and source inspection alone does not prove network reachability or wrapper configuration.
+
+Priority follow-up is to reconcile the deployed CanadaBuys v5 source-rights gap against the newer repository PR chain and ensure no production scheduler can invoke the older path without an effective permission preflight. Also review the Nigeria and UK registry self-enablement behavior against the authoritative source-rights workflow. Do not activate sources, deploy code, or alter production configuration as part of this audit.
+
+The USTDA handler is currently fail-closed by an unconditional pause. The Grants.gov eligibility retry remains dry-run by default and does not promote eligibility. These positive controls do not offset the separate source-rights findings.
+
+No production function, source configuration, scheduler, row, secret, ACL, RLS policy, migration, external submission, merge or deployment was changed by this review.
