@@ -74,6 +74,7 @@ assert.match(grantsgovDetails, /const DETAIL_SOURCE = "Grants\.gov Opportunity D
 assert.match(grantsgovDetails, /assertScheduledSourceAllowed\(db, ORG_ID, DETAIL_SOURCE, DETAIL_API, \[\.\.\.DETAIL_REQUIRED_FIELDS\]\)/);
 assert.doesNotMatch(grantsgovDetails, /assertScheduledSourceAllowed\(db, ORG_ID, SOURCE, "https:\/\/api\.grants\.gov\/v1\/api\/search2"/);
 assert.match(verifier, /select\("source_url,permitted_fields"\)/);
+assert.match(verifier, /\.eq\("enabled", true\)/);
 assert.match(verifier, /const verificationField = \["title", "notice_title", "notice-title", "tender"\]/);
 assert.doesNotMatch(verifier, /\["title", "source_url"\]/);
 assert.match(verifier, /assertScheduledSourceAllowed/);
