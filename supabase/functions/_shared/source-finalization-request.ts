@@ -123,7 +123,15 @@ function assertCount(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(name + " must be a non-negative safe integer");
 }
 
-function frame(fields: readonly string[]): Uint8Array {
+export function frameSourceFinalizationRequestV2(fields: readonly string[]): Uint8Array {
+  if (!Array.isArray(fields) || fields.length === 0) {
+    throw new Error("V2 finalization request requires a nonempty field array");
+  }
+  for (let i = 0; i < fields.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(fields, i) || typeof fields[i] !== "string") {
+      throw new Error("V2 finalization request fields must be dense strings");
+    }
+  }
   const chunks: Uint8Array[] = [encoder.encode(DOMAIN)];
   for (const field of fields) {
     const bytes = encoder.encode(field);
@@ -155,7 +163,7 @@ export function canonicalTedFinalizationRequest(request: TedFinalizationRequest)
   if (request.firstTotalNoticeCount !== null) {
     assertCount(request.firstTotalNoticeCount, "firstTotalNoticeCount");
   }
-  return frame([
+  return frameSourceFinalizationRequestV2([
     "ted", request.runId.toLowerCase(), request.stateId.toLowerCase(),
     request.leaseUpdatedAt, canonicalJson(request.iterationNextToken),
     String(request.pagesFetched), String(request.noticesFetched),
