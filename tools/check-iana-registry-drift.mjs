@@ -17,7 +17,7 @@ export const REGISTRIES = [
     id: "ipv6-special",
     page: "https://www.iana.org/assignments/iana-ipv6-special-registry/",
     csv: "https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry-1.csv",
-    updated: "2026-12-08",
+    updated: "2025-10-09",
     columns: ["Address Block", "Name", "RFC", "Allocation Date", "Termination Date", "Source", "Destination", "Forwardable", "Globally Reachable", "Reserved-by-Protocol"],
     prefixColumn: "Address Block",
     family: 6,
@@ -56,7 +56,7 @@ function validCidr(value, family) {
   const parts = value.split("/");
   if (parts.length !== 2 || !/^\d+$/.test(parts[1])) return false;
   const bits = Number(parts[1]);
-  return isIP(parts[0]) === family && bits >= 0 && bits <= family * 32;
+  return isIP(parts[0]) === family && bits >= 0 && bits <= (family === 4 ? 32 : 128);
 }
 
 export function validateRegistryCsv(csv, registry) {
