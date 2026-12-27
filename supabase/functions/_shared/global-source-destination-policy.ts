@@ -57,27 +57,27 @@ export function isGloballyRoutableDestination(value: string): boolean {
 
   if (value.includes(":")) {
     // No zone identifiers or dotted IPv4 tails; no mapped/translated forms.
-    if (value.includes("%") || value.includes("." ) || !ipaddr.IPv6.isValid(value)) return false;
-    let address: ReturnType<typeof ipaddr.parse>;
+    if (value.includes("%") || value.includes(".") || !ipaddr.IPv6.isValid(value)) return false;
+    let address: ipaddr.IPv6;
     try {
       address = ipaddr.IPv6.parse(value);
     } catch {
       return false;
     }
-    if (address.kind() !== "ipv6" || address.zoneId || address.isIPv4MappedAddress()) return false;
+    if (address.zoneId || address.isIPv4MappedAddress()) return false;
     // Permit only currently allocated global-unicast space, then apply
     // conservative exclusions for special-purpose and transition prefixes.
     return address.match(ipaddr.parseCIDR("2000::/3")) && !matchesAny(address, IPV6_DENY);
   }
 
   if (!ipaddr.IPv4.isValidFourPartDecimal(value)) return false;
-  let address: ReturnType<typeof ipaddr.parse>;
+  let address: ipaddr.IPv4;
   try {
     address = ipaddr.IPv4.parse(value);
   } catch {
     return false;
   }
-  return address.kind() === "ipv4" && !matchesAny(address, IPV4_DENY);
+  return !matchesAny(address, IPV4_DENY);
 }
 
 /** Reject empty, malformed, or mixed public/non-public DNS answer sets. */
