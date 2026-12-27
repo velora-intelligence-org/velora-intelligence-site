@@ -1,6 +1,6 @@
 # Global Source Connector SSRF Security Review Plan
 
-Status: **BLOCKED — design and test plan only; no remediation is claimed.**
+Status: **BLOCKED — candidate DNS-pinned transport implemented on the draft PR; runtime integration and independent security review are still required. No production deployment or activation is authorized.**
 
 Scope: `supabase/functions/velora-global-source-connector-engine/index.ts` on the CanadaBuys alignment branch. The current implementation resolves a hostname, checks returned A/AAAA strings with ad-hoc predicates, then calls ordinary `fetch(url)`. The DNS result checked by the application is therefore not cryptographically or transport-bound to the address used by the HTTP connection. This leaves a DNS-rebinding / time-of-check-to-time-of-use gap.
 
@@ -59,6 +59,23 @@ This is **not yet a complete, automatically synchronized registry policy** and d
 ## Explicit non-claims
 
 This document does not implement DNS pinning, prove Supabase Edge Runtime socket permissions, establish complete IP-range coverage, or authorize production changes. The current connector remains vulnerable until a reviewed transport implementation and its runtime tests land.
+
+
+## Candidate pinned transport implementation (2026-12-27)
+
+A candidate transport now exists in `supabase/functions/_shared/pinned-https-transport.ts`, and the generic connector calls it instead of ordinary `fetch(url)`.
+
+- DNS A and AAAA lookups are bounded; a missing address family is tolerated only when Deno reports `Deno.errors.NotFound`. Resolver timeouts and other errors fail closed.
+- Every returned address is validated by the shared destination policy. Empty, malformed, or mixed public/private answer sets are rejected.
+- The selected normalized numeric IP is passed directly to `Deno.connect`; the hostname is not passed to the socket connector.
+- `Deno.startTls` receives the original URL hostname, preserving SNI and certificate identity verification.
+- Redirects are not followed. The caller receives 3xx responses for manual review.
+- Connect, TLS, DNS, response-idle and total deadlines are bounded. Responses are capped at 1 MB plus a 32 KB header allowance.
+- HTTP/1.1 response parsing rejects duplicate headers, obsolete folded headers, ambiguous Transfer-Encoding/Content-Length, unsupported transfer/content encodings, malformed or truncated chunk framing, invalid Content-Length, oversized bodies, and non-UTF-8 source bodies.
+
+The parser has focused Deno regression tests. A first full validation run on commit `1eba6728d7bf3562851b106a3438d7b8d0a67812` passed all six CI jobs, including the transport type-check and six HTTP framing tests. A subsequent DNS fail-closed change and expanded runtime harness are on newer commits and still require fresh CI.
+
+The Edge Runtime harness is being expanded to invoke the actual candidate transport using injected DNS/socket fixtures. It is designed to assert that the transport selects only the validated numeric address, retains the original TLS hostname, rejects a mismatched certificate, blocks mixed public/private DNS answers before connection, and fails closed on resolver errors. The fixture connector maps the validated test IP to a local TLS listener; therefore this test validates transport control flow and TLS behavior, not a live production DNS resolver or a real external socket route.
 
 ## Supabase Edge Runtime TCP/TLS probe (2026-12-27)
 
