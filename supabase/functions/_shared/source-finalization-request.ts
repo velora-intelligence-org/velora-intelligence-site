@@ -183,7 +183,7 @@ export function canonicalWorldBankFinalizationRequest(request: WorldBankFinaliza
     insertedCount: request.insertedCount, duplicateCount: request.duplicateCount,
     rejectedCount: request.rejectedCount,
   })) assertCount(value, name);
-  return frame([
+  return frameSourceFinalizationRequestV2([
     "worldbank", request.runId.toLowerCase(), canonicalJson(request.notices),
     String(request.fetchedCount), String(request.candidateCount),
     String(request.insertedCount), String(request.duplicateCount),
