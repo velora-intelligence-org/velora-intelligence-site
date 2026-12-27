@@ -183,7 +183,7 @@ export function parseHttpResponse(raw: Uint8Array): Response {
     body = wireBody;
   }
   if (body.length > MAX_RESPONSE_BYTES) throw new Error("Response exceeds size limit.");
-  return new Response(status === 204 || status === 304 ? null : body, { status, headers });
+  return new Response(status === 204 || status === 304 ? null : new TextDecoder("utf-8", { fatal: true }).decode(body), { status, headers });
 }
 
 async function writeAll(conn: { write(bytes: Uint8Array): Promise<number> }, bytes: Uint8Array, deadline: number): Promise<void> {
