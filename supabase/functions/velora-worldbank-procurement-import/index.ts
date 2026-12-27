@@ -120,5 +120,5 @@ Deno.serve(async(req)=>{
   const {error:runUpdateError}=await registryDb.from("sector_source_runs").update({status:"succeeded",fetched_count:records.length,candidate_count:rows.length,inserted_count:saved,duplicate_count:Math.max(0,rows.length-saved),completed_at:new Date().toISOString(),result_summary:{total_dataset_records:payload.count??null,batch_limit:1000}}).eq("id",sourceRunId);
   if(runUpdateError)throw runUpdateError;
   return Response.json({ok:true,source:SOURCE,records_returned:records.length,valid_records:rows.length,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),total_dataset_records:payload.count??null,batch_limit:1000,note:"Dataset includes historical procurement notices. Verify open status, deadline, full notice and Nigerian bidder eligibility before pursuing."},{headers:cors});
- }catch(e){const message=e instanceof Error?e.message:"World Bank import failed.";return Response.json({error:message},{status:502,headers:cors});}
+ }catch(e){const message=e instanceof Error?e.message:"World Bank import failed.";if(sourceRunId&&registryDb)await registryDb.from("sector_source_runs").update({status:"failed",error_count:1,error_summary:message.slice(0,1000),completed_at:new Date().toISOString()}).eq("id",sourceRunId);return Response.json({error:message},{status:502,headers:cors});}
 });
