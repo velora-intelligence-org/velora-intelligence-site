@@ -268,3 +268,12 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/shopify_oauth_e2e_verify.sql
+
+  validate-edge-runtime-tcp-tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Verify pinned TCP and hostname-verified TLS inside Supabase Edge Runtime
+        run: bash tools/test-edge-runtime-tcp-probe.sh
