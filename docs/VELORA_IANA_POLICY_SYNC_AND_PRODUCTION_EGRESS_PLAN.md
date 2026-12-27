@@ -34,6 +34,10 @@ Production verification is a separate, explicitly authorized activity. Before an
 
 Until that authorization and independent security review exist, do not run production egress probes, activate the connector, deploy, or change production source configuration.
 
-## Current status
+## Current implementation status
 
-This document defines the required control design. It does not claim that automated IANA synchronization or production resolver/egress verification has been implemented or completed.
+The engineering branch `feat/iana-registry-drift-monitor` adds a weekly/manual GitHub Actions check that fetches these three IANA pages and CSVs, validates required headers, CIDR syntax, duplicate prefixes and row shape, records SHA-256 digests, and fails when a registry Last Updated date changes. The check never writes to the runtime destination policy. Fixture tests cover quoted multiline CSV, multiple prefixes in one field, duplicate/malformed prefixes, IPv4/IPv6 family bounds, and schema drift.
+
+Important limitation: the initial monitor pins registry Last Updated dates and reports content hashes, but does not yet compare those hashes to a committed digest baseline. A content-only change without a Last Updated change will be visible in the run report but will not independently fail the check. After the first successful authoritative fetch, commit reviewed digest baselines and make digest mismatch a review-required failure. This implementation is not a complete replacement for the planned snapshot review process.
+
+Production resolver/egress verification remains unperformed and requires explicit authorization plus independent security review.
