@@ -107,10 +107,13 @@ export function canonicalTedFinalizationRequest(request: TedFinalizationRequest)
   if (!request.leaseUpdatedAt || !request.iterationStatus) throw new Error("TED lease and iteration status are required");
   for (const [name, value] of Object.entries({
     pagesFetched: request.pagesFetched, noticesFetched: request.noticesFetched,
-    firstTotalNoticeCount: request.firstTotalNoticeCount, fetchedCount: request.fetchedCount,
-    candidateCount: request.candidateCount, insertedCount: request.insertedCount,
-    duplicateCount: request.duplicateCount, rejectedCount: request.rejectedCount,
+    fetchedCount: request.fetchedCount, candidateCount: request.candidateCount,
+    insertedCount: request.insertedCount, duplicateCount: request.duplicateCount,
+    rejectedCount: request.rejectedCount,
   })) assertCount(value, name);
+  if (request.firstTotalNoticeCount !== null) {
+    assertCount(request.firstTotalNoticeCount, "firstTotalNoticeCount");
+  }
   return frame([
     "ted", request.runId.toLowerCase(), request.stateId.toLowerCase(),
     request.leaseUpdatedAt, canonicalJson(request.iterationNextToken),
