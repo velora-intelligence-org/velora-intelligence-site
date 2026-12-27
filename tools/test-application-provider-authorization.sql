@@ -263,6 +263,7 @@ begin
   end if;
 end $$;
 
+SELECT set_config('request.jwt.claim.role','service_role',false);
 insert into public.sector_opportunities(id,source_verified,current_status_verification,current_status_checked_at)
 values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true,'verified_open',now());
 insert into public.job_applications(
@@ -289,7 +290,8 @@ insert into public.velora_submission_cases(
   :'second_submission_case_id',:'organization_id',:'user_id','grant','Second test submission','ready_for_review',true,'https://grants.example.test/apply'
 );
 
-do $$
+SELECT set_config('request.jwt.claim.role','authenticated',false);
+do $
 declare v_count integer;
 begin
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0003',1);
