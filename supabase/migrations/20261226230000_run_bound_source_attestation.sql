@@ -41,14 +41,31 @@ begin
   if not exists (select 1 from pg_catalog.pg_constraint where conrelid='public.sector_source_verification_evidence'::regclass and conname='sector_source_evidence_counts_check') then
     alter table public.sector_source_verification_evidence add constraint sector_source_evidence_counts_check
       check (
-        (fetched_count is null and parsed_count is null and candidate_count is null
+        pg_catalog.num_nonnulls(fetched_count,parsed_count,candidate_count,inserted_count,duplicate_count,rejected_count,error_count) = 0
+        or (
+          pg_catalog.num_nonnulls(fetched_count,parsed_count,candidate_count,inserted_count,duplicate_count,rejected_count,error_count) = 7
+          and fetched_count >= 0 and parsed_count >= 0 and candidate_count >= 0
+          and inserted_count >= 0 and duplicate_count >= 0 and rejected_count >= 0 and error_count >= 0
+          and parsed_count <= fetched_count
+          and candidate_count + rejected_count = parsed_count
+          and inserted_count + duplicate_count = candidate_count
+        )
+      );
+  end if;
+  if not exists (select 1 from pg_catalog.pg_constraint where conrelid='public.sector_source_verification_evidence'::regclass and conname='sector_source_evidence_attestation_bundle_check') then
+    alter table public.sector_source_verification_evidence add constraint sector_source_evidence_attestation_bundle_check
+      check (
+        (source_run_id is null and importer_key is null and protocol_version is null
+         and attestation_key_id is null and attestation_signature is null and attestation_nonce is null
+         and fetched_at is null and completed_at is null and http_status is null
+         and fetched_count is null and parsed_count is null and candidate_count is null
          and inserted_count is null and duplicate_count is null and rejected_count is null and error_count is null)
         or
-        (fetched_count >= 0 and parsed_count >= 0 and candidate_count >= 0
-         and inserted_count >= 0 and duplicate_count >= 0 and rejected_count >= 0 and error_count >= 0
-         and parsed_count <= fetched_count
-         and candidate_count + rejected_count = parsed_count
-         and inserted_count + duplicate_count = candidate_count)
+        (source_run_id is not null and importer_key is not null and protocol_version = '1'
+         and attestation_key_id is not null and attestation_signature is not null and attestation_nonce is not null
+         and fetched_at is not null and completed_at is not null and http_status is not null
+         and fetched_count is not null and parsed_count is not null and candidate_count is not null
+         and inserted_count is not null and duplicate_count is not null and rejected_count is not null and error_count is not null)
       );
   end if;
 end
