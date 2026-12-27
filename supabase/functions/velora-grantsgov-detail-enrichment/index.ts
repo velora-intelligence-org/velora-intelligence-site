@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE = "Grants.gov Applicant Search API";
@@ -60,16 +61,11 @@ export default {
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
     try {
-      const { data: registry, error: registryError } = await db.from("sector_source_registry")
-        .select("id")
-        .eq("organization_id", ORG_ID)
-        .eq("source_name", SOURCE)
-        .maybeSingle();
-      if (registryError) throw registryError;
+      const registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, "https://api.grants.gov/v1/api/search2", ["description", "eligibility", "deadline", "funding"]);
 
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
         organization_id: ORG_ID,
-        source_registry_id: registry?.id ?? null,
+        source_registry_id: registryId,
         source_name: SOURCE,
         importer_key: "grantsgov-details",
         trigger_type: "scheduled",
