@@ -7,6 +7,10 @@ const migration = read("supabase/migrations/20261226230000_enforce_scheduled_sou
 const reset = read("supabase/migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql");
 const health = read("supabase/functions/velora-source-registry-health-check/index.ts");
 const sqlTest = read("supabase/tests/opportunity_verification_write_guards_test.sql");
+const canadaBuys = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
+const verifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
+const scheduler = read("backend/supabase/activate-scheduler.sql");
+const mapping = read("docs/VELORA_FOLLOWUP_SOURCE_PATH_MAPPING.md");
 
 const importers = [
   ["Grants.gov discovery", "supabase/functions/velora-scheduled-grantsgov-discovery/index.ts", "const pages = []"],
@@ -51,4 +55,28 @@ assert.match(health, /\.in\("rights_status", \["open_data", "permission_granted"
 assert.match(health, /manual_sources_probed: 0/);
 assert.doesNotMatch(health, /row\.access_mode === "manual"\)\s*\{\s*method = "HEAD"/);
 
-console.log("PASS: scheduled source-rights preflight contracts (" + importers.length + " importers)");
+
+assert.match(canadaBuys, /from\\("global_discovery_sources"\\)/);
+assert.match(canadaBuys, /source_code",SOURCE_INTAKE_CODE/);
+assert.match(canadaBuys, /integration_status","connected"/);
+assert.match(canadaBuys, /is_enabled",true/);
+assert.match(canadaBuys, /assertScheduledSourceAllowed\\(db,ORG_ID,SOURCE_NAME,CSV_URL/);
+const intakeGate = canadaBuys.indexOf("const intakeAuthorizationId=await assertCanadaBuysSourceIntakeAllowed(db)");
+const canadaRightsGate = canadaBuys.indexOf("const registryId=await assertScheduledSourceAllowed(db,ORG_ID,SOURCE_NAME,CSV_URL");
+const canadaFetch = canadaBuys.indexOf("const dataset=await fetchDataset()");
+assert.ok(intakeGate >= 0 && canadaRightsGate > intakeGate && canadaFetch > canadaRightsGate,
+  "CanadaBuys must pass separate source-intake authorization and exact registry rights before downloading the CSV");
+
+assert.match(verifier, /assertScheduledSourceAllowed/);
+assert.match(verifier, /source_rights_preflight_denied/);
+assert.match(verifier, /source_registry_id: sourceRegistryId/);
+const verifierGate = verifier.indexOf("sourceRegistryId = await assertScheduledSourceAllowed");
+const verifierFetch = verifier.indexOf("const response = await fetch(url.toString()");
+assert.ok(verifierGate >= 0 && verifierFetch > verifierGate,
+  "Opportunity verifier must pass exact source rights before each publisher request");
+assert.match(mapping, /FreeTender[\\s\\S]*no repository-declared cron job/i);
+assert.match(mapping, /Nigeria Open Contracting[\\s\\S]*manual authenticated importer/i);
+assert.match(mapping, /South Africa eTenders[\\s\\S]*no Edge Function or cron job/i);
+assert.doesNotMatch(scheduler, /FreeTender|Nigeria Open Contracting|South Africa eTenders/i);
+
+console.log("PASS: scheduled source-rights preflight contracts (" + importers.length + " importers + CanadaBuys + verifier)");
