@@ -113,6 +113,7 @@ insert into public.automation_jobs(
 
 \ir ../supabase/migrations/20261227234000_enforce_application_provider_authorization.sql
 
+GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO authenticated;
 GRANT UPDATE ON public.job_applications,public.velora_submission_cases TO authenticated;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
