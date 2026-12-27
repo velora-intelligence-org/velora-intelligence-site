@@ -133,4 +133,4 @@ assert.doesNotMatch(globalConnector, /update\.status="connected"|connector_state
   "Generic connector must not self-activate source-intake status or connector state");
 
 
-console.log("PASS: source-rights preflight contracts (" + importers.length + " existing importers + five uncovered paths)");
+console.log("PASS: source-rights preflight contracts (" + importers.length + " existing importers + five named paths + generic engine)");
