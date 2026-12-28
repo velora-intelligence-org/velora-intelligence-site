@@ -579,3 +579,13 @@ This addendum is part of the documentation-only ledger branch. Its new commit mu
 - PR #148 remains open at `9e175dcc566f9bf4d09841598b41fd339d54b1df`; current review queries return zero submitted reviews and zero inline review threads. The production append-only provider-attestation/event model and independent issuer remain absent. No merge or credential provisioning.
 - A fresh repository-scoped search returns 54 open pull requests. This is an inventory count, not a claim that every PR has received an individual code/security disposition; the source-reservation dependency analysis above is a focused reconciliation of the current critical chain.
 - No production mutation, merge, deployment, live submission/outreach, payment/email activation, paid upgrade or work on FuelLinkAI-Project occurred. Production remains **NOT READY**.
+
+
+## Verification refresh — 28 December 2026 (latest connector snapshot)
+
+- Ledger PR #145 head `737f972678daaa856f5d14161ea7aa7bc25ab349` completed exact-head GitHub Actions run `52275716440`. All five jobs passed: `validate-source`, `postgres-migration-test`, `validate-shopify-migration`, `validate-shopify-vault-runtime`, and `validate-shopify-oauth-e2e`.
+- The same commit still reports both Vercel project status contexts as failed, with the build-rate-limit upgrade destination. This is not a successful preview or deployment. No paid plan change was attempted.
+- PR #148 remains open and unmerged at `9e175dcc566f9bf4d09841598b41fd339d54b1df`. Its exact-head source validation run `52273995649` and browser-worker validation run `52273995745` both completed successfully. The latest review queries still return zero submitted reviews and zero inline review threads; `velora-security-reviewers` remains requested. The production append-only attestation/revocation ledger, independently verifiable issuer runtime, credential custody, and staging recovery path remain absent. Do not merge or enable provider-gated claims.
+- PR #153 current head is `322ab8f01b3984b5e5a5e346a62972d533418fdb`. Exact-head workflow `52275737288` has four jobs completed successfully while `postgres-migration-test` remains in progress at this snapshot. No all-jobs pass is claimed. Its production rollout remains gated; the last read-only revenue ledger audit showed zero rows and no paid settlement is established.
+- A fresh repository-scoped search returned 54 open PRs. This remains an inventory count, not a completed per-PR security disposition.
+- No PR was merged; no production migration, Edge Function deployment, scheduler/queue mutation, live application submission, external outreach, payment mutation, email activation, Vercel promotion, paid upgrade, or FuelLinkAI-Project action was performed. Production remains **NOT READY**.
