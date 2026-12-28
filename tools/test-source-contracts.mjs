@@ -452,9 +452,14 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
 });
 
-console.log("Velora source contract checks passed: " + checks.length);
-for (const name of checks) console.log("PASS " + name);
-
+const canadaBuysReconcile = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
+check("CanadaBuys dry-run and commit responses report inconclusive matches separately", () => {
+  assert.match(canadaBuysReconcile, /is_open===null/);
+  assert.match(canadaBuysReconcile, /let inconclusive=0/);
+  assert.match(canadaBuysReconcile, /inconclusive_candidates:inconclusiveCount/);
+  assert.match(canadaBuysReconcile, /inconclusive:inconclusive/);
+  assert.match(canadaBuysReconcile, /filter\(x=>x\.is_open===false\)/);
+});
 
 const canadaBuysTriState = read("supabase/migrations/20261228223000_canadabuys_current_status_tristate.sql");
 check("CanadaBuys reconciliation preserves tri-state current status and clears stale deadlines", () => {
@@ -466,3 +471,7 @@ check("CanadaBuys reconciliation preserves tri-state current status and clears s
   assert.match(canadaBuysTriState, /REVOKE ALL ON FUNCTION/);
   assert.match(canadaBuysTriState, /GRANT EXECUTE ON FUNCTION[\s\S]*TO service_role/);
 });
+
+
+console.log("Velora source contract checks passed: " + checks.length);
+for (const name of checks) console.log("PASS " + name);
