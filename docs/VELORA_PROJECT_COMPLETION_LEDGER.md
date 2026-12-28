@@ -530,3 +530,13 @@ The following PR heads and compare results were refreshed:
 ### Ledger commit status
 
 This addendum is part of the documentation-only ledger branch. Its new commit must receive exact-head CI and status verification; do not infer validation from earlier commits. Vercel build-rate limits remain external plan constraints. Production remains **NOT READY**.
+
+
+
+## Exact-head CI and security review refresh — 28 December 2026, 18:00 WAT
+
+- PR #145 ledger branch head `1848c90d13065cb3722f4396c02ab51173451994` completed exact-head GitHub Actions source validation successfully in run `52274476009`. This workflow reported one source-validation run; it does not establish a successful Vercel preview. Both Vercel project status contexts remain failed with the Hobby build-rate-limit upgrade URL. No paid upgrade or deployment was attempted.
+- PR #148 remains open, unmerged and non-draft at head `9e175dcc566f9bf4d09841598b41fd339d54b1df`. Exact-head source validation `52273995649` and browser-worker validation `52273995745` both passed. Review submissions and inline review threads are still empty despite the requested `velora-security-reviewers` team. Its production append-only attestation ledger, independently verifiable issuer/runtime, isolated credential custody and staging re-issuance path remain unimplemented release blockers. Do not merge or enable claims.
+- PR #153 remains open and unmerged at head `c5d0939c62825e123173073ccda25b891fc7ffb4`; exact-head source validation run `52274093466` passed. Both Vercel preview status contexts remain failed due to the Hobby build-rate limit. This does not establish payment settlement or revenue; the latest production ledger audit still showed zero rows.
+- The latest open-PR search returned 54 matching open PRs, but the search result is not a completed per-file disposition review. The full inventory and stacked branch dependencies remain outstanding.
+- No PR was merged; no production migration, Edge Function deployment, scheduler/queue mutation, live application submission, external outreach, payment mutation, email activation, Vercel promotion or paid upgrade was performed. Production remains **NOT READY**.
