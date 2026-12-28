@@ -479,45 +479,11 @@ BEGIN
       RAISE insufficient_privilege USING MESSAGE='Verified provider routes and adapter evidence must be issued by the dedicated provider-attestor role';
     END IF;
   ELSIF v_is_provider_attestor THEN
-    RAISE NOTICE 'attestor trigger table=% caller=% old_role_title=% new_role_title=% old_title=% new_title=%', TG_TABLE_NAME,current_user,to_jsonb(OLD)->>'role_title',to_jsonb(NEW)->>'role_title',to_jsonb(OLD)->>'title',to_jsonb(NEW)->>'title';
-    -- A broader future grant still cannot let the issuer change applicant data.
-    IF TG_TABLE_NAME='job_applications' THEN
-      IF NEW.id IS DISTINCT FROM OLD.id
-        OR NEW.organization_id IS DISTINCT FROM OLD.organization_id
-        OR NEW.created_by IS DISTINCT FROM OLD.created_by
-        OR NEW.role_title IS DISTINCT FROM OLD.role_title
-        OR NEW.source_opportunity_id IS DISTINCT FROM OLD.source_opportunity_id
-        OR NEW.opportunity_id IS DISTINCT FROM OLD.opportunity_id
-        OR NEW.status IS DISTINCT FROM OLD.status
-        OR NEW.application_route IS DISTINCT FROM OLD.application_route
-        OR NEW.cv_document_id IS DISTINCT FROM OLD.cv_document_id
-        OR NEW.tailored_cv_draft IS DISTINCT FROM OLD.tailored_cv_draft
-        OR NEW.execution_state IS DISTINCT FROM OLD.execution_state
-        OR NEW.execution_last_error IS DISTINCT FROM OLD.execution_last_error
-        OR NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
-        RAISE insufficient_privilege USING MESSAGE='Provider attestors may modify provider attestation columns only';
-      END IF;
-    ELSIF TG_TABLE_NAME='velora_submission_cases' THEN
-      IF NEW.id IS DISTINCT FROM OLD.id
-        OR NEW.organization_id IS DISTINCT FROM OLD.organization_id
-        OR NEW.created_by IS DISTINCT FROM OLD.created_by
-        OR NEW.application_type IS DISTINCT FROM OLD.application_type
-        OR NEW.title IS DISTINCT FROM OLD.title
-        OR NEW.status IS DISTINCT FROM OLD.status
-        OR NEW.opportunity_id IS DISTINCT FROM OLD.opportunity_id
-        OR NEW.cv_document_id IS DISTINCT FROM OLD.cv_document_id
-        OR NEW.execution_job_id IS DISTINCT FROM OLD.execution_job_id
-        OR NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
-        RAISE insufficient_privilege USING MESSAGE='Provider attestors may modify provider attestation columns only';
-      END IF;
-    END IF;
-    IF EXISTS (
-      SELECT 1
-      FROM jsonb_each(to_jsonb(NEW)) AS n(key,value)
-      FULL JOIN jsonb_each(to_jsonb(OLD)) AS o(key,value) USING (key)
-      WHERE NOT (key = ANY(v_attestation_columns))
-        AND n.value IS DISTINCT FROM o.value
-    ) THEN
+    -- Remove only the explicitly attested fields, then compare the complete
+    -- remaining row. This is table-agnostic, protects future columns by default,
+    -- and avoids referencing fields absent from one of the trigger's tables.
+    IF (to_jsonb(NEW) - v_attestation_columns)
+       IS DISTINCT FROM (to_jsonb(OLD) - v_attestation_columns) THEN
       RAISE insufficient_privilege USING MESSAGE='Provider attestors may modify provider attestation columns only';
     END IF;
   ELSIF NEW.submission_route_verified IS DISTINCT FROM OLD.submission_route_verified
