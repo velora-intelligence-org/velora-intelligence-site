@@ -117,6 +117,12 @@ BEGIN
     '{"confirmation_reference":"candidate-456"}'::jsonb);
   IF result->>'receipt_verified'<>'false' THEN RAISE EXCEPTION 'submission receipt candidate was not marked unverified'; END IF;
   IF (SELECT status FROM public.velora_submission_cases WHERE id='40000000-0000-0000-0000-000000000001')<>'receipt_candidate' THEN RAISE EXCEPTION 'submission candidate status not persisted'; END IF;
+  -- Simulate a later source-sync upsert trying to derive a weaker status.
+  UPDATE public.velora_submission_cases SET status='ready_for_review'
+    WHERE id='40000000-0000-0000-0000-000000000001';
+  IF (SELECT status FROM public.velora_submission_cases WHERE id='40000000-0000-0000-0000-000000000001')<>'receipt_candidate' THEN
+    RAISE EXCEPTION 'repeat sync downgraded receipt_candidate';
+  END IF;
 END $submission_candidate$;
 
 -- A second workspace member cannot attest submission for another user's case.
@@ -167,6 +173,28 @@ BEGIN
   END IF;
 END
 $handoff_success$;
+
+-- Seed a legitimately submitted job-application row as the database owner,
+-- then prove authenticated callers cannot replace its receipt evidence.
+RESET ROLE;
+UPDATE public.job_applications
+SET status='Submitted',submitted_at=now(),submission_reference='trusted-reference'
+WHERE id='30000000-0000-0000-0000-000000000001';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
+DO $immutable_submitted_evidence$
+BEGIN
+  BEGIN
+    UPDATE public.job_applications SET submission_reference='tampered-after-submit'
+    WHERE id='30000000-0000-0000-0000-000000000001';
+    RAISE EXCEPTION 'submitted application evidence mutation unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF (SELECT submission_reference FROM public.job_applications WHERE id='30000000-0000-0000-0000-000000000001')<>'trusted-reference' THEN
+    RAISE EXCEPTION 'submitted application evidence changed';
+  END IF;
+END
+$immutable_submitted_evidence$;
 
 RESET ROLE;
 SELECT 'receipt candidate integrity integration tests passed' AS result;
