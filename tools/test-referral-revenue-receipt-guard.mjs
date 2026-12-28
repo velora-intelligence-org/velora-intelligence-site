@@ -15,5 +15,6 @@ assert.match(source, /Receipt creation is disabled until an independent Paystack
 assert.match(source, /counted_as_collected: false/);
 assert.match(source, /const allowedTypes = \["expected_commission", "commission_agreement", "invoice"\]/);
 assert.doesNotMatch(source, /const status = .*"verified"/);
-assert.doesNotMatch(source, /verified_at: isReceipt|verified_by: isReceipt|payment_reference: isReceipt/);
+assert.doesNotMatch(source, /verified_at: isReceipt|verified_by: isReceipt|payment_reference: isReceipt|isReceipt/);
+assert.match(source, /counted_as_collected: false/);
 console.log("Referral revenue receipt fail-closed contracts passed.");
