@@ -1,6 +1,6 @@
 export type CanadaBuysRecord = { referenceNumber:string; solicitationNumber:string; title:string; deadline:string; status:string; published:string; url:string|null };
 export type ExistingOpportunity = { id:string; source_record_id:string|null; source_reference_id?:string|null; title:string };
-export type ReconciliationMatch = { opportunity_id:string; matched_reference:string; title:string; deadline_at:string|null; is_open:boolean };
+export type ReconciliationMatch = { opportunity_id:string; matched_reference:string; title:string; deadline_at:string|null; is_open:boolean|null };
 
 export function parseCsv(input:string):string[][] {
   const rows:string[][]=[]; let row:string[]=[]; let cell=""; let quoted=false;
@@ -56,7 +56,12 @@ export function reconcileExistingRecords(existing:ExistingOpportunity[],records:
     if(!match){titleMismatches++;continue;}
     const deadlineAt=parseCanadaBuysDeadline(match.deadline);
     const deadlineMs=deadlineAt?Date.parse(deadlineAt):Number.NaN;
-    const isOpen=/^(open|ouvert)$/i.test(match.status.trim())&&Number.isFinite(deadlineMs)&&deadlineMs>nowMs;
+    const normalizedStatus=match.status.normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase();
+    const openStatus=normalizedStatus==="open"||normalizedStatus==="ouvert";
+    const closedStatuses=new Set(["closed","ferme","cancelled","canceled","annule","awarded","withdrawn","terminated","expired"]);
+    const isOpen: boolean|null = openStatus
+      ? (Number.isFinite(deadlineMs) ? deadlineMs>nowMs : null)
+      : closedStatuses.has(normalizedStatus) ? false : null;
     const ref=keys.find(k=>normalizeReference(match.referenceNumber)===k||normalizeReference(match.solicitationNumber)===k)
       || normalizeReference(match.referenceNumber||match.solicitationNumber);
     matches.push({opportunity_id:item.id,matched_reference:ref,title:match.title,deadline_at:deadlineAt,is_open:isOpen});
