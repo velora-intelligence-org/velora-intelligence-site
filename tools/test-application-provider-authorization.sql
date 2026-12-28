@@ -166,6 +166,7 @@ RESET ROLE;
 
 GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO authenticated;
 GRANT UPDATE ON public.job_applications,public.velora_submission_cases TO authenticated;
+GRANT INSERT ON public.velora_submission_cases TO authenticated;
 GRANT USAGE ON SCHEMA auth TO authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 GRANT EXECUTE ON FUNCTION auth.role() TO authenticated;
