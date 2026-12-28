@@ -81,3 +81,18 @@ The disposable role-boundary test demonstrates append-only behavior in its own i
 This is a separate unresolved trust-boundary defect. Do not describe production attestations as immutable or revocable until the production schema enforces it. Before enabling an issuer, replace mutable in-row assertions with a dedicated append-only attestation/event model (or an equally strong database-enforced design), bind each attestation to its subject/workspace/owner/provider/exact URL, prevent UPDATE and DELETE of issued evidence, record revocation as a separate authenticated append-only event, and make every claim path reject revoked/expired evidence transactionally. Add production-schema PostgreSQL tests that attempt issuer overwrite, delete, cross-subject replay, and unaudited revocation. The issuer role must not have a bypass path around those constraints.
 
 The present PR remains fail-closed and is not ready for production issuer provisioning. This documentation correction does not implement the missing append-only model.
+
+### Claim and handoff consumers confirmed in the current branch
+
+The mutable-evidence dependency is not confined to one RPC. The current provider-authorization migration reads `adapter_verification_evidence` in all of these paths:
+
+- the legacy queue reconciliation that promotes or checkpoints `application_submission` jobs;
+- both the enqueue and claim candidate predicates inside `velora_claim_browser_application_tasks(text, integer)`;
+- both the enqueue and claim candidate predicates inside `velora_claim_submission_tasks(text, integer)`.
+
+The browser handoff also re-reads `submission_route_verified`, `verified_submission_url`, `adapter_verified`, and `adapter_verification_evidence` in `supabase/functions/velora-browser-agent-queue/index.ts`. The private-document package endpoint separately checks the mutable route fields in `supabase/functions/velora-browser-application-package/index.ts`. These are independent trust-boundary consumers: replacing only one SQL predicate would leave another path relying on stale or forgeable state.
+
+A production append-only implementation is not complete until every one of those consumers obtains the same active, unexpired, non-revoked attestation set bound to the exact subject, organization, owner, provider, and URL. The check must run inside each claim transaction and again before private-document release. A revocation inserted after an earlier claim must block subsequent package release and any new claim; it must not silently rewrite an in-flight submission outcome. Regression tests must cover both subject types and each consumer, including a revoke-between-claim-and-package-release case.
+
+Until that migration and consumer conversion are implemented and tested together, the attestor must remain NOLOGIN and no provider attestations may be reissued. Existing JSON evidence stays invalidated; the current JSON-based claim predicates therefore remain fail-closed under the present no-issuer posture.
+
