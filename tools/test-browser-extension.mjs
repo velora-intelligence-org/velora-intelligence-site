@@ -247,6 +247,6 @@ test("browser queue revalidates exact provider permission and fresh adapter evid
 
 test("submission agent queue allows the canonical production Vercel origin", () => {
  const endpoint = read("supabase/functions/velora-submission-agent-queue/index.ts");
- assert.match(endpoint, /https:\\/\\/velora-intelligence-site\\.vercel\\.app/);
- assert.match(endpoint, /if\\(origin&&!allowedOrigins\\.has\\(origin\\)\\)/);
+ assert.ok(endpoint.includes('"https://velora-intelligence-site.vercel.app"'));
+ assert.ok(endpoint.includes("if(origin&&!allowedOrigins.has(origin))"));
 });
