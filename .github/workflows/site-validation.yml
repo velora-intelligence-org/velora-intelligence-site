@@ -65,6 +65,15 @@ jobs:
         run: |
           createdb -h localhost -U postgres opportunity_verification_test
           psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
+      - name: Test isolated provider-attestor identity and immutable issuance boundary
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb provider_attestor_boundary_test
+          psql -h localhost -U postgres -d provider_attestor_boundary_test -v ON_ERROR_STOP=1 -f supabase/tests/provider_attestor_role_boundary_test.sql
       - name: Test provider-bound application claims and atomic owner approval
         env:
           PGHOST: localhost
