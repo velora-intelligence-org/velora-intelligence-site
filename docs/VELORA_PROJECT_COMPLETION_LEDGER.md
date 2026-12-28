@@ -560,3 +560,12 @@ This addendum is part of the documentation-only ledger branch. Its new commit mu
 - PR #156 branch `fix/atomic-source-ingestion-reservations-current-preflight` is an alternative reservation implementation on the older #119 preflight branch. Compared with #149 it is diverged (8 commits ahead, 16 behind; merge base `239b89a2f6ccc65093b0585fb34f5c69a017d4d8`) and repeats the same reservation migration and helper/test surfaces. It must not be merged alongside #149 or treated as a clean superseding rebase. Keep #156 as an alternative review candidate until its implementation is reconciled against the #149 → #154 → #155 chain.
 - Ledger commit `8b9e99494e6d46429825a3024fd5736aceb298d9` run `52275184820` is still in progress at this snapshot: `validate-source`, `validate-shopify-migration`, `validate-shopify-vault-runtime`, and `postgres-migration-test` passed; `validate-shopify-oauth-e2e` remains in progress. This is partial CI, not a completed exact-head pass.
 - Both Vercel status contexts remain failed due to the Hobby build-rate limit. No preview/deployment is claimed. No PR was merged and no production source registry, migration, importer, queue, scheduler, payment, email, application or deployment state was changed.
+
+
+
+## Completed ledger CI confirmation — 28 December 2026, 18:15 WAT
+
+- Exact-head workflow `52275184820` for ledger commit `8b9e99494e6d46429825a3024fd5736aceb298d9` has now completed successfully. All five jobs passed: source validation, Shopify migration, Shopify Vault runtime, Shopify OAuth E2E, and PostgreSQL migration tests.
+- The subsequent documentation commit `d856756dd82bdef40dc963bea3987afa2764e2f5` records the source-reservation branch reconciliation; no exact-head workflow run was visible for that newer commit at the time of this check.
+- The two Vercel project status contexts remain failed with the Hobby build-rate-limit URL. GitHub Actions passing does not establish a successful Vercel preview or deployment.
+- No merge, production migration, deployment, live application submission, external outreach, payment mutation, email activation, scheduler/queue activation, paid upgrade or FuelLinkAI-Project action occurred. Production remains **NOT READY**.
