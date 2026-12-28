@@ -63,7 +63,13 @@ test("a posted record with a future opening date is not open", () => {
   assert.equal(result.reason, "opening_date_future");
 });
 
-test("an inverted source date window remains unverified", () => {\n  const result = evaluate({ searchHits: [hit("posted", { openDate: "12/30/2026", closeDate: "12/29/2026" })] });\n  assert.equal(result.verification, "unverified");\n  assert.equal(result.reason, "invalid_date_window");\n});\n\ntest("missing or malformed opening and closing dates remain unverified", () => {
+test("an inverted source date window remains unverified", () => {
+  const result = evaluate({ searchHits: [hit("posted", { openDate: "12/30/2026", closeDate: "12/29/2026" })] });
+  assert.equal(result.verification, "unverified");
+  assert.equal(result.reason, "invalid_date_window");
+});
+
+test("missing or malformed opening and closing dates remain unverified", () => {
   assert.equal(evaluate({ searchHits: [hit("posted", { closeDate: "" })] }).reason, "close_date_missing_or_invalid");
   assert.equal(evaluate({ searchHits: [hit("posted", { openDate: "99/99/2026" })] }).reason, "open_date_missing_or_invalid");
 });
