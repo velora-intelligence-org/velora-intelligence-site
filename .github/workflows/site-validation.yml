@@ -104,6 +104,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Check restored deployed opportunity worker contracts
         run: node tools/test-deployed-opportunity-worker-parity.mjs
+      - name: Test South Africa eTenders bounded HTTP retry behavior
+        run: deno test --no-check supabase/functions/_shared/ocds-fetch.test.ts
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
