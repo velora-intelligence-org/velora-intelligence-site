@@ -157,17 +157,28 @@ BEGIN
 END;
 $provider_guard_invoker_context$;
 
--- The migration must not leave a legacy-evidence job looking executable after
--- it invalidates the application's route and provider attestations.
+-- Every legacy application task must remain fail-closed after the
+-- mutable route/adapter evidence is invalidated. Permit multiple historical
+-- tasks, but reject any task that still advertises an executable state.
 DO $legacy_queue_fail_closed$
+DECLARE v_rows jsonb;
 BEGIN
-  IF (SELECT count(*) FROM public.automation_jobs
-      WHERE task_family='application_submission'
-        AND status='waiting_human'
-        AND requires_human_approval=true
-        AND output->>'submission_allowed'='false'
-        AND output->>'execution_state'='human_checkpoint') <> 1 THEN
-    RAISE EXCEPTION 'Legacy application task was not moved to a fail-closed checkpoint';
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'id',id,'status',status,'requires_human_approval',requires_human_approval,'output',output
+  ) ORDER BY created_at),'[]'::jsonb)
+  INTO v_rows
+  FROM public.automation_jobs
+  WHERE task_family='application_submission';
+  RAISE NOTICE 'Application tasks after provider-evidence invalidation: %',v_rows;
+  IF jsonb_array_length(v_rows)=0 OR EXISTS (
+    SELECT 1 FROM public.automation_jobs
+    WHERE task_family='application_submission'
+      AND (status IS DISTINCT FROM 'waiting_human'
+        OR requires_human_approval IS DISTINCT FROM true
+        OR output->>'submission_allowed' IS DISTINCT FROM 'false'
+        OR output->>'execution_state' IS DISTINCT FROM 'human_checkpoint')
+  ) THEN
+    RAISE EXCEPTION 'Legacy application task was not moved to a fail-closed checkpoint: %',v_rows;
   END IF;
 END;
 $legacy_queue_fail_closed$;
