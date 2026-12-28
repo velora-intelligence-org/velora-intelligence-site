@@ -135,6 +135,7 @@ $legacy_queue_fail_closed$;
 -- mint route, adapter or provider-permission attestations. Until a dedicated
 -- trusted issuer exists, all such applications remain unclaimable.
 GRANT SELECT, UPDATE ON public.job_applications, public.velora_submission_cases TO service_role;
+GRANT INSERT ON public.job_applications, public.velora_submission_cases TO service_role;
 GRANT SELECT, UPDATE ON public.automation_jobs TO service_role;
 
 SET ROLE service_role;
@@ -157,6 +158,26 @@ BEGIN
   END IF;
 END;
 $service_role_cannot_self_attest$;
+DO $service_role_cannot_insert_attestation$
+BEGIN
+  BEGIN
+    INSERT INTO public.velora_submission_cases(
+      id,organization_id,created_by,application_type,title,status,portal_provider,
+      submission_route_verified,verified_submission_url,adapter_verified,adapter_verification_evidence
+    ) VALUES (
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      :'organization_id',:'user_id','job','Forged provider evidence','ready_for_review','greenhouse',
+      true,'https://boards.greenhouse.io/example/jobs/2',true,
+      '{"provider_key":"greenhouse","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"status":"permitted","checked_at":"2026-12-26T00:00:00Z"}}'::jsonb
+    );
+    RAISE EXCEPTION 'Generic service_role unexpectedly inserted provider evidence';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF EXISTS (SELECT 1 FROM public.velora_submission_cases WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccccc') THEN
+    RAISE EXCEPTION 'Untrusted service_role insert persisted';
+  END IF;
+END;
+$service_role_cannot_insert_attestation$;
 RESET ROLE;
 
 
