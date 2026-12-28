@@ -129,6 +129,20 @@ SET submission_route_verified=true,
     adapter_verified=true,
     adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Trusted isolated test fixture with explicit provider permission evidence.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb
 WHERE id=:'submission_case_id';
+
+-- In this isolated test only, emulate the trusted verifier's subsequent
+-- attestation and release of the ordinary job task after the fixture evidence
+-- has been issued. Production requires a real trusted issuance workflow.
+UPDATE public.automation_jobs
+SET status='queued',
+    requires_human_approval=false,
+    approval_reason=NULL,
+    output=coalesce(output,'{}'::jsonb)||jsonb_build_object(
+      'execution_state','queued',
+      'submission_allowed',true
+    )
+WHERE task_family='application_submission'
+  AND idempotency_key='application-execution:'||:'browser_app_id';
 RESET ROLE;
 
 
