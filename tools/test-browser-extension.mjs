@@ -13,6 +13,7 @@ const appEngine = read("application-engine.html");
 const packageEndpoint = read("supabase/functions/velora-browser-application-package/index.ts");
 const adapters = read("browser-extension/portal-adapters.js");
 const queueEndpoint = read("supabase/functions/velora-browser-agent-queue/index.ts");
+const submissionQueueEndpoint = read("supabase/functions/velora-submission-agent-queue/index.ts");
 const consolePage = read("browser-agent-console.html");
 const queueMigration = read("supabase/migrations/20261220231500_durable_browser_execution_queue.sql");
 
@@ -208,4 +209,12 @@ test("queue refuses to open an application without a verified official HTTPS sub
   assert.match(queueEndpoint, /submission_route_verified/);
   assert.match(queueEndpoint, /verified official HTTPS submission route/);
   assert.match(queueEndpoint, /lease_released:true/);
+});
+
+
+test("unified submission queue source keeps its deployed profile lookup and production origin in sync", () => {
+  assert.match(submissionQueueEndpoint, /application_profiles.*select\("full_name,email,phone,location"\)/);
+  assert.match(submissionQueueEndpoint, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(submissionQueueEndpoint, /profile\?\.full_name/);
+  assert.match(submissionQueueEndpoint, /const \{data:profile\}/);
 });
