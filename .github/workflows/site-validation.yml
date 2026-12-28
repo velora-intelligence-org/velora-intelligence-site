@@ -83,6 +83,15 @@ jobs:
         run: |
           createdb provider_attestor_boundary_test
           psql -h localhost -U postgres -d provider_attestor_boundary_test -v ON_ERROR_STOP=1 -f supabase/tests/provider_attestor_role_boundary_test.sql
+      - name: Test non-spoofable submission approval executor boundary
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb submission_approval_executor_test
+          psql -h localhost -U postgres -d submission_approval_executor_test -v ON_ERROR_STOP=1 -f supabase/tests/submission_approval_executor_boundary_test.sql
       - name: Test multi-tenant application preparation queue
         env:
           PGHOST: localhost
