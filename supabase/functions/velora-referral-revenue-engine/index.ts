@@ -4,6 +4,7 @@ const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
 const ALLOWED_ORIGINS = new Set([
   "https://odorhenry002.github.io",
+  "https://velora-intelligence-org.github.io",
   "https://velora-intelligence-site.vercel.app",
 ]);
 const clean = (v: unknown, max = 1000) => String(v ?? "").trim().slice(0, max);
