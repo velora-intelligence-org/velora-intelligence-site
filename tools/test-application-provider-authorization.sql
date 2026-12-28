@@ -128,6 +128,18 @@ insert into public.automation_jobs(
   'submission-execution:'||:'submission_case_id','submission_execution'
 );
 
+-- Simulate an older deployed definition: CREATE OR REPLACE preserves the
+-- existing SECURITY DEFINER attribute unless the migration explicitly resets it.
+CREATE FUNCTION private.guard_application_provider_attestations()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $legacy_guard$
+BEGIN
+  RETURN NEW;
+END;
+$legacy_guard$;
+
 \ir ../supabase/migrations/20261227234000_enforce_application_provider_authorization.sql
 
 -- Trigger identity must remain the invoking database role, never its owner.
