@@ -357,3 +357,12 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - PR comment `8146278197` records the exact-head failure and requires diagnosis of trigger execution/identity plus a regression proving the route flag cannot be self-verified. The PR remains open and unmerged.
 - PR #145 ledger head `7ffe242a50623a627532110a1aad9cc1be357496` completed all five source-validation jobs successfully in run `52266759726`. This confirms the documentation change only; it does not imply production readiness.
 - No production migration, issuer credential/runtime provisioning, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
+
+
+## Exact-head CI refresh — 28 December 2026 (post-approval claim regression)
+
+- PR #148 current head is `13e5962521419fd16e983a3917dc91f01b2c9e5f`. Browser-worker validation run `52269853634` passed. Source-validation run `52269853739` passed source validation and all three Shopify migration/Vault/OAuth checks, but failed the PostgreSQL provider-authorization integration test.
+- The current failure differs from the prior owner route-flag assertion. After the isolated dedicated-attestor fixture, the test clears the synthetic route/adapter evidence, approves a generic submission task, and then `velora_claim_submission_tasks()` returns a task despite the expected missing trusted provider provenance. The claim RPC contains provider-evidence predicates; exact row state and returned task refs immediately before/after the claim need diagnostic capture.
+- PR comment `8146398945` records the finding and requests diagnostics without weakening claim predicates or changing the expected zero-claim assertion. PR #148 remains open/unmerged; production provider attestation remains unprovisioned.
+- PR #145 ledger head `b2eafd69e716a30613737cc7a0a03fdbb1ca10bc` passed all five source-validation jobs in run `52269604657`.
+- No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
