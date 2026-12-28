@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
   if (!uuid.test(organizationId) || !uuid.test(applicationId)) return reply({ error: "Valid workspace and application IDs are required." }, 400, origin);
 
   const { data: app, error: appError } = await db.from("job_applications")
-    .select("id,organization_id,created_by,role_title,organisation,country,source_url,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,supporting_document_ids,status,cv_document_id,tailored_cv_draft,cover_letter_draft,application_draft")
+    .select("id,organization_id,created_by,role_title,organisation,country,source_url,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,adapter_verified,supporting_document_ids,status,cv_document_id,tailored_cv_draft,cover_letter_draft,application_draft")
     .eq("id", applicationId).eq("organization_id", organizationId).maybeSingle();
   if (appError || !app) return reply({ error: "Application not found or access denied." }, 404, origin);
   if (app.created_by !== authData.user.id) return reply({ error: "Only the application owner can export this package." }, 403, origin);
