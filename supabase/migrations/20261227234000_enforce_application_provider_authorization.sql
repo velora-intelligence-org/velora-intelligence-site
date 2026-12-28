@@ -426,6 +426,21 @@ REVOKE ALL ON FUNCTION public.velora_decide_automation_job_approval(uuid,uuid,bo
 GRANT EXECUTE ON FUNCTION public.velora_decide_automation_job_approval(uuid,uuid,boolean,text)
   TO service_role;
 
+-- Provision a non-login, non-owner, non-BYPASSRLS identity for the future
+-- provider verifier. Credential provisioning and the isolated issuer runtime
+-- remain separate staging-only prerequisites; never grant this role to
+-- service_role or authenticator.
+DO $provider_attestor_role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='velora_provider_attestor') THEN
+    EXECUTE 'CREATE ROLE velora_provider_attestor NOLOGIN NOSUPERUSER NOBYPASSRLS';
+  END IF;
+END;
+$provider_attestor_role$;
+ALTER ROLE velora_provider_attestor NOLOGIN NOSUPERUSER NOBYPASSRLS;
+COMMENT ON ROLE velora_provider_attestor IS
+  'Dedicated non-login identity for independently verified provider attestations; credential provisioning is external and must remain isolated from service_role.';
+
 -- Provider route and adapter attestations are security-sensitive server evidence.
 -- Application owners may edit application content, but cannot mint or alter
 -- verified route, adapter-test, or provider-permission assertions themselves.
@@ -471,6 +486,48 @@ BEGIN
 END;
 $guard$;
 REVOKE ALL ON FUNCTION private.guard_application_provider_attestations() FROM PUBLIC,anon,authenticated;
+
+-- The dedicated issuer is not an RLS bypass role. Give it narrowly scoped
+-- read access to route/provider metadata and column-level updates only.
+GRANT USAGE ON SCHEMA public TO velora_provider_attestor;
+GRANT SELECT (
+  id,organization_id,created_by,role_title,portal_provider,source_opportunity_id,
+  opportunity_id,status,application_route,submission_route_verified,
+  verified_submission_url,adapter_verified,adapter_verification_evidence
+) ON public.job_applications TO velora_provider_attestor;
+GRANT UPDATE (
+  submission_route_verified,adapter_verified,verified_submission_url,
+  portal_provider,adapter_verification_evidence
+) ON public.job_applications TO velora_provider_attestor;
+GRANT SELECT (
+  id,organization_id,created_by,application_type,title,status,opportunity_id,
+  portal_provider,submission_route_verified,verified_submission_url,
+  adapter_verified,adapter_verification_evidence
+) ON public.velora_submission_cases TO velora_provider_attestor;
+GRANT UPDATE (
+  submission_route_verified,adapter_verified,verified_submission_url,
+  portal_provider,adapter_verification_evidence
+) ON public.velora_submission_cases TO velora_provider_attestor;
+
+DROP POLICY IF EXISTS job_applications_provider_attestor_select ON public.job_applications;
+CREATE POLICY job_applications_provider_attestor_select
+  ON public.job_applications FOR SELECT TO velora_provider_attestor
+  USING (organization_id IS NOT NULL AND created_by IS NOT NULL AND status='Ready for review');
+DROP POLICY IF EXISTS job_applications_provider_attestor_update ON public.job_applications;
+CREATE POLICY job_applications_provider_attestor_update
+  ON public.job_applications FOR UPDATE TO velora_provider_attestor
+  USING (organization_id IS NOT NULL AND created_by IS NOT NULL AND status='Ready for review')
+  WITH CHECK (organization_id IS NOT NULL AND created_by IS NOT NULL AND status='Ready for review');
+
+DROP POLICY IF EXISTS velora_submission_cases_provider_attestor_select ON public.velora_submission_cases;
+CREATE POLICY velora_submission_cases_provider_attestor_select
+  ON public.velora_submission_cases FOR SELECT TO velora_provider_attestor
+  USING (organization_id IS NOT NULL AND created_by IS NOT NULL AND status IN ('draft','ready_for_review'));
+DROP POLICY IF EXISTS velora_submission_cases_provider_attestor_update ON public.velora_submission_cases;
+CREATE POLICY velora_submission_cases_provider_attestor_update
+  ON public.velora_submission_cases FOR UPDATE TO velora_provider_attestor
+  USING (organization_id IS NOT NULL AND created_by IS NOT NULL AND status IN ('draft','ready_for_review'))
+  WITH CHECK (organization_id IS NOT NULL AND created_by IS NOT NULL AND status IN ('draft','ready_for_review'));
 
 -- Previously stored JSON attestations have no trusted provenance guarantee.
 -- Invalidate them until a trusted server-side verifier reissues the exact evidence.
