@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
         return json({error:"Paystack could not confirm this transaction yet. The order remains unchanged."},502);
       }
       const tx=verification.data;
-      if(tx.reference!==order.paystack_reference || Number(tx.amount)!==Number(order.amount_kobo) || tx.currency!==order.currency_code){
+      if(tx.domain !== "live" || tx.reference !== order.paystack_reference || !Number.isSafeInteger(Number(tx.amount)) || Number(tx.amount) !== Number(order.amount_kobo) || tx.currency !== order.currency_code){
         console.error("Paystack reconciliation details did not match the order.");
         return json({error:"Paystack transaction details do not match this order. No changes were made."},409);
       }
