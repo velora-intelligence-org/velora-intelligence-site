@@ -393,3 +393,13 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - In run `52270680452`, PR #148 browser-worker run `52270680976` passed; source validation, Shopify migration and Vault runtime passed; PostgreSQL failed only at the malformed delimiter; Shopify OAuth E2E was still in progress at the last refresh. This is not a passing source-validation suite.
 - PR #145 ledger head `399bb8fd0d0569e3546e4e879f55b82b4f98248d` source validation had started in run `52270713697`; its exact-head run had not completed at the last refresh.
 - No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
+
+
+## Provider authorization assertion and secondary fixture repair — 28 December 2026
+
+- PR #148 exact-head run `52270881288` (commit `23fdd6b2a55b2bb97e588462ed9ccf255da6200b`) passed source validation, Shopify migration, Shopify Vault runtime, Shopify OAuth E2E and browser-worker validation, but PostgreSQL integration failed later in the test fixture setup.
+- Crucially, PostgreSQL output now confirms the original post-approval security assertion passed: the submission case was cleared to `submission_route_verified=false`, `adapter_verified=false`, null verified URL, generic provider and empty adapter evidence; the owner-approved task remained queued with `submission_allowed=false`; `velora_claim_submission_tasks()` returned zero rows. The test proceeded past that assertion before failing at a subsequent fixture insert.
+- The later failure was a secondary test-fixture defect: after installing the guard trigger, test code inserted several already-attested application rows as the database owner. The migration correctly rejected those inserts. Test-only commit `7b9d1005790677620c65334dcac6b409bdfd87b3` now creates neutral/unverified rows first, then issues only attestation-column updates as `velora_provider_attestor`; the attestor cannot insert records or change non-attestation columns. The additional grant submission-case fixture follows the same insert-unverified-then-attest pattern. PR comment `8146567559` records the diagnosis.
+- PR #148 exact-head source validation run `52271395494` was queued at the last refresh; no pass is claimed yet.
+- PR #145 ledger head `3e73cbcb74136b4c5d7e8d4bc34ccda095c2ee97` passed all five source-validation jobs in run `52270916418`.
+- No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY** pending complete exact-head CI, independent review and provider-attestor runtime controls.
