@@ -30,10 +30,9 @@ BEGIN
            AND NEW.execution_state IS DISTINCT FROM OLD.execution_state)
        OR NEW.execution_last_report IS DISTINCT FROM OLD.execution_last_report
        OR (
-         (NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
-          OR NEW.submission_reference IS DISTINCT FROM OLD.submission_reference
-          OR NEW.submission_evidence_url IS DISTINCT FROM OLD.submission_evidence_url)
-         AND NEW.status IS DISTINCT FROM 'Submitted'
+         NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
+         OR NEW.submission_reference IS DISTINCT FROM OLD.submission_reference
+         OR NEW.submission_evidence_url IS DISTINCT FROM OLD.submission_evidence_url
        ) THEN
       RAISE insufficient_privilege USING MESSAGE='Worker execution state and submission evidence require a trusted execution function or completed human-confirmation handoff';
     END IF;
@@ -48,6 +47,13 @@ LANGUAGE plpgsql
 SET search_path=''
 AS $guard$
 BEGIN
+  -- Repeated source synchronization may refresh descriptive fields, but must never
+  -- downgrade an already observed receipt candidate to draft/ready/queued.
+  IF TG_OP='UPDATE' AND OLD.status='receipt_candidate'
+     AND NEW.status IN ('draft','ready_for_review','queued','claimed') THEN
+    NEW.status := OLD.status;
+  END IF;
+
   IF current_user IN ('anon','authenticated') THEN
     IF TG_OP='INSERT' THEN
       IF NEW.status IN ('receipt_candidate','receipt_detected','submitted')
