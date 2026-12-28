@@ -144,6 +144,33 @@ $legacy_guard$;
 
 \ir ../supabase/migrations/20261228010000_append_only_provider_attestations.sql
 
+-- Deliberately grant broad test-only table privileges to prove the production
+-- triggers, not merely the grants/RLS, enforce issuer-only append semantics.
+grant insert,update,delete on public.velora_provider_attestations to service_role;
+grant update,delete on public.velora_provider_attestations to velora_provider_attestor;
+grant update,delete on public.velora_provider_attestation_revocations to velora_provider_revoker;
+create policy test_attestor_attestation_mutation
+  on public.velora_provider_attestations for all to velora_provider_attestor
+  using (true) with check (true);
+create policy test_revoker_revocation_mutation
+  on public.velora_provider_attestation_revocations for all to velora_provider_revoker
+  using (true) with check (true);
+
+set role service_role;
+do $service_role_cannot_mint_append_only_evidence$
+begin
+  begin
+    insert into public.velora_provider_attestations
+      (subject_type,subject_id,organization_id,owner_id,provider_key,exact_url,attestation_type,evidence,evidence_reference,issuer_principal,expires_at)
+    values
+      ('job_application','33333333-3333-4333-8333-333333333333','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','greenhouse','https://boards.greenhouse.io/example/jobs/1','route','{"forged":true}','https://evil.example','service_role',now()+interval '10 days');
+    raise exception 'FAIL: service_role inserted append-only provider evidence';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$service_role_cannot_mint_append_only_evidence$;
+reset role;
+
 -- The append-only ledger is authoritative; legacy mutable JSON alone is not.
 select set_config('request.jwt.claim.sub', :'user_id', false);
 do $legacy_evidence_fails_closed$
