@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) return json({ error: "Your session is invalid or expired. Sign in again." }, 401, origin);
 
-  let body: { task?: string; organization_id?: string; web_search?: boolean; stage?: string; opportunity_id?: string; include_capability_evidence?: boolean; artifact_path?: string; save_proposal_draft?: boolean };
+  let body: { task?: string; organization_id?: string; web_search?: boolean; stage?: string; opportunity_id?: string; include_capability_evidence?: boolean; artifact_path?: string; save_proposal_draft?: boolean; project_id?: string };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON request." }, 400, origin); }
   const task = String(body.task || "").trim();
   const organizationId = String(body.organization_id || "");
@@ -147,6 +147,48 @@ Deno.serve(async (req) => {
       ...record,
       description: typeof record.description === "string" ? record.description.slice(0, 1600) : record.description,
       outcome: typeof record.outcome === "string" ? record.outcome.slice(0, 1000) : record.outcome,
+    }));
+  }
+
+  const projectId = String(body.project_id || "").trim();
+  if (projectId) {
+    if (!/^[0-9a-f-]{36}$/i.test(projectId)) return json({ error: "Select a valid delivery project." }, 400, origin);
+    const { data: project, error: projectError } = await supabase.from("projects")
+      .select("id,title,description,status,currency_code,contract_amount,due_date,created_at,updated_at")
+      .eq("organization_id", organizationId)
+      .eq("id", projectId)
+      .maybeSingle();
+    if (projectError) return json({ error: "Could not read the selected project under your workspace permissions." }, 403, origin);
+    if (!project) return json({ error: "Project not found or not accessible in this workspace." }, 404, origin);
+    const [scopeResult, taskResult, milestoneResult] = await Promise.all([
+      supabase.from("project_scope_records")
+        .select("version,status,scope_text,commercial_terms,contract_amount,currency_code,sent_at,accepted_at,accepted_by_name,acceptance_evidence,created_at")
+        .eq("organization_id", organizationId).eq("project_id", projectId)
+        .order("version", { ascending: false }).limit(5),
+      supabase.from("project_tasks")
+        .select("title,details,status,due_date,created_at,updated_at")
+        .eq("organization_id", organizationId).eq("project_id", projectId)
+        .order("created_at", { ascending: false }).limit(15),
+      supabase.from("project_delivery_milestones")
+        .select("title,description,sequence_no,due_date,status,submitted_at,accepted_at,acceptance_evidence,created_at,updated_at")
+        .eq("organization_id", organizationId).eq("project_id", projectId)
+        .order("sequence_no", { ascending: true }).limit(15),
+    ]);
+    if (scopeResult.error || taskResult.error || milestoneResult.error) return json({ error: "Could not read the selected project's delivery records under your workspace permissions." }, 403, origin);
+    context.delivery_project = project;
+    context.approved_scope_records = (scopeResult.data || []).map((record) => ({
+      ...record,
+      scope_text: String(record.scope_text || "").slice(0, 5000),
+      commercial_terms: typeof record.commercial_terms === "string" ? record.commercial_terms.slice(0, 1500) : record.commercial_terms,
+    }));
+    context.delivery_tasks = (taskResult.data || []).map((record) => ({
+      ...record,
+      details: typeof record.details === "string" ? record.details.slice(0, 1000) : record.details,
+    }));
+    context.delivery_milestones = (milestoneResult.data || []).map((record) => ({
+      ...record,
+      description: typeof record.description === "string" ? record.description.slice(0, 800) : record.description,
+      acceptance_evidence: typeof record.acceptance_evidence === "string" ? record.acceptance_evidence.slice(0, 800) : record.acceptance_evidence,
     }));
   }
 
