@@ -55,20 +55,22 @@ Store source evidence separately from derived assertions. Never expose private a
 5. Re-run application claim tests against real, independently sourced provider evidence. Synthetic fixtures remain test-only and cannot be promoted.
 6. Obtain independent security review and a rollback plan before production consideration.
 
-## Current verified gap — updated after PR #148 revision
+## Current verified gap — updated 28 December 2026
 
-PR #148's latest head `ba3ba09aeacef9affc98fc85d77432a0c7219752` now includes the important service-role correction. Its `private.guard_application_provider_attestations()` rejects protected route/adapter evidence writes when either `auth.role()` or `current_user` is `anon`, `authenticated`, or `service_role`. The isolated PostgreSQL test grants `service_role` INSERT/UPDATE and proves both forged updates and forged inserts fail with insufficient privilege. This supersedes the earlier finding that generic service-role writes remained possible.
+PR #148's current implementation now has an explicit fail-closed identity boundary: only `current_user = 'velora_provider_attestor'` may update provider-attestation columns. All other identities, including unrelated custom roles, `service_role`, authenticated owners and anonymous callers, are denied. The trigger also compares the full row after excluding the attestation-column allowlist, so the issuer cannot change applicant content even if a future grant is broadened. Migration cleanup of legacy, untrusted evidence is executed before the trigger is installed.
+
+The PR #148 PostgreSQL integration fixture exercises the actual migration trigger with a disposable NOLOGIN/NOSUPERUSER/NOBYPASSRLS role, an unrelated custom role, service_role and authenticated owner. It also asserts that neither service_role nor the PostgREST authenticator can assume the issuer identity. The fixture is synthetic and is not a production credential or independent provider verification. The migration intentionally does not create the production role, grant memberships or provision credentials.
 
 A read-only production role catalog inspection on 28 December 2026 returned:
 - `postgres`: non-superuser, CREATEROLE, CREATEDB, LOGIN, BYPASSRLS;
 - `supabase_admin`: superuser;
 - `service_role`: NOLOGIN, NOCREATEROLE, BYPASSRLS;
 - `authenticator`: LOGIN and member of `anon`, `authenticated`, and `service_role`.
-No provider-attestor role was present. The shared `service_role` cannot create a role or assume a newly created attestor role by default. The database owner can technically provision a distinct role, but this inspection does not establish credential custody, a separate runtime, or safe connection-pooler configuration.
+No provider-attestor role was present. The database owner can technically provision a distinct role, but this inspection does not establish credential custody, a separate runtime, or safe connection-pooler configuration.
 
-Therefore the remaining blocker is no longer the service-role guard. It is the missing independently verifiable provider-specific issuer and its credential-isolation design. PR #148 does not currently implement a verifier that retrieves/validates official provider permission and adapter evidence and then writes through a dedicated issuer identity. Until that exists, applications must remain unclaimable for automatic submission. Do not weaken the current guard or grant the shared service role membership in the attestor role.
+**Remaining implementation gaps:** the issuer can currently update the protected JSON/route fields in place; an immutable attestation ledger and separately authorized append-only revocation model are not implemented. No provider-specific verifier yet independently retrieves and validates official provider permission, adapter test provenance, exact application URL, evidence digest, expiry and revocation before issuance. The new identity guard is therefore a necessary control, not a complete provider-attestation system. Automatic application claims must remain fail-closed until the issuer and evidence model are implemented and independently reviewed.
 
-A disposable PostgreSQL 17 role-boundary proof has been developed separately: it verifies a NOLOGIN/NOSUPERUSER/NOBYPASSRLS issuer, no service-role membership, trigger-level rejection even with broad service-role table grants, and append-only issuer behavior. It is test-only and does not create any production role or credential.
+The separate PR #158 disposable test fixture checks immutability in its own isolated schema. It does not substitute for immutable storage and revocation controls in the actual #148 migration.
 
 ## Non-goals
 
