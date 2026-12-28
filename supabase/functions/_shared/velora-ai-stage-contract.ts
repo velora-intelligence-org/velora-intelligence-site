@@ -15,7 +15,6 @@ export type VeloraScopeEvidenceRecord = {
   accepted_at?: unknown;
   accepted_by_name?: unknown;
   acceptance_evidence?: unknown;
-  [key: string]: unknown;
 };
 
 export function splitVeloraScopeEvidence<T extends VeloraScopeEvidenceRecord>(records: T[]): {
