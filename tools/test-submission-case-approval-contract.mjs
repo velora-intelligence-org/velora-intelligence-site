@@ -10,7 +10,7 @@ test("submission-case jobs wait for approval and claim only with matching owner 
  assert.match(migration,/j\.approved_at is not null/);
  assert.match(migration,/j\.created_by=v_user/);
  assert.match(migration,/'submission_allowed',false/);
- assert.match(migration,/for update of j skip locked/);
+ assert.match(migration,/for update of j,c skip locked/);
  assert.match(migration,/'waiting_human'/);
  assert.match(migration,/approval_case_snapshot_hash/);
  assert.match(migration,/sha256\(convert_to/);
