@@ -27,6 +27,8 @@ assert.match(sqlTest, /submission-case claim did not require and accept active r
 assert.match(appendOnlyMigration, /Claim blocked: missing, mismatched, expired or revoked append-only provider attestations/);
 assert.match(sqlTest, /legacy mutable JSON was treated as append-only provider provenance/);
 assert.match(sqlTest, /service_role inserted append-only provider evidence/);
+assert.match(sqlTest, /service_role rewrote append-only provider evidence/);
+assert.match(sqlTest, /service_role deleted append-only provider evidence/);
 assert.match(sqlTest, /revocation UPDATE unexpectedly succeeded/);
 assert.match(sqlTest, /revocation DELETE unexpectedly succeeded/);
 assert.match(sqlTest, /cross-subject attestation replay was accepted/);
