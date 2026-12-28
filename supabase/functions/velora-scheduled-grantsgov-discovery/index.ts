@@ -62,7 +62,7 @@ export default {
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
     try {
-      const registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, SOURCE_URL, ["title", "description", "source_url", "eligibility", "deadline"]);
+      const registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, SOURCE_URL, ["opportunity_id", "title", "agency", "open_date", "close_date"]);
 
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
         organization_id: ORG_ID,
@@ -99,21 +99,14 @@ export default {
         const title = txt(hit.title);
         if (!id || !title || seen.has(id)) continue;
         seen.add(id);
-        const status = txt(hit.oppStatus).toLowerCase();
-        if (status !== "posted" && status !== "forecasted") continue;
         const openDate = txt(hit.openDate);
         const closeDate = txt(hit.closeDate);
-        const agency = txt(hit.agencyName) || txt(hit.agencyCode) || "US federal agency";
-        const aln = txt(hit.alnist);
+        const agency = txt(hit.agencyName) || "US federal agency";
         const evidence = [
           "Grants.gov opportunity ID: " + id,
-          "Opportunity number: " + txt(hit.number),
-          "Source status: " + status,
           "Agency: " + agency,
           "Open date (source text): " + (openDate || "not supplied"),
           "Close date (source text): " + (closeDate || "not supplied"),
-          "ALN/program identifiers: " + (aln || "not supplied"),
-          "Document type: " + txt(hit.docType),
           "Applicant eligibility: not assessed; inspect original notice"
         ].join(" | ").slice(0, 3000);
         rows.push({
@@ -138,7 +131,6 @@ export default {
           match_score: 0,
           match_explanation: {
             method: "Unfiltered source ingestion; no founder-profile, country, language, CV or capability matching",
-            source_status: status,
             source_close_date_text: closeDate || null,
             source_open_date_text: openDate || null,
             applicant_eligibility_verified: false
