@@ -2,6 +2,7 @@
 // Provider secrets are read only inside this Supabase Edge Function.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildVeloraAiSystemPrompt, canSaveVeloraProposalDraft, isSafeVeloraTaskArtifactPath, normalizeVeloraAiStage } from "../_shared/velora-ai-stage-contract.ts";
+import { isTrustedPaystackReceipt } from "../_shared/velora-revenue-evidence.ts";
 
 const publishableKeys = (() => {
   try { return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}"); }
@@ -193,7 +194,7 @@ Deno.serve(async (req) => {
   }
 
   if (body.include_financial_records === true) {
-    const [contractsResult, paymentRecordsResult, ledgerResult] = await Promise.all([
+    const [contractsResult, paymentRecordsResult, ledgerResult, trustedReceiptsResult] = await Promise.all([
       supabase.from("commercial_contracts")
         .select("counterparty_name,contract_title,contract_reference,currency_code,contract_value,expected_cost,payment_terms,scope_summary,starts_at,ends_at,status,signed_at,owner_approved_at,buyer_acceptance_evidence_url,payment_evidence_url,amount_received,received_at,created_at")
         .eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(10),
@@ -203,8 +204,14 @@ Deno.serve(async (req) => {
       supabase.from("global_revenue_ledger")
         .select("entry_type,title,counterparty_name,amount,currency_code,status,due_date,event_date,invoice_reference,payment_reference,evidence_url,evidence_notes,verified_at,verified_by,store_order_id,created_at")
         .eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(20),
+      supabase.from("global_revenue_ledger")
+        .select("entry_type,title,counterparty_name,amount,currency_code,status,payment_reference,evidence_notes,verified_at,verified_by,store_order_id,created_at")
+        .eq("organization_id", organizationId).eq("entry_type", "receipt").eq("status", "verified")
+        .not("store_order_id", "is", null).is("verified_by", null)
+        .like("evidence_notes", "%server_to_server_success%")
+        .order("verified_at", { ascending: false }).limit(100),
     ]);
-    if (contractsResult.error || paymentRecordsResult.error || ledgerResult.error) {
+    if (contractsResult.error || paymentRecordsResult.error || ledgerResult.error || trustedReceiptsResult.error) {
       return json({ error: "Could not read financial records under your workspace permissions." }, 403, origin);
     }
     context.reported_financial_records = {
@@ -214,7 +221,17 @@ Deno.serve(async (req) => {
         ...record,
         evidence_notes: typeof record.evidence_notes === "string" ? record.evidence_notes.slice(0, 1200) : record.evidence_notes,
       })),
-      trust_boundary: "These are internal workspace records. Status, verified_at, verified_by, references, screenshots and evidence URLs are not independent proof of receipt. No bank or Paystack transaction was re-queried in this request. Treat all amounts as REPORTED unless independently confirmed by a trusted provider/bank source.",
+      trusted_paystack_receipts: (trustedReceiptsResult.data || []).filter(isTrustedPaystackReceipt).map((record) => ({
+        title: record.title,
+        counterparty_name: record.counterparty_name,
+        amount: record.amount,
+        currency_code: record.currency_code,
+        payment_reference: record.payment_reference,
+        verified_at: record.verified_at,
+        store_order_id: record.store_order_id,
+        verification_source: "server_side_paystack_transaction_verification",
+      })),
+      trust_boundary: "Contracts, project payment entries and ordinary revenue-ledger rows are reported workspace records. Only the separate trusted_paystack_receipts list is classified as independently verified: each item is a receipt linked to a store order and carries the server-side Paystack verification marker. No live Paystack re-query occurs in this request. Do not upgrade any other record to verified cash.",
     };
   }
 
