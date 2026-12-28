@@ -411,14 +411,15 @@ DO $owner_cannot_self_verify_route$
 DECLARE v_rows bigint;
 BEGIN
   BEGIN
-    -- No trusted issuer has run, so the owner must not turn the route flag on.
-    UPDATE public.job_applications SET submission_route_verified=true
+    -- The trusted issuer fixture has already set this value to true. Attempt
+    -- a real change back to false so the guard must reject the owner mutation.
+    UPDATE public.job_applications SET submission_route_verified=false
     WHERE id='33333333-3333-4333-8333-333333333333';
     GET DIAGNOSTICS v_rows = ROW_COUNT;
     IF v_rows <> 1 THEN
       RAISE EXCEPTION 'Expected exactly one owner application row for route denial check; updated %', v_rows;
     END IF;
-    RAISE EXCEPTION 'Application owner unexpectedly self-verified a submission route';
+    RAISE EXCEPTION 'Application owner unexpectedly changed a verified submission route';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 END;
