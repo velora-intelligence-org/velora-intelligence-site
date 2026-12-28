@@ -18,7 +18,7 @@ test("user-submitted referral payment evidence is never self-verified", () => {
   assert.ok(engine.includes('"https://velora-intelligence-site.vercel.app"'));
   assert.ok(engine.includes("ALLOWED_ORIGINS.has(origin)"));
   assert.ok(!engine.includes('"Access-Control-Allow-Origin": "*"'));
-  assert.ok(migration.includes("old.created_by = auth.uid()"));
+  assert.match(migration, /provider-confirmed settlement is required/);
   assert.ok(migration.includes("new.store_order_id is null"));
   assert.ok(migration.includes("o.user_id = new.created_by"));
   assert.match(migration, /paystack_domain.*live/);
@@ -46,9 +46,10 @@ test("only server-to-server verified live Paystack orders create verified receip
   assert.match(verifier, /currency: tx.currency/);
 });
 
-test("revenue ledger UI requires a different owner/admin to verify a reported receipt", () => {
-  assert.ok(ledgerPage.includes("A different workspace owner/admin (not the creator) must verify them"));
-  assert.ok(ledgerPage.includes("x.created_by!==userId"));
+test("workspace review cannot convert a reported receipt into collected revenue", () => {
+  assert.ok(ledgerPage.includes("Only a verified payment provider can confirm settlement"));
+  assert.ok(ledgerPage.includes("Awaiting provider-confirmed settlement"));
+  assert.ok(migration.includes("provider-confirmed settlement is required"));
 });
 
 test("referral UI explains that submitted payment evidence is pending verification", () => {
