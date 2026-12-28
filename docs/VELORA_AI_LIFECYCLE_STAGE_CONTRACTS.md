@@ -13,7 +13,8 @@ Send an authenticated POST to `/functions/v1/velora-agent`:
   "task": "Describe the opportunity type, target geography, sectors and evidence available.",
   "web_search": false,
   "opportunity_id": "<optional opportunity UUID>",
-  "include_capability_evidence": false
+  "include_capability_evidence": false,
+  "artifact_path": "<optional active-workspace text artifact path>"
 }
 ```
 
