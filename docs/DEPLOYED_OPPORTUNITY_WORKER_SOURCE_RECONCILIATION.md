@@ -1,0 +1,24 @@
+# Deployed opportunity worker source reconciliation
+
+Captured from Supabase project `gecptrxvdjwdtlktmmry` on 28 Dec 2026 and restored to the repository for review. These files are source-parity restorations, not a declaration that the production deployment is ready or that the workers are independently approved.
+
+| Function | Deployed version | Supabase Edge Function bundle SHA-256 | `verify_jwt` |
+|---|---:|---|---|
+| `velora-grantsgov-eligibility-retry` | 1 | `614ddcdee5da470e337e562c5b014752230e12b8e7f5a408266d662a0f4e149e` | false |
+| `velora-grantsgov-status-reconciler` | 6 | `caf9ef4308a95d664faca63c78e861ebba0b47adceeff355d144fcf0ea868e16` | false |
+| `velora-south-africa-etenders-discovery` | 2 | `683801c9ab4fdb00fb091c7e014c91d941f70580ecaf9dff60b43442d7fceba9` | false |
+
+## Observed controls
+
+- All three handlers use the dedicated `secret:velora_scheduler` authentication mode and reject non-POST requests. The false platform JWT setting is intentional in the restored config; it must not be copied to a new function without equivalent handler authentication.
+- Grants.gov eligibility retry defaults to dry-run, requires exact opportunity ID, number and normalized title agreement, stores official applicant-type/eligibility text as evidence, and explicitly leaves eligibility unassessed. It does not update current-status verification.
+- Grants.gov status reconciliation defaults to dry-run, requires exact ID/number and title match, and only labels an opportunity open when the official status is posted and official opening/closing dates include the current UTC date. Forecasted and ambiguous records remain unverified. Writes are guarded to rows still marked unverified.
+- South Africa eTenders discovery writes candidates with `source_verified=false`, `eligibility_status=unknown`, review required, and duplicate-ignore upserts. It explicitly limits its registry coverage claim to the official API's represented procurement rather than all national procurement.
+
+## Review caveats
+
+- Restored source was read from the deployed Edge Function bundle; this PR does not deploy or alter production.
+- Review source semantics, rate-limit handling, failure accounting, scheduler configuration and provenance before considering future deployment.
+- In the eTenders worker, the successful-run update of `sector_source_runs` is awaited but its returned error is not checked; assess whether an importer can return success while failing to persist its completion counters. Failure-path registry and run updates also need explicit result checks.
+- No source is promoted to verified by the eTenders importer. Current-status and eligibility verification remain separate downstream steps.
+- No production data, schedules, secrets, grants or Edge Function settings were changed.
