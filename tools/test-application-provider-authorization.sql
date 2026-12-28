@@ -186,6 +186,8 @@ RESET ROLE;
 GRANT USAGE ON SCHEMA public TO velora_provider_attestor;
 GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url,portal_provider,adapter_verification_evidence)
   ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
+-- Simulate an accidental future grant: the trigger must still protect applicant content.
+GRANT UPDATE (role_title) ON public.job_applications TO velora_provider_attestor;
 SET ROLE velora_provider_attestor;
 UPDATE public.job_applications
 SET submission_route_verified=true,
