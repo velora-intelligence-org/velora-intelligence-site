@@ -31,6 +31,9 @@ begin
   if v_job.status<>'waiting_human' or v_job.requires_human_approval is not true then
     raise exception 'Task is not awaiting human approval' using errcode='40001';
   end if;
+  if v_job.task_family is distinct from 'submission_execution' then
+    raise exception 'Approval RPC is restricted to submission execution tasks' using errcode='42501';
+  end if;
   if p_approve then
   if (select count(*) from jsonb_array_elements(v_job.input_refs) x where x->>'entity_type'='submission_case')<>1 then
     raise exception 'Submission task must reference exactly one case' using errcode='22023';
