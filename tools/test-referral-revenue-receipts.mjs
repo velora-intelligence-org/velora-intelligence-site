@@ -37,11 +37,20 @@ test("user-submitted referral payment evidence is never self-verified", () => {
 test("only server-to-server verified live Paystack orders create verified receipts", () => {
   assert.match(webhook, /tx\?\.domain !== "live"/);
   assert.match(webhook, /tx\?\.status !== "success"/);
-  assert.match(webhook, /status: tx\.domain === "live" \? "verified" : "reported"/);
+  assert.match(webhook, /status: "verified"/);
+  assert.match(webhook, /\.update\(receiptPayload\)/);
+  assert.match(webhook, /\.eq\("status", "reported"\)/);
+  assert.match(webhook, /ignoreDuplicates: true/);
+  assert.match(webhook, /const receiptMatches =/);
   assert.match(webhook, /verification: "server_to_server_success"/);
   assert.match(webhook, /amount_minor: tx.amount/);
   assert.match(webhook, /amount_major: majorAmount/);
   assert.match(webhook, /currency: tx.currency/);
+  assert.match(verifier, /status: "verified"/);
+  assert.match(verifier, /\.update\(receiptPayload\)/);
+  assert.match(verifier, /\.eq\("status", "reported"\)/);
+  assert.match(verifier, /ignoreDuplicates: true/);
+  assert.match(verifier, /const receiptMatches =/);
   assert.match(verifier, /verification: "server_to_server_success"/);
   assert.match(verifier, /amount_minor: tx.amount/);
   assert.match(verifier, /amount_major: majorAmount/);
