@@ -488,3 +488,24 @@ WHERE submission_route_verified IS TRUE
    OR adapter_verified IS TRUE
    OR coalesce(adapter_verification_evidence,'{}'::jsonb) <> '{}'::jsonb;
 
+-- Legacy JSON evidence was used by the earlier reconciliation above. Once that
+-- evidence is invalidated, move every non-in-flight application task back to a
+-- fail-closed human checkpoint. The claim RPC also rechecks the application,
+-- but queue state must never advertise stale authorization as submission-ready.
+UPDATE public.automation_jobs
+SET status='waiting_human',
+    requires_human_approval=true,
+    approved_by=NULL,
+    approved_at=NULL,
+    approval_reason='Provider route and adapter attestations were invalidated; trusted verification is required before re-queueing.',
+    locked_at=NULL,
+    locked_by=NULL,
+    output=coalesce(output,'{}'::jsonb)||jsonb_build_object(
+      'execution_state','human_checkpoint',
+      'submission_allowed',false
+    ),
+    updated_at=now()
+WHERE task_family='application_submission'
+  AND status IN ('queued','running','waiting_human')
+  AND coalesce(output->>'execution_state','') NOT IN ('submitting','submission_unknown');
+
