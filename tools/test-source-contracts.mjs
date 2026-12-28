@@ -471,13 +471,17 @@ check("TED importers preserve buyer-country as issuer provenance only", () => {
 
 check("World Bank importers preserve country source fields as project-location provenance only", () => {
   for (const source of [worldBankInteractiveImporter, worldBankScheduledImporter]) {
-    assert.match(source, /source_country_raw:\s*[^,]*JSON\.stringify\(countryRaw\)/);
+    assert.match(source, /source_country_raw:\\s*[^,]*JSON\\.stringify\\(countryRaw\\)/);
     assert.match(source, /source_country_field:/);
-    assert.match(source, /opportunity_location_name:\s*country/);
-    assert.match(source, /opportunity_geography_scope:\s*"unknown"/);
-    assert.match(source, /eligibility_status:\s*"unknown"/);
-    assert.doesNotMatch(source, /issuer_jurisdiction_name:\s*country/);
+    assert.match(source, /opportunity_location_name:\\s*country/);
+    assert.match(source, /opportunity_geography_scope:\\s*"unknown"/);
+    assert.match(source, /eligibility_status:\\s*"unknown"/);
+    assert.match(source, /buyer_or_counterparty:\\s*buyer,country:null/);
+    assert.doesNotMatch(source, /buyer_or_counterparty:\\s*buyer,country,/);
+    assert.doesNotMatch(source, /issuer_jurisdiction_name:\\s*country/);
   }
+  assert.match(worldBankScheduledImporter, /\\["project_ctry_name","country_name","country"\\]/);
+  assert.match(worldBankInteractiveImporter, /source_country_field:countryRaw==null\\?null:"country_name"/);
 });
 
 check("opportunity geography provenance keeps issuer, project location and applicant eligibility separate", () => {
