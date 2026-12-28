@@ -426,20 +426,27 @@ REVOKE ALL ON FUNCTION public.velora_decide_automation_job_approval(uuid,uuid,bo
 GRANT EXECUTE ON FUNCTION public.velora_decide_automation_job_approval(uuid,uuid,boolean,text)
   TO service_role;
 
--- Provision a non-login, non-owner, non-BYPASSRLS identity for the future
--- provider verifier. Credential provisioning and the isolated issuer runtime
--- remain separate staging-only prerequisites; never grant this role to
--- service_role or authenticator.
-DO $provider_attestor_role$
+-- Provision separate non-login identities. The external issuer connects as
+-- the login role only after out-of-band credential provisioning, then explicitly
+-- SET ROLE to the non-login attestor. INHERIT FALSE prevents accidental privilege
+-- inheritance; never grant either role to service_role or authenticator.
+DO $provider_attestor_roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='velora_provider_attestor') THEN
     EXECUTE 'CREATE ROLE velora_provider_attestor NOLOGIN NOSUPERUSER NOBYPASSRLS';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='velora_provider_attestor_login') THEN
+    EXECUTE 'CREATE ROLE velora_provider_attestor_login NOLOGIN NOSUPERUSER NOBYPASSRLS';
+  END IF;
 END;
-$provider_attestor_role$;
+$provider_attestor_roles$;
 ALTER ROLE velora_provider_attestor NOLOGIN NOSUPERUSER NOBYPASSRLS;
+ALTER ROLE velora_provider_attestor_login NOLOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT velora_provider_attestor TO velora_provider_attestor_login WITH INHERIT FALSE;
 COMMENT ON ROLE velora_provider_attestor IS
-  'Dedicated non-login identity for independently verified provider attestations; credential provisioning is external and must remain isolated from service_role.';
+  'Non-login least-privilege role for provider attestation writes; only the isolated verifier login may SET ROLE to it.';
+COMMENT ON ROLE velora_provider_attestor_login IS
+  'Non-login connection identity for the isolated provider verifier; enable LOGIN and set a secret out of band only after staging review.';
 
 -- Provider route and adapter attestations are security-sensitive server evidence.
 -- Application owners may edit application content, but cannot mint or alter
