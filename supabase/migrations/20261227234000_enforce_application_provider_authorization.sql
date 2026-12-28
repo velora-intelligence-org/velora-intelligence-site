@@ -132,9 +132,9 @@ begin
       and a.adapter_verification_evidence->>'tested_submission_url'=a.verified_submission_url
       and a.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=a.verified_submission_url
       and case when pg_input_is_valid(a.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
-        then (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' else false end
+        then (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' AND (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz<=now() else false end
       and case when pg_input_is_valid(a.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
-        then (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' else false end
+        then (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' AND (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz<=now() else false end
       and nullif(a.adapter_verification_evidence->>'adapter_tested_at', '') is not null
       and nullif(a.adapter_verification_evidence #>> '{automation_permission,checked_at}', '') is not null
   and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
@@ -168,9 +168,9 @@ begin
       and a.adapter_verification_evidence->>'tested_submission_url'=a.verified_submission_url
       and a.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=a.verified_submission_url
       and case when pg_input_is_valid(a.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
-        then (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' else false end
+        then (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' AND (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz<=now() else false end
       and case when pg_input_is_valid(a.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
-        then (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' else false end
+        then (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' AND (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz<=now() else false end
       and nullif(a.adapter_verification_evidence->>'adapter_tested_at', '') is not null
       and nullif(a.adapter_verification_evidence #>> '{automation_permission,checked_at}', '') is not null
   and a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
@@ -227,9 +227,9 @@ begin
     and c.adapter_verification_evidence->>'tested_submission_url'=c.verified_submission_url
     and c.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=c.verified_submission_url
     and case when pg_input_is_valid(c.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
-      then (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' else false end
+      then (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' AND (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz<=now() else false end
     and case when pg_input_is_valid(c.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
-      then (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' else false end
+      then (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' AND (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz<=now() else false end
     and c.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
     and c.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
     and length(coalesce(c.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
@@ -255,9 +255,9 @@ begin
     and c.adapter_verification_evidence->>'tested_submission_url'=c.verified_submission_url
     and c.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=c.verified_submission_url
     and case when pg_input_is_valid(c.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
-      then (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' else false end
+      then (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' AND (c.adapter_verification_evidence->>'adapter_tested_at')::timestamptz<=now() else false end
     and case when pg_input_is_valid(c.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
-      then (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' else false end
+      then (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' AND (c.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz<=now() else false end
     and c.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
     and c.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
     and length(coalesce(c.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
