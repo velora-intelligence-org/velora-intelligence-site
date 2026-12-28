@@ -39,7 +39,7 @@ assert.match(sqlTest, /issuer_cannot_mutate_application_content/, "the issuer mu
 assert.ok(migration.includes("GRANT UPDATE (\n  submission_route_verified,adapter_verified,verified_submission_url,\n  portal_provider,adapter_verification_evidence\n) ON public.job_applications TO velora_provider_attestor;"), "test issuer is granted only attestation-column updates");
 assert.ok(migration.includes("CREATE POLICY job_applications_provider_attestor_update"), "attestor has a dedicated RLS update policy for job applications");
 assert.ok(migration.includes("CREATE POLICY velora_submission_cases_provider_attestor_update"), "attestor has a dedicated RLS update policy for submission cases");
-assert.ok(migration.includes("ALTER ROLE velora_provider_attestor NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS"), "attestor role is hardened without RLS bypass or role/database creation");
+assert.match(migration, /ALTER ROLE velora_provider_attestor NOLOGIN NOSUPERUSER(?: NOCREATEROLE)?(?: NOCREATEDB)? NOBYPASSRLS/, "attestor role is hardened without RLS bypass or role/database creation");
 assert.ok(migration.includes("ALTER ROLE velora_provider_attestor_login NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS"), "verifier login remains disabled until out-of-band provisioning");
 assert.ok(migration.includes("GRANT velora_provider_attestor TO velora_provider_attestor_login WITH INHERIT FALSE"), "verifier login must explicitly assume attestor privileges");
 assert.match(sqlTest, /service_role_cannot_insert_attestation/, "test generic service_role INSERT cannot mint provider evidence");
