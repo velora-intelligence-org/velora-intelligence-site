@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 
 const migration = readFileSync("supabase/migrations/20261227234000_enforce_application_provider_authorization.sql", "utf8");
 const appendOnlyMigration = readFileSync("supabase/migrations/20261228010000_append_only_provider_attestations.sql", "utf8");
+const approvalExecutorMigration = readFileSync("supabase/migrations/20261229130000_secure_submission_approval_executor.sql", "utf8");
+const approvalExecutorSqlTest = readFileSync("supabase/tests/submission_approval_executor_boundary_test.sql", "utf8");
 const browserQueue = readFileSync("supabase/functions/velora-browser-agent-queue/index.ts", "utf8");
 const submissionQueue = readFileSync("supabase/functions/velora-submission-agent-queue/index.ts", "utf8");
 const packageFunction = readFileSync("supabase/functions/velora-browser-application-package/index.ts", "utf8");
