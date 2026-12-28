@@ -48,3 +48,14 @@ Deno.test("unknown publisher statuses remain inconclusive instead of verified no
  const result=reconcileExistingRecords(existing,records,Date.parse("2026-12-23T00:00:00Z"));
  assertEquals(result.matches.map(x=>x.is_open),[null,null,false]);
 });
+
+
+Deno.test("normalizes French open and closed publisher status labels",()=>{
+ const records=[
+  {referenceNumber:"A",solicitationNumber:"",title:"French open",deadline:"2027-01-04T13:00:00",status:"Ouvert",published:"",url:null},
+  {referenceNumber:"B",solicitationNumber:"",title:"French closed",deadline:"",status:"Fermé",published:"",url:null}
+ ];
+ const existing=records.map((r,i)=>({id:String(i),source_record_id:r.referenceNumber,title:r.title}));
+ const result=reconcileExistingRecords(existing,records,Date.parse("2026-12-23T00:00:00Z"));
+ assertEquals(result.matches.map(x=>x.is_open),[true,false]);
+});
