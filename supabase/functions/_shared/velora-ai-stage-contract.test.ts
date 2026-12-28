@@ -4,6 +4,7 @@ import {
   VELORA_AI_STAGES,
   isSafeVeloraTaskArtifactPath,
   canSaveVeloraProposalDraft,
+  splitVeloraScopeEvidence,
 } from "./velora-ai-stage-contract.ts";
 
 Deno.test("all seven lifecycle stages have distinct operating instructions", () => {
@@ -100,4 +101,22 @@ Deno.test("reconciliation does not treat mutable ledger flags as trusted payment
   const reconcile = buildVeloraAiSystemPrompt("reconcile");
   if (!reconcile.includes("mutable ledger status, verified_at and verified_by fields as reported evidence only")) throw new Error("Internal ledger flags must remain reported evidence");
   if (!reconcile.includes("independently verified bank/provider transaction")) throw new Error("Revenue needs independent provider/bank proof");
+});
+
+
+Deno.test("scope records are only classified as accepted with complete human acceptance evidence", () => {
+  const records = [
+    { id: "complete", status: "accepted", accepted_at: "2026-12-28T10:00:00Z", accepted_by_name: "Buyer", acceptance_evidence: "Signed acceptance record" },
+    { id: "status-only", status: "accepted", accepted_at: null, accepted_by_name: null, acceptance_evidence: null },
+    { id: "sent-only", status: "sent", accepted_at: null, accepted_by_name: null, acceptance_evidence: null },
+    { id: "timestamp-only", status: "accepted", accepted_at: "2026-12-28T10:00:00Z", accepted_by_name: "", acceptance_evidence: "Email" },
+    { id: "evidence-only", status: "accepted", accepted_at: "2026-12-28T10:00:00Z", accepted_by_name: "Buyer", acceptance_evidence: "  " },
+  ];
+  const result = splitVeloraScopeEvidence(records);
+  if (result.accepted.length !== 1 || result.accepted[0].id !== "complete") {
+    throw new Error("Only a fully evidenced human-accepted scope may enter accepted scope context");
+  }
+  if (result.proposedOrUnconfirmed.length !== 4) {
+    throw new Error("All other scope records must remain proposed or unconfirmed");
+  }
 });
