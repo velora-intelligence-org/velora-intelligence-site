@@ -56,6 +56,32 @@ do $preapproval$ declare n integer; begin
    raise exception 'FAIL: new task did not wait for approval';
  end if;
 end $preapproval$;
+
+-- The approval RPC must not transition unrelated human-gated job families.
+reset role;
+insert into public.automation_jobs(
+ id,organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+ requires_human_approval,task_family
+) values(
+ '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','generic','Generic task','No external action', '[]'::jsonb,
+ '{}'::jsonb,'waiting_human',50,true,'generic_work'
+);
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+do $wrong_family$
+begin
+ begin
+  perform public.velora_decide_automation_job_approval('33333333-3333-4333-8333-333333333333',true,'not a submission case');
+  raise exception 'FAIL: approval RPC accepted a non-submission task family';
+ exception when insufficient_privilege then null; end;
+ if not exists(select 1 from public.automation_jobs where id='33333333-3333-4333-8333-333333333333'
+   and status='waiting_human' and approved_by is null and approved_at is null) then
+  raise exception 'FAIL: unrelated task changed after rejected approval';
+ end if;
+end
+$wrong_family$;
 -- Neither a signed-in owner directly updating the table nor a generic service-role
 -- caller can mint approval stamps outside the authenticated approval RPC.
 do $direct_forgery$
@@ -155,8 +181,14 @@ begin
  if n<>0 then raise exception 'FAIL: changed case was claimed using stale approval'; end if;
 end
 $changed_case$;
-update public.velora_submission_cases set title='Test case'
-where id='22222222-2222-4222-8222-222222222222';
+do $reauthorize_changed_case$
+declare j uuid; d jsonb;
+begin
+ select id into j from public.automation_jobs where task_family='submission_execution';
+ d:=public.velora_decide_automation_job_approval(j,true,'Re-approved after reviewing changed case');
+ if d->>'status'<>'queued' then raise exception 'FAIL: fresh approval did not restore eligibility'; end if;
+end
+$reauthorize_changed_case$;
 
 -- A once-valid approval is not sufficient after the approver loses owner/admin authority.
 reset role;
