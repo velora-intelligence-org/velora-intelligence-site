@@ -224,6 +224,14 @@ update public.job_applications set
 where id=:'browser_app_id';
 reset role;
 
+-- Re-queue the application fixture explicitly after the legacy-only checkpoint.
+update public.automation_jobs j set
+  status='queued',requires_human_approval=false,approved_by=null,approved_at=null,
+  locked_at=null,locked_by=null,
+  output=coalesce(j.output,'{}'::jsonb)||jsonb_build_object('execution_state','queued','submission_allowed',true)
+where j.task_family='application_submission'
+  and exists(select 1 from jsonb_array_elements(j.input_refs) x where x->>'entity_type'='job_application' and x->>'entity_id'='33333333-3333-4333-8333-333333333333');
+
 set role service_role;
 do $service_role_cannot_rewrite_append_only_evidence$
 declare v_id uuid;
@@ -431,6 +439,16 @@ update public.velora_submission_cases set
   )
 where id='44444444-4444-4444-8444-444444444444';
 reset role;
+
+update public.velora_submission_cases set status='ready_for_review',execution_job_id=null
+where id='44444444-4444-4444-8444-444444444444';
+update public.automation_jobs j set
+  status='queued',requires_human_approval=true,
+  approved_by='11111111-1111-4111-8111-111111111111',approved_at=now(),
+  locked_at=null,locked_by=null,
+  output=coalesce(j.output,'{}'::jsonb)||jsonb_build_object('execution_state','awaiting_human_approval')
+where j.task_family='submission_execution'
+  and exists(select 1 from jsonb_array_elements(j.input_refs) x where x->>'entity_type'='submission_case' and x->>'entity_id'='44444444-4444-4444-8444-444444444444');
 
 set role authenticated;
 do $submission_case_attestations$
