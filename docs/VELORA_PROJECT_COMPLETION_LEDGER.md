@@ -150,3 +150,9 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - PR #119 → #149 → #151 → #152 remains a dependent source-rights stack. Do not merge the child PRs until ancestry, exact-head CI, and review are reconciled.
 - PR #153 and #146 have passing CI but remain unmerged pending independent review.
 - No production migration, deployment, function activation, live application, email, payment, paid upgrade, or PR merge was performed. Production remains **NOT READY**.
+
+
+## Exact-head CI follow-up — 28 December 2026
+- PR #148 current head advanced to `a8fe5fae445f1a680f9defd954010b2a64b92840`; workflow run `52238691855` completed successfully with all five jobs passing: PostgreSQL migration/integration tests, source validation, Shopify migration, Shopify Vault runtime, and Shopify OAuth E2E. This exact-head run includes the isolated fixture-only `service_role` queue grant correction from commit `049dc266eadb21114fd542b9b3e553014cd7b10d`.
+- PR #145 ledger branch head `e7946b116cbe727dd5493e6d0a8db787b1ad103e`; workflow run `52238717549` completed successfully.
+- PR #148 remains draft and unmerged. CI does not establish the existence of a production-capable trusted provider-attestation issuance workflow or substitute for independent security review. No production migration, deployment, queue mutation, or live submission was performed.
