@@ -157,6 +157,8 @@ Deno.serve(async (req) => {
       .download(artifactPath);
     if (artifactError || !artifactBlob) return json({ error: "Selected evidence file is not accessible under your workspace permissions." }, 403, origin);
     if (artifactBlob.size > 1048576) return json({ error: "Selected evidence file exceeds the 1 MB processing limit." }, 413, origin);
+    const artifactMime = String(artifactBlob.type || "").split(";")[0].toLowerCase();
+    if (artifactMime && !["text/plain", "text/markdown", "text/csv"].includes(artifactMime)) return json({ error: "Only Markdown, plain-text and CSV evidence files are supported." }, 415, origin);
     const artifactText = await artifactBlob.text();
     if (artifactText.includes("\0")) return json({ error: "Selected evidence file is not valid text." }, 415, origin);
     context.selected_text_artifact = {
