@@ -155,7 +155,17 @@ test("unified submission cases normalize jobs, grants, tenders, freelance and su
  assert.match(hub, /VELORA_EXPORT_APPLICATION_TO_EXTENSION/);
 });
 
-test("owner-facing submission UIs cannot mint protected provider attestations", () => {\n  const hub = read("submission-hub.html");\n  assert.match(hub, /Save draft \\(route remains unverified\\)/);\n  assert.match(hub, /Route and provider authorization remain unverified/);\n  assert.match(hub, /status:"draft"/);\n  assert.doesNotMatch(hub, /verified_submission_url:u\\.href|submission_route_verified:true|portal_provider:provider\\.value|adapter_verification_evidence:\\{\\}/);\n  assert.match(consolePage, /Trusted route verification unavailable/);\n  assert.doesNotMatch(consolePage, /submission_route_verified:true|verified_submission_url:parsed\\.href|portal_provider:provider\\.value/);\n});\n\ntest("one-time submission lock is persistent per application and cannot be cleared with the package", () => {
+test("owner-facing submission UIs cannot mint protected provider attestations", () => {
+  const hub = read("submission-hub.html");
+  assert.match(hub, /Save draft \\(route remains unverified\\)/);
+  assert.match(hub, /Route and provider authorization remain unverified/);
+  assert.match(hub, /status:"draft"/);
+  assert.doesNotMatch(hub, /verified_submission_url:u\\.href|submission_route_verified:true|portal_provider:provider\\.value|adapter_verification_evidence:\\{\\}/);
+  assert.match(consolePage, /Trusted route verification unavailable/);
+  assert.doesNotMatch(consolePage, /submission_route_verified:true|verified_submission_url:parsed\\.href|portal_provider:provider\\.value/);
+});
+
+test("one-time submission lock is persistent per application and cannot be cleared with the package", () => {
   assert.match(background, /VELORA_LOCK_SUBMISSION_ATTEMPT/);
   assert.match(background, /veloraSubmissionAttemptLocks/);
   assert.match(background, /locked_before_click/);
