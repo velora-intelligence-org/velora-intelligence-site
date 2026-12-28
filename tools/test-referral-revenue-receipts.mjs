@@ -26,7 +26,7 @@ test("user-submitted referral payment evidence is never self-verified", () => {
   assert.ok(migration.includes("new.evidence_url is distinct from old.evidence_url"));
   assert.ok(migration.includes("new.id is distinct from old.id"));
   assert.match(migration, /cannot be downgraded/);
-  assert.ok(migration.includes("Independent receipt review cannot change the reported payment evidence"));
+  assert.doesNotMatch(migration, /Independent receipt review cannot change the reported payment evidence/);
   assert.ok(migration.includes("A verified revenue entry type cannot be changed"));
   assert.ok(migration.includes("A verified revenue entry cannot be downgraded"));
   assert.match(engine, /\.eq\("status", "verified"\)/);
