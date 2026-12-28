@@ -191,6 +191,16 @@ Deno.serve(async (req: Request) => {
   try {
     const pdf = await makePdf(String(app.tailored_cv_draft));
     const role = String(app.role_title || "Application").replace(/[^a-z0-9._ -]/gi, " ").trim().replace(/\s+/g, "_").slice(0, 70) || "Application";
+    // Last possible recheck after private files and the PDF are prepared, immediately
+    // before returning any document bytes to the browser worker.
+    const {data:releaseStillAuthorized,error:releaseCheckError}=await db.rpc("velora_check_provider_attestations",{
+      p_subject_type:"job_application",p_subject_id:app.id,p_organization_id:app.organization_id,
+      p_owner_id:app.created_by,p_provider_key:app.portal_provider,p_exact_url:app.verified_submission_url,
+      p_require_permission:true
+    });
+    if(releaseCheckError||releaseStillAuthorized!==true){
+      return reply({error:"Private document release was cancelled because provider attestations changed during package preparation."},409,origin);
+    }
     return reply({
       applicationId: app.id,
       sourceUrl: target.toString(),
