@@ -276,6 +276,50 @@ begin
 end;
 $claim_accepted_with_new_attestation$;
 
+-- Funding/procurement submission cases use the same immutable route and adapter
+-- evidence model, while their owner-approval flow does not require auto-submit permission.
+set role velora_provider_attestor;
+insert into public.velora_provider_attestations
+(subject_type,subject_id,organization_id,owner_id,provider_key,exact_url,attestation_type,evidence,evidence_reference,issuer_principal,expires_at)
+values
+('submission_case','44444444-4444-4444-8444-444444444444','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','greenhouse','https://boards.greenhouse.io/example/jobs/1','route','{"verification":"official_route_review","result":"verified"}','https://boards.greenhouse.io/example/jobs/1','velora_provider_attestor',now()+interval '10 days'),
+('submission_case','44444444-4444-4444-8444-444444444444','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','greenhouse','https://boards.greenhouse.io/example/jobs/1','adapter_test','{"test_result":"passed","adapter_version":"test-fixture"}','test-run:submission-case','velora_provider_attestor',now()+interval '10 days');
+reset role;
+
+set role authenticated;
+do $submission_case_attestations$
+begin
+  if public.velora_check_provider_attestations(
+    'submission_case','44444444-4444-4444-8444-444444444444',
+    '22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111',
+    'greenhouse','https://boards.greenhouse.io/example/jobs/1',false
+  ) is distinct from true then
+    raise exception 'FAIL: exact submission-case route and adapter attestations were rejected';
+  end if;
+end;
+$submission_case_attestations$;
+reset role;
+
+insert into public.automation_jobs(
+  organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+  requires_human_approval,idempotency_key,task_family
+) values (
+  '22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111',
+  'submission_execution','Append-only case claim','Owner approved case',
+  jsonb_build_array(jsonb_build_object('entity_type','submission_case','entity_id','44444444-4444-4444-8444-444444444444')),
+  '{"execution_state":"queued"}','queued',65,true,'append-only-submission-case-fixture','submission_execution'
+);
+update public.automation_jobs
+set status='running',output='{"execution_state":"claimed"}'::jsonb
+where idempotency_key='append-only-submission-case-fixture';
+do $submission_case_claim_guard$
+begin
+  if (select status from public.automation_jobs where idempotency_key='append-only-submission-case-fixture') <> 'running' then
+    raise exception 'FAIL: submission-case claim did not pass with active route and adapter attestations';
+  end if;
+end;
+$submission_case_claim_guard$;
+
 -- Trigger identity must remain the invoking database role, never its owner.
 DO $provider_guard_invoker_context$
 BEGIN
