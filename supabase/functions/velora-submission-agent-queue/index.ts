@@ -36,6 +36,21 @@ Deno.serve(async(req:Request)=>{
   if(!ref?.entity_id)return reply({error:"Claimed task has no normalized case reference",job_id:job.id},500,origin);
   const {data:c,error:caseError}=await db.from("velora_submission_cases").select("*").eq("id",ref.entity_id).eq("created_by",who.user.id).maybeSingle();
   if(caseError||!c)return reply({error:"Submission case is unavailable"},404,origin);
+  // Re-check append-only route and adapter provenance immediately before
+  // releasing private documents to the submission browser worker.
+  const {data:providerEvidenceActive,error:providerEvidenceError}=await db.rpc("velora_check_provider_attestations",{
+   p_subject_type:"submission_case",p_subject_id:c.id,p_organization_id:c.organization_id,
+   p_owner_id:who.user.id,p_provider_key:c.portal_provider,p_exact_url:c.verified_submission_url,
+   p_require_permission:false
+  });
+  if(providerEvidenceError||providerEvidenceActive!==true){
+   const {error:blockError}=await db.rpc("velora_report_submission_task",{
+    p_job_id:job.id,p_worker_id:worker,p_outcome:"blocked",
+    p_report:{reason:"Append-only route or adapter attestations are missing, expired, mismatched or revoked. No private documents were released.",stage:"append_only_provider_attestation_revalidation"}
+   });
+   if(blockError)return reply({error:"Provider attestation revalidation failed and the lease could not be safely released.",job_id:job.id,lease_released:false},500,origin);
+   return reply({error:"Submission case is blocked: append-only route and adapter attestations are not currently valid.",job_id:job.id,lease_released:true},409,origin);
+  }
   const ids=[...(c.cv_document_id?[c.cv_document_id]:[]),...(c.supporting_document_ids||[])].filter((x:string,i:number,a:string[])=>a.indexOf(x)===i).slice(0,5);
   let docs:any[]=[];
   if(ids.length){
