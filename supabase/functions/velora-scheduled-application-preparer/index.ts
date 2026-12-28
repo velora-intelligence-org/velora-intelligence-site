@@ -34,7 +34,7 @@ export default {
     const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
     if (!groqKey && !geminiKey) return json({ error: "No AI provider is configured." }, 503);
     const body = await req.json().catch(() => ({}));
-    const batch = clampPreparationBatchSize(body.batch_size);
+    const batch = clampPreparationBatchSize(body.batch_size ?? Deno.env.get("VELORA_APPLICATION_PREPARATION_BATCH_SIZE"));
     const concurrency = clampPreparationConcurrency(Deno.env.get("VELORA_APPLICATION_PREPARATION_CONCURRENCY"));
     const worker = "scheduled-" + crypto.randomUUID();
     const { data: jobs, error: claimErr } = await db.rpc("velora_claim_application_preparation_jobs", {
