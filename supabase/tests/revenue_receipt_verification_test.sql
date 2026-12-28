@@ -145,17 +145,32 @@ insert into public.store_orders(id,user_id,paystack_reference,status,currency_co
 values ('22222222-2222-4222-8222-222222222222','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','VELORA-0123456789ABCDEF0123456789ABCDEF','paid','USD',10000);
 select set_config('request.jwt.claim.role', 'service_role', false);
 select set_config('request.jwt.claim.sub', '', false);
+-- A previously reported row for this exact paid order can be promoted by
+-- the trusted server-side provider path after it supplies matching live evidence.
 insert into public.global_revenue_ledger(
   organization_id, created_by, entry_type, title, amount, currency_code, status,
   payment_reference, evidence_notes, store_order_id
 ) values (
   '11111111-1111-4111-8111-111111111111',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-  'receipt', 'Paystack live receipt', 100, 'USD', 'verified',
+  'receipt', 'Reported Paystack order receipt', 100, 'USD', 'reported',
   'VELORA-0123456789ABCDEF0123456789ABCDEF',
-  '{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345,"amount_minor":10000,"amount_major":100,"currency":"USD"}',
+  'User supplied receipt; pending independent settlement verification',
   '22222222-2222-4222-8222-222222222222'
 );
+
+update public.global_revenue_ledger
+set title='Paystack live receipt',
+    status='verified',
+    evidence_notes='{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345,"amount_minor":10000,"amount_major":100,"currency":"USD"}',
+    verified_at=now(),
+    verified_by=null
+where title='Reported Paystack order receipt'
+  and status='reported'
+  and created_by='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  and payment_reference='VELORA-0123456789ABCDEF0123456789ABCDEF'
+  and amount=100
+  and currency_code='USD';
 do $test$
 begin
   if not exists(select 1 from public.global_revenue_ledger where title='Paystack live receipt' and verified_by is null and verified_at is not null) then
