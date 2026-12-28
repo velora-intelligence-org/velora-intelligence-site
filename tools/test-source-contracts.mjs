@@ -463,6 +463,8 @@ check("TED importers preserve buyer-country as issuer provenance only", () => {
     assert.match(source, /source_country_field:\s*[^,]*"buyer-country"/);
     assert.match(source, /issuer_jurisdiction_name:/);
     assert.match(source, /eligibility_status:\s*"unknown"/);
+    assert.match(source, /country:\s*null/);
+    assert.doesNotMatch(source, /country:\s*countries\[0\]/);
     assert.doesNotMatch(source, /opportunity_location_name:\s*countries/);
   }
 });
