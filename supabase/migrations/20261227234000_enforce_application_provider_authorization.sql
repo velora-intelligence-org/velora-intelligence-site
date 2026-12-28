@@ -466,7 +466,7 @@ DECLARE
   ];
 BEGIN
   -- Fail closed for every principal except the explicitly designated role.
-  -- This migration creates only a locked NOLOGIN role; it does not create a login, credential, membership, or issuer runtime.
+  -- This migration creates locked NOLOGIN identities and SET-only membership; it does not provision credentials or an issuer runtime.
   IF TG_OP='INSERT' THEN
     IF v_is_provider_attestor THEN
       RAISE insufficient_privilege USING MESSAGE='Provider attestors may update attestations only; they cannot create application records';
@@ -480,8 +480,13 @@ BEGIN
     END IF;
   ELSIF v_is_provider_attestor THEN
     -- A broader future grant still cannot let the issuer change applicant data.
-    IF (to_jsonb(NEW) - v_attestation_columns) IS DISTINCT FROM
-       (to_jsonb(OLD) - v_attestation_columns) THEN
+    IF EXISTS (
+      SELECT 1
+      FROM jsonb_each(to_jsonb(NEW)) AS n(key,value)
+      FULL JOIN jsonb_each(to_jsonb(OLD)) AS o(key,value) USING (key)
+      WHERE NOT (key = ANY(v_attestation_columns))
+        AND n.value IS DISTINCT FROM o.value
+    ) THEN
       RAISE insufficient_privilege USING MESSAGE='Provider attestors may modify provider attestation columns only';
     END IF;
   ELSIF NEW.submission_route_verified IS DISTINCT FROM OLD.submission_route_verified
