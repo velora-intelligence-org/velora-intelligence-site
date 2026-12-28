@@ -19,6 +19,7 @@ Captured from Supabase project `gecptrxvdjwdtlktmmry` on 28 Dec 2026 and restore
 
 - Restored source was read from the deployed Edge Function bundle; this PR does not deploy or alter production.
 - Review source semantics, rate-limit handling, failure accounting, scheduler configuration and provenance before considering future deployment.
-- In the eTenders worker, the successful-run update of `sector_source_runs` is awaited but its returned error is not checked; assess whether an importer can return success while failing to persist its completion counters. Failure-path registry and run updates also need explicit result checks.
+- The restored eTenders worker now retries 429 and 5xx responses up to three attempts with capped `Retry-After` / exponential backoff, while failing fast on other 4xx responses. Its retry helper has isolated Deno tests.
+- Successful `sector_source_runs` completion writes are now checked; a failed completion write turns the importer into an error rather than returning success with missing counters. Failure-path run and registry write errors are logged explicitly.
 - No source is promoted to verified by the eTenders importer. Current-status and eligibility verification remain separate downstream steps.
 - No production data, schedules, secrets, grants or Edge Function settings were changed.
