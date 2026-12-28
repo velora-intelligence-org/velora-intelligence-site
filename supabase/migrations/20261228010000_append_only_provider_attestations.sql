@@ -191,13 +191,13 @@ returns trigger language plpgsql security definer set search_path=''
 as $function$
 declare v_ref jsonb; v_subject_id uuid; v_org uuid; v_owner uuid; v_provider text; v_url text; v_type text; v_need_permission boolean;
 begin
-  if new.task_family not in ('application_submission','submission_execution')
+  if coalesce(new.task_family,'') not in ('application_submission','submission_execution')
      or new.status <> 'running'
      or coalesce(new.output->>'execution_state','') <> 'claimed' then
     return new;
   end if;
-  select x into v_ref from jsonb_array_elements(coalesce(new.input_refs,'[]'::jsonb)) x
-    where x->>'entity_type'=case when new.task_family='application_submission' then 'job_application' else 'submission_case' end
+  select e.value into v_ref from jsonb_array_elements(coalesce(new.input_refs,'[]'::jsonb)) as e(value)
+    where e.value->>'entity_type'=case when new.task_family='application_submission' then 'job_application' else 'submission_case' end
     limit 1;
   if v_ref is null or nullif(v_ref->>'entity_id','') is null then
     raise insufficient_privilege using message='Claim blocked: provider-attested subject reference is missing';
