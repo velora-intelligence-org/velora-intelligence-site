@@ -297,7 +297,9 @@ DECLARE
   v_new jsonb := to_jsonb(NEW);
   v_field text;
 BEGIN
-  IF coalesce(auth.role(),'') IN ('anon','authenticated') THEN
+  IF current_user = 'anon' THEN
+    RAISE insufficient_privilege USING message='Only the application owner may update this record';
+  ELSIF current_user = 'authenticated' THEN
     IF auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM OLD.created_by THEN
       RAISE insufficient_privilege USING message='Only the application owner may update this record';
     END IF;
