@@ -282,7 +282,7 @@ DO $issuer_cannot_mutate_application_content$
 BEGIN
   BEGIN
     UPDATE public.job_applications SET role_title='Issuer altered applicant data'
-    WHERE id='33333333-3333-4333-3333-333333333333';
+    WHERE id='33333333-3333-4333-8333-333333333333';
     RAISE EXCEPTION 'FAIL: issuer modified a non-attestation application field';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
