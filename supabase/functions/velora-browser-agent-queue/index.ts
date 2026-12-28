@@ -77,18 +77,38 @@ Deno.serve(async(req:Request)=>{
       .eq("user_id",who.user.id).maybeSingle();
     const evidence=app.adapter_verification_evidence&&typeof app.adapter_verification_evidence==="object"?app.adapter_verification_evidence:{};
     const permission=evidence.automation_permission&&typeof evidence.automation_permission==="object"?evidence.automation_permission:{};
-    const permissionIsExplicit=permission.status==="permitted" &&
-      /^https:\/\//i.test(String(permission.terms_url||"")) &&
-      Boolean(permission.checked_at) &&
-      String(permission.permission_basis||"").trim().length>=30 &&
-      (permission.explicit_vendor_approval===true || String(permission.terms_clause||"").trim().length>=20);
-    const adapterPassed=app.adapter_verified===true &&
-      evidence.adapter_test_result==="passed" && Boolean(evidence.adapter_tested_at);
-    applicationPackage.autoSubmitAllowed=Boolean(profile?.auto_submit_enabled===true &&
-      profile?.require_approval_for_portal===false && permissionIsExplicit && adapterPassed);
+    const now=Date.now();
+    const freshEvidence=(value:unknown)=>{
+      const timestamp=typeof value==="string"?Date.parse(value):NaN;
+      return Number.isFinite(timestamp)&&timestamp<=now&&timestamp>=now-30*24*60*60*1000;
+    };
+    const providerKey=String(app.portal_provider||"").trim().toLowerCase();
+    const exactProvider=providerKey.length>0&&providerKey!=="generic"&&
+      String(evidence.provider_key||"").trim().toLowerCase()===providerKey&&
+      String(permission.provider_key||"").trim().toLowerCase()===providerKey;
+    const exactRoute=String(evidence.tested_submission_url||"")===String(app.verified_submission_url||"")&&
+      String(permission.verified_submission_url||"")===String(app.verified_submission_url||"");
+    const termsUrl=(()=>{try{const u=new URL(String(permission.terms_url||""));return u.protocol==="https:"&&!u.username&&!u.password;}catch{return false;}})();
+    const permissionIsExplicit=permission.status==="permitted"&&exactProvider&&exactRoute&&termsUrl&&
+      freshEvidence(permission.checked_at)&&
+      String(permission.permission_basis||"").trim().length>=30&&
+      (permission.explicit_vendor_approval===true||String(permission.terms_clause||"").trim().length>=20);
+    const adapterPassed=app.adapter_verified===true&&evidence.adapter_test_result==="passed"&&
+      exactProvider&&exactRoute&&freshEvidence(evidence.adapter_tested_at);
+    const authorizationStillValid=permissionIsExplicit&&adapterPassed;
+    if(!authorizationStillValid){
+      await db.rpc("velora_report_browser_application_task",{
+        p_job_id:job.id,p_worker_id:workerId,p_outcome:"blocked",
+        p_report:{reason:"Provider authorization or adapter evidence failed the post-claim revalidation. No portal interaction was started.",stage:"provider_authorization_revalidation"}
+      });
+      return json({error:"Provider authorization is no longer valid. The task was blocked before portal interaction.",job_id:job.id,lease_released:true},409,origin);
+    }
+    applicationPackage.autoSubmitAllowed=Boolean(profile?.auto_submit_enabled===true&&
+      profile?.require_approval_for_portal===false&&authorizationStillValid);
     applicationPackage.autoSubmitPermission=applicationPackage.autoSubmitAllowed?{
       terms_url:permission.terms_url,checked_at:permission.checked_at,
-      permission_basis:permission.permission_basis,adapter_tested_at:evidence.adapter_tested_at
+      permission_basis:permission.permission_basis,adapter_tested_at:evidence.adapter_tested_at,
+      provider_key:providerKey,verified_submission_url:app.verified_submission_url
     }:null;
     applicationPackage.routeMode=applicationPackage.autoSubmitAllowed?"permitted_auto_submit":"fill_and_human_review";
     return json({ok:true,claimed:true,job_id:job.id,worker_id:workerId,application_id:app.id,package:applicationPackage,
