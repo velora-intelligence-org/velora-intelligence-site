@@ -440,7 +440,7 @@ $owner_cannot_self_verify_route$;
 RESET ROLE;
 
 
-do $$-- The isolated attestor fixture above proves the dedicated role can issue
+-- The isolated attestor fixture above proves the dedicated role can issue
 -- provider attestations. Clear those synthetic attestations before the separate
 -- queue-authorization assertions: owner approval alone must not make a task
 -- claimable without trusted provider evidence.
@@ -460,6 +460,7 @@ SET submission_route_verified=false,
 WHERE id='44444444-4444-4444-8444-444444444444';
 
 
+do $
 declare v_count integer;
 begin
   if (select count(*) from public.automation_jobs where task_family='application_submission'
