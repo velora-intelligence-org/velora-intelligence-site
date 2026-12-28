@@ -23,8 +23,10 @@ CREATE TABLE public.job_applications(
 );
 CREATE TABLE public.velora_submission_cases(
  id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
- application_type text NOT NULL,execution_job_id uuid,execution_report jsonb,execution_error text,
+ application_type text NOT NULL,source_table text NOT NULL,source_record_id uuid NOT NULL,title text NOT NULL,
+ execution_job_id uuid,execution_report jsonb,execution_error text,
  submission_reference text,submission_evidence_url text,submitted_at timestamptz,updated_at timestamptz,
+ CONSTRAINT velora_submission_cases_source_key UNIQUE(organization_id,application_type,source_table,source_record_id),
  CONSTRAINT velora_submission_cases_status_check CHECK(status IN
  ('draft','ready_for_review','queued','claimed','filled_waiting_review','human_checkpoint',
   'submission_unknown','receipt_detected','submitted','withdrawn'))
@@ -35,14 +37,39 @@ CREATE TABLE public.automation_job_events(
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.organization_members,public.automation_jobs,
  public.job_applications,public.velora_submission_cases,public.automation_job_events TO authenticated;
 
+\\ir ../supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql
+
+-- Same source record may have one private case per creator, not one shared case.
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
+VALUES
+ ('40000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member A private title','draft'),
+ ('40000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member B private title','claimed');
+-- Mirror the source sync's untargeted ON CONFLICT behavior for member B.
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
+VALUES ('40000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member B refreshed title','claimed')
+ON CONFLICT DO UPDATE SET title=EXCLUDED.title;
+DO $owner_scope$
+BEGIN
+ IF (SELECT count(*) FROM public.velora_submission_cases WHERE source_record_id='90000000-0000-0000-0000-000000000001') <> 2 THEN
+   RAISE EXCEPTION 'creator-scoped source identity did not retain one row per member';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000001' AND source_record_id='90000000-0000-0000-0000-000000000001') <> 'Member A private title' THEN
+   RAISE EXCEPTION 'member B source sync overwrote member A case';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000002' AND source_record_id='90000000-0000-0000-0000-000000000001') <> 'Member B refreshed title' THEN
+   RAISE EXCEPTION 'member B source sync did not update its own case';
+ END IF;
+END
+$owner_scope$;
+
 INSERT INTO public.organization_members VALUES
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001');
 INSERT INTO public.job_applications(id,organization_id,created_by,status,execution_state)
 VALUES('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
 '20000000-0000-0000-0000-000000000001','Ready for review','ready');
-INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,execution_job_id)
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,source_table,source_record_id,title,execution_job_id)
 VALUES('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
-'20000000-0000-0000-0000-000000000001','human_checkpoint','job',
+'20000000-0000-0000-0000-000000000001','human_checkpoint','job','job_applications','90000000-0000-0000-0000-000000000002','Existing test case',
 '60000000-0000-0000-0000-000000000001');
 INSERT INTO public.automation_jobs(id,task_family,status,locked_by,organization_id,input_refs)
 VALUES
