@@ -125,6 +125,21 @@ Deno.serve(async(req:Request)=>{
       provider_key:providerKey,verified_submission_url:app.verified_submission_url
     }:null;
     applicationPackage.routeMode=applicationPackage.autoSubmitAllowed?"permitted_auto_submit":"fill_and_human_review";
+    // Revalidate once more at the outermost response boundary. The package
+    // function already checks after file assembly; this closes the handoff gap.
+    const {data:finalEvidenceActive,error:finalEvidenceError}=await db.rpc("velora_check_provider_attestations",{
+      p_subject_type:"job_application",p_subject_id:app.id,p_organization_id:app.organization_id,
+      p_owner_id:who.user.id,p_provider_key:app.portal_provider,p_exact_url:app.verified_submission_url,
+      p_require_permission:true
+    });
+    if(finalEvidenceError||finalEvidenceActive!==true){
+      const {error:blockError}=await db.rpc("velora_report_browser_application_task",{
+        p_job_id:job.id,p_worker_id:workerId,p_outcome:"blocked",
+        p_report:{reason:"Append-only provider evidence changed before the final browser handoff response. No package was released.",stage:"final_document_release_revalidation"}
+      });
+      if(blockError)return json({error:"Final provider attestation check failed and the task lease could not be safely released.",job_id:job.id,lease_released:false},500,origin);
+      return json({error:"Application package release was cancelled because provider attestations changed during handoff.",job_id:job.id,lease_released:true},409,origin);
+    }
     return json({ok:true,claimed:true,job_id:job.id,worker_id:workerId,application_id:app.id,package:applicationPackage,
       instructions:"Open only the verified official URL. Grant optional site permission when prompted. Velora may fill supported fields; CAPTCHA, MFA, legal declarations, signatures, identity checks, fees and unknown questions remain human checkpoints. Programmatic submission is possible only when the portal explicitly permits automation and its adapter has passed verification; otherwise use the human submission workflow."},200,origin);
   }
