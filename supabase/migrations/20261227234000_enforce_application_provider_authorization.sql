@@ -434,29 +434,42 @@ RETURNS trigger
 LANGUAGE plpgsql
 SET search_path=''
 AS $guard$
+DECLARE
+  v_is_provider_attestor boolean := current_user = 'velora_provider_attestor';
+  v_attestation_columns text[] := ARRAY[
+    'submission_route_verified','adapter_verified','verified_submission_url',
+    'portal_provider','adapter_verification_evidence'
+  ];
 BEGIN
-  IF coalesce(auth.role(),'') IN ('anon','authenticated','service_role')
-     OR current_user IN ('anon','authenticated','service_role') THEN
-    IF TG_OP='INSERT' THEN
-      IF NEW.submission_route_verified IS TRUE
-         OR NEW.adapter_verified IS TRUE
-         OR nullif(btrim(coalesce(NEW.verified_submission_url,'')),'') IS NOT NULL
-         OR (nullif(btrim(coalesce(NEW.portal_provider,'')),'') IS NOT NULL AND lower(btrim(NEW.portal_provider)) <> 'generic')
-         OR coalesce(NEW.adapter_verification_evidence,'{}'::jsonb) <> '{}'::jsonb THEN
-        RAISE insufficient_privilege USING MESSAGE='Verified provider routes and adapter evidence must be issued by a trusted server-side verifier';
-      END IF;
-    ELSIF NEW.submission_route_verified IS DISTINCT FROM OLD.submission_route_verified
-       OR NEW.adapter_verified IS DISTINCT FROM OLD.adapter_verified
-       OR NEW.verified_submission_url IS DISTINCT FROM OLD.verified_submission_url
-       OR NEW.portal_provider IS DISTINCT FROM OLD.portal_provider
-       OR NEW.adapter_verification_evidence IS DISTINCT FROM OLD.adapter_verification_evidence THEN
-      RAISE insufficient_privilege USING MESSAGE='Verified provider routes and adapter evidence are server-controlled attestations';
+  -- Fail closed for every principal except the explicitly designated role.
+  -- This migration does not create that role or provision credentials.
+  IF TG_OP='INSERT' THEN
+    IF v_is_provider_attestor THEN
+      RAISE insufficient_privilege USING MESSAGE='Provider attestors may update attestations only; they cannot create application records';
     END IF;
+    IF NEW.submission_route_verified IS TRUE
+       OR NEW.adapter_verified IS TRUE
+       OR nullif(btrim(coalesce(NEW.verified_submission_url,'')),'') IS NOT NULL
+       OR (nullif(btrim(coalesce(NEW.portal_provider,'')),'') IS NOT NULL AND lower(btrim(NEW.portal_provider)) <> 'generic')
+       OR coalesce(NEW.adapter_verification_evidence,'{}'::jsonb) <> '{}'::jsonb THEN
+      RAISE insufficient_privilege USING MESSAGE='Verified provider routes and adapter evidence must be issued by the dedicated provider-attestor role';
+    END IF;
+  ELSIF v_is_provider_attestor THEN
+    -- A broader future grant still cannot let the issuer change applicant data.
+    IF (to_jsonb(NEW) - v_attestation_columns) IS DISTINCT FROM
+       (to_jsonb(OLD) - v_attestation_columns) THEN
+      RAISE insufficient_privilege USING MESSAGE='Provider attestors may modify provider attestation columns only';
+    END IF;
+  ELSIF NEW.submission_route_verified IS DISTINCT FROM OLD.submission_route_verified
+     OR NEW.adapter_verified IS DISTINCT FROM OLD.adapter_verified
+     OR NEW.verified_submission_url IS DISTINCT FROM OLD.verified_submission_url
+     OR NEW.portal_provider IS DISTINCT FROM OLD.portal_provider
+     OR NEW.adapter_verification_evidence IS DISTINCT FROM OLD.adapter_verification_evidence THEN
+    RAISE insufficient_privilege USING MESSAGE='Only the dedicated provider-attestor role may change provider attestations';
   END IF;
   RETURN NEW;
 END;
 $guard$;
-
 DROP TRIGGER IF EXISTS guard_job_application_provider_attestations ON public.job_applications;
 CREATE TRIGGER guard_job_application_provider_attestations
 BEFORE INSERT OR UPDATE ON public.job_applications
