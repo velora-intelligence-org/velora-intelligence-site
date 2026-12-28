@@ -6,6 +6,7 @@ begin
   if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
   if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
   if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+  if not exists(select 1 from pg_roles where rolname='velora_provider_attestor') then create role velora_provider_attestor nologin nosuperuser nobypassrls; end if;
 end $$;
 
 create schema auth;
@@ -180,6 +181,48 @@ END;
 $service_role_cannot_insert_attestation$;
 RESET ROLE;
 
+-- Exercise the actual migration trigger with a dedicated issuer identity.
+-- Production role/credential provisioning is deliberately outside this migration.
+GRANT USAGE ON SCHEMA public TO velora_provider_attestor;
+GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url,portal_provider,adapter_verification_evidence)
+  ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
+SET ROLE velora_provider_attestor;
+UPDATE public.job_applications
+SET submission_route_verified=true,
+    adapter_verified=true,
+    verified_submission_url='https://boards.greenhouse.io/example/jobs/1',
+    portal_provider='greenhouse',
+    adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Verified by the dedicated issuer test fixture.","terms_clause":"Provider terms permit the tested integration."}}'::jsonb
+WHERE id='33333333-3333-4333-8333-333333333333';
+DO $issuer_cannot_mutate_application_content$
+BEGIN
+  BEGIN
+    UPDATE public.job_applications SET role_title='Issuer altered applicant data'
+    WHERE id='33333333-3333-4333-3333-333333333333';
+    RAISE EXCEPTION 'FAIL: issuer modified a non-attestation application field';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$issuer_cannot_mutate_application_content$;
+RESET ROLE;
+
+-- An unrelated custom principal must be denied, not treated as an issuer.
+CREATE ROLE velora_unrelated_worker_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT USAGE ON SCHEMA public TO velora_unrelated_worker_test;
+GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url,portal_provider,adapter_verification_evidence)
+  ON public.job_applications TO velora_unrelated_worker_test;
+SET ROLE velora_unrelated_worker_test;
+DO $unrelated_custom_role_denied$
+BEGIN
+  BEGIN
+    UPDATE public.job_applications SET submission_route_verified=false
+    WHERE id='33333333-3333-4333-8333-333333333333';
+    RAISE EXCEPTION 'FAIL: unrelated custom role changed provider attestations';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$unrelated_custom_role_denied$;
+RESET ROLE;
 
 GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO authenticated;
 GRANT UPDATE ON public.job_applications,public.velora_submission_cases TO authenticated;
