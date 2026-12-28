@@ -56,7 +56,8 @@ BEGIN
     AND ja.cv_document_id IS NOT NULL
     AND so.source_verified IS TRUE
     AND so.current_status_verification = 'verified_open'
-    AND so.current_status_checked_at >= now() - interval '7 days';
+    AND so.current_status_checked_at >= now() - interval '7 days'
+    AND so.current_status_checked_at <= now();
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count;
 END;
@@ -101,6 +102,7 @@ BEGIN
     AND so.source_verified IS TRUE
     AND so.current_status_verification = 'verified_open'
     AND so.current_status_checked_at >= now() - interval '7 days'
+    AND so.current_status_checked_at <= now()
   ON CONFLICT ON CONSTRAINT application_preparation_jobs_organization_id_application_id_key
   DO NOTHING;
 
@@ -132,6 +134,7 @@ BEGIN
       AND so.source_verified IS TRUE
       AND so.current_status_verification = 'verified_open'
       AND so.current_status_checked_at >= now() - interval '7 days'
+    AND so.current_status_checked_at <= now()
     ORDER BY j.created_at
     FOR UPDATE OF j SKIP LOCKED
     LIMIT p_limit
