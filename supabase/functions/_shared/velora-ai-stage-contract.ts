@@ -88,3 +88,8 @@ export function isSafeVeloraTaskArtifactPath(organizationId: string, artifactPat
   if (parts.some((part) => !part || part === "." || part === "..")) return false;
   return /\.(md|txt|csv)$/i.test(artifactPath);
 }
+
+export function canSaveVeloraProposalDraft(stage: VeloraAiStage, enabled: boolean, opportunityId: string): boolean {
+  if (!enabled) return true;
+  return stage === "prepare" && /^[0-9a-f-]{36}$/i.test(opportunityId);
+}
