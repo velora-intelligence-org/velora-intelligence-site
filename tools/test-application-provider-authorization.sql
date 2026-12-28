@@ -369,7 +369,7 @@ BEGIN
     INTO v_jobs FROM public.automation_jobs j LEFT JOIN LATERAL jsonb_array_elements(j.input_refs) x ON true
     WHERE j.task_family='application_submission';
   SELECT coalesce(jsonb_agg(jsonb_build_object('id',a.id,'provider',a.portal_provider,'evidence_provider',a.adapter_verification_evidence->>'provider_key','execution_state',a.execution_state,'adapter_tested_at',a.adapter_verification_evidence->>'adapter_tested_at','permission_checked_at',a.adapter_verification_evidence #>> '{automation_permission,checked_at}')),'[]'::jsonb)
-    INTO v_apps FROM public.job_applications a WHERE a.organization_id=:'organization_id';
+    INTO v_apps FROM public.job_applications a WHERE a.organization_id='22222222-2222-4222-8222-222222222222';
   RAISE NOTICE 'Provider claim diagnostic jobs=% apps=%',v_jobs,v_apps;
 END;
 $provider_claim_diagnostics$;
