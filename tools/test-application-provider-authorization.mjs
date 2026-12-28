@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const migration = readFileSync("supabase/migrations/20261227234000_enforce_application_provider_authorization.sql", "utf8");
+const sqlTest = readFileSync("tools/test-application-provider-authorization.sql", "utf8");
 const edge = readFileSync("supabase/functions/velora-automation-approval/index.ts", "utf8");
 const preparer = readFileSync("supabase/functions/velora-application-preparer/index.ts", "utf8");
 
@@ -10,6 +11,10 @@ assert.match(migration, /p\.require_approval_for_portal=false/);
 assert.match(migration, /o\.source_verified=true/);
 assert.match(migration, /o\.current_status_verification='verified_open'/);
 assert.match(migration, /o\.current_status_checked_at>=now\(\)-interval '7 days'/);
+assert.match(migration, /o\.current_status_checked_at<=now\(\)/);
+assert.match(migration, /adapter_tested_at[^\\n]*<=now\(\)/);
+assert.match(migration, /automation_permission,checked_at[^\\n]*<=now\(\)/);
+assert.match(sqlTest, /Future-dated source, adapter or provider permission evidence was accepted/);
 assert.match(migration, /a\.adapter_verification_evidence->>'provider_key'/);
 assert.match(migration, /automation_permission,provider_key/);
 assert.match(migration, /tested_submission_url/);
