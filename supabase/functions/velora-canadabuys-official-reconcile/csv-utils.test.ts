@@ -26,7 +26,7 @@ Deno.test("requires matching reference and normalized title",()=>{
  assertEquals(result.matches.length,1);assertEquals(result.matches[0].opportunity_id,"1");assertEquals(result.matches[0].is_open,true);
  assertEquals(result.unmatched,1);assertEquals(result.titleMismatches,1);
 });
-Deno.test("expired, cancelled and missing-deadline notices are never open",()=>{
+Deno.test("expired and explicitly closed notices are verified not open",()=>{
  const records=[
   {referenceNumber:"A",solicitationNumber:"",title:"Expired",deadline:"2026-12-01T13:00:00",status:"Open",published:"",url:null},
   {referenceNumber:"B",solicitationNumber:"",title:"Cancelled",deadline:"2027-01-04T13:00:00",status:"Cancelled",published:"",url:null},
@@ -34,5 +34,17 @@ Deno.test("expired, cancelled and missing-deadline notices are never open",()=>{
  ];
  const existing=records.map((r,i)=>({id:String(i),source_record_id:r.referenceNumber,title:r.title}));
  const result=reconcileExistingRecords(existing,records,Date.parse("2026-12-23T00:00:00Z"));
- assertEquals(result.matches.map(x=>x.is_open),[false,false,false]);
+ assertEquals(result.matches.map(x=>x.is_open),[false,false,null]);
+});
+
+
+Deno.test("unknown publisher statuses remain inconclusive instead of verified not open",()=>{
+ const records=[
+  {referenceNumber:"A",solicitationNumber:"",title:"Unrecognised",deadline:"2027-01-04T13:00:00",status:"In evaluation",published:"",url:null},
+  {referenceNumber:"B",solicitationNumber:"",title:"Open without valid deadline",deadline:"2027-01-04",status:"Open",published:"",url:null},
+  {referenceNumber:"C",solicitationNumber:"",title:"Explicitly cancelled",deadline:"",status:"Cancelled",published:"",url:null}
+ ];
+ const existing=records.map((r,i)=>({id:String(i),source_record_id:r.referenceNumber,title:r.title}));
+ const result=reconcileExistingRecords(existing,records,Date.parse("2026-12-23T00:00:00Z"));
+ assertEquals(result.matches.map(x=>x.is_open),[null,null,false]);
 });
