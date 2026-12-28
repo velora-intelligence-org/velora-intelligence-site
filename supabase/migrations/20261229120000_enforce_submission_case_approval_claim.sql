@@ -36,6 +36,7 @@ begin
     raise exception 'Workspace owner or administrator permission required' using errcode='42501';
   end if;
   v_status:=case when p_approve then 'queued' else 'cancelled' end;
+  perform set_config('velora.approval_rpc','true',true);
   update public.automation_jobs
   set status=v_status,
       approved_by=case when p_approve then v_actor else null end,
@@ -48,6 +49,7 @@ begin
       updated_at=v_now
   where id=p_job_id and status='waiting_human' and requires_human_approval is true;
   if not found then raise exception 'Task approval lost a concurrent state transition' using errcode='40001'; end if;
+  perform set_config('velora.approval_rpc','',true);
   insert into public.automation_job_events(organization_id,job_id,actor_id,event_type,message,details)
   values(v_job.organization_id,p_job_id,v_actor,
     case when p_approve then 'approved' else 'rejected' end,
@@ -56,6 +58,32 @@ begin
   return jsonb_build_object('ok',true,'status',v_status,'decided_at',v_now);
 end;
 $function$;
+create or replace function public.guard_automation_job_approval_stamp()
+returns trigger
+language plpgsql
+set search_path=''
+as $guard$
+begin
+  if (tg_op='INSERT' and (new.approved_by is not null or new.approved_at is not null))
+     or (tg_op='UPDATE' and (
+       new.approved_by is distinct from old.approved_by
+       or new.approved_at is distinct from old.approved_at
+     )) then
+    if coalesce(auth.role(),'')<>'authenticated'
+       or coalesce(current_setting('velora.approval_rpc',true),'')<>'true' then
+      raise exception 'Approval stamps may only be changed by the authenticated atomic approval RPC'
+        using errcode='42501';
+    end if;
+  end if;
+  return new;
+end;
+$guard$;
+revoke all on function public.guard_automation_job_approval_stamp() from public,anon,authenticated,service_role;
+drop trigger if exists trg_guard_automation_job_approval_stamp on public.automation_jobs;
+create trigger trg_guard_automation_job_approval_stamp
+before insert or update of approved_by,approved_at on public.automation_jobs
+for each row execute function public.guard_automation_job_approval_stamp();
+
 revoke all on function public.velora_decide_automation_job_approval(uuid,boolean,text) from public,anon,service_role;
 grant execute on function public.velora_decide_automation_job_approval(uuid,boolean,text) to authenticated;
 
