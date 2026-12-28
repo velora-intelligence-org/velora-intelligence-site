@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
   pull_request:
-    branches: [main, fix/receipt-candidate-integrity-current-main, fix/submission-case-owner-isolation-current]
+    branches: [main, fix/receipt-candidate-integrity-current-main, fix/submission-case-owner-isolation-current, fix/submission-report-task-owner-binding-rebased]
   workflow_dispatch:
 permissions:
   contents: read
