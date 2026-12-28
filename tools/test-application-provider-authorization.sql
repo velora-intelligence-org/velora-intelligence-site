@@ -291,7 +291,7 @@ insert into public.velora_submission_cases(
 );
 
 SELECT set_config('request.jwt.claim.role','authenticated',false);
-do $
+do $provider_mismatch_checks$
 declare v_count integer;
 begin
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0003',1);
@@ -310,7 +310,8 @@ begin
       and status='running' and approved_at is not null) <> 1 then
     raise exception 'Owner-approved submission task was not retained as a claimed task';
   end if;
-end $$;
+end;
+$provider_mismatch_checks$;
 
 
 -- A workspace member cannot approve another member's task.
