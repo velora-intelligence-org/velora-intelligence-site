@@ -82,6 +82,10 @@ jobs:
           deno-version: v2.x
       - name: Check validator syntax
         run: node --check tools/validate-site.mjs
+      - name: Type-check Velora lifecycle AI agent
+        run: deno check --no-lock supabase/functions/velora-agent/index.ts
+      - name: Test Velora AI lifecycle stage contracts
+        run: deno test --no-check supabase/functions/_shared/velora-ai-stage-contract.test.ts
       - name: Type-check production Edge Function sources
         run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts
       - name: Type-check trusted source-registry importer writers
