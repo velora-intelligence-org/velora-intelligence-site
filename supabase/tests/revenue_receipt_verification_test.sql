@@ -67,7 +67,7 @@ begin
     );
     raise exception 'FAIL: owner inserted a self-verified receipt';
   exception when others then
-    if sqlerrm not like '%cannot be verified on insertion%' then raise; end if;
+    if sqlerrm not like '%provider-confirmed settlement is required%' then raise; end if;
   end;
 end
 $test$;
@@ -91,7 +91,7 @@ begin
     where title='Reported referral receipt';
     raise exception 'FAIL: creator verified their own receipt';
   exception when others then
-    if sqlerrm not like '%other than its creator%' then raise; end if;
+    if sqlerrm not like '%provider-confirmed settlement is required%' then raise; end if;
   end;
 end
 $test$;
