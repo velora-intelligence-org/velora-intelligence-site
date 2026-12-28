@@ -38,6 +38,10 @@ assert.match(browserQueue, /velora_check_provider_attestations/);
 assert.match(browserQueue, /append-only provider attestations are not currently valid/);
 assert.match(packageFunction, /velora_check_provider_attestations/);
 assert.match(packageFunction, /Private document release is blocked/);
+assert.match(packageFunction, /Private document release was cancelled because provider attestations changed during package preparation/);
+assert.match(browserQueue, /final_document_release_revalidation/);
+assert.match(submissionQueue, /final_document_release_revalidation/);
+assert.match(submissionQueue, /Submission document release was cancelled because provider attestations changed during package preparation/);
 assert.match(submissionQueue, /velora_check_provider_attestations/);
 assert.match(submissionQueue, /No private documents were released/);
 
