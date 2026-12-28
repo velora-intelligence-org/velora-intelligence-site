@@ -2,9 +2,31 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const migration = readFileSync("supabase/migrations/20261227234000_enforce_application_provider_authorization.sql", "utf8");
+const appendOnlyMigration = readFileSync("supabase/migrations/20261228010000_append_only_provider_attestations.sql", "utf8");
+const browserQueue = readFileSync("supabase/functions/velora-browser-agent-queue/index.ts", "utf8");
+const packageFunction = readFileSync("supabase/functions/velora-browser-application-package/index.ts", "utf8");
 const sqlTest = readFileSync("tools/test-application-provider-authorization.sql", "utf8");
 const edge = readFileSync("supabase/functions/velora-automation-approval/index.ts", "utf8");
 const preparer = readFileSync("supabase/functions/velora-application-preparer/index.ts", "utf8");
+
+
+assert.match(appendOnlyMigration, /CREATE TABLE IF NOT EXISTS public\.velora_provider_attestations/);
+assert.match(appendOnlyMigration, /CREATE TABLE IF NOT EXISTS public\.velora_provider_attestation_revocations/);
+assert.match(appendOnlyMigration, /Provider attestations and revocations are append-only/);
+assert.match(appendOnlyMigration, /current_user <> 'velora_provider_attestor'/);
+assert.match(appendOnlyMigration, /current_user <> 'velora_provider_revoker'/);
+assert.match(appendOnlyMigration, /not exists\(select 1 from public\.velora_provider_attestation_revocations/);
+assert.match(appendOnlyMigration, /private\.provider_attestations_active/);
+assert.match(appendOnlyMigration, /automation_jobs_provider_attestation_claim_guard/);
+assert.match(appendOnlyMigration, /Claim blocked: missing, mismatched, expired or revoked append-only provider attestations/);
+assert.match(sqlTest, /legacy mutable JSON was treated as append-only provider provenance/);
+assert.match(sqlTest, /cross-subject attestation replay was accepted/);
+assert.match(sqlTest, /revoked provider permission remained active/);
+assert.match(sqlTest, /claim trigger/);
+assert.match(browserQueue, /velora_check_provider_attestations/);
+assert.match(browserQueue, /append-only provider attestations are not currently valid/);
+assert.match(packageFunction, /velora_check_provider_attestations/);
+assert.match(packageFunction, /Private document release is blocked/);
 
 assert.match(migration, /p\.auto_submit_enabled=true/);
 assert.match(migration, /p\.require_approval_for_portal=false/);
