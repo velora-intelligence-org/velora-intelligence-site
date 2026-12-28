@@ -5,9 +5,9 @@ alter table public.opportunities
   add column if not exists source_country_raw text,
   add column if not exists source_country_field text,
   add column if not exists issuer_jurisdiction_name text,
-  add column if not exists issuer_jurisdiction_iso2 char(2),
+  add column if not exists issuer_jurisdiction_iso2 text,
   add column if not exists opportunity_location_name text,
-  add column if not exists opportunity_location_iso2 char(2),
+  add column if not exists opportunity_location_iso2 text,
   add column if not exists opportunity_geography_scope text,
   add column if not exists eligible_countries_source_text text,
   add column if not exists eligibility_evidence_excerpt text,
@@ -17,9 +17,9 @@ alter table public.sector_opportunities
   add column if not exists source_country_raw text,
   add column if not exists source_country_field text,
   add column if not exists issuer_jurisdiction_name text,
-  add column if not exists issuer_jurisdiction_iso2 char(2),
+  add column if not exists issuer_jurisdiction_iso2 text,
   add column if not exists opportunity_location_name text,
-  add column if not exists opportunity_location_iso2 char(2),
+  add column if not exists opportunity_location_iso2 text,
   add column if not exists opportunity_geography_scope text,
   add column if not exists eligible_countries_source_text text,
   add column if not exists eligibility_evidence_excerpt text,
@@ -44,6 +44,20 @@ begin
       else 'sector_opportunities_opportunity_location_iso2_chk' end;
     if not exists (select 1 from pg_constraint where conrelid = target_table and conname = constraint_name) then
       execute format('alter table %s add constraint %I check (opportunity_location_iso2 is null or opportunity_location_iso2 ~ ''^[A-Z]{2}$'')', target_table, constraint_name);
+    end if;
+
+    constraint_name := case when target_table = 'public.opportunities'::regclass
+      then 'opportunities_issuer_jurisdiction_iso2_fkey'
+      else 'sector_opportunities_issuer_jurisdiction_iso2_fkey' end;
+    if not exists (select 1 from pg_constraint where conrelid = target_table and conname = constraint_name) then
+      execute format('alter table %s add constraint %I foreign key (issuer_jurisdiction_iso2) references public.velora_country_catalog(country_code)', target_table, constraint_name);
+    end if;
+
+    constraint_name := case when target_table = 'public.opportunities'::regclass
+      then 'opportunities_opportunity_location_iso2_fkey'
+      else 'sector_opportunities_opportunity_location_iso2_fkey' end;
+    if not exists (select 1 from pg_constraint where conrelid = target_table and conname = constraint_name) then
+      execute format('alter table %s add constraint %I foreign key (opportunity_location_iso2) references public.velora_country_catalog(country_code)', target_table, constraint_name);
     end if;
 
     constraint_name := case when target_table = 'public.opportunities'::regclass
