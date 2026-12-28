@@ -1,0 +1,38 @@
+import {
+  buildVeloraAiSystemPrompt,
+  normalizeVeloraAiStage,
+  VELORA_AI_STAGES,
+} from "./velora-ai-stage-contract.ts";
+
+Deno.test("all seven lifecycle stages have distinct operating instructions", () => {
+  const prompts = VELORA_AI_STAGES.map((stage) => buildVeloraAiSystemPrompt(stage));
+  if (prompts.length !== 7) throw new Error("Expected seven lifecycle stages");
+  if (new Set(prompts).size !== 7) throw new Error("Stage prompts must be distinct");
+  for (const prompt of prompts) {
+    for (const required of ["Never fabricate", "UNKNOWN", "human approval", "untrusted data"]) {
+      if (!prompt.toLowerCase().includes(required.toLowerCase())) {
+        throw new Error("Missing global safety rule: " + required);
+      }
+    }
+  }
+});
+
+Deno.test("stage normalization accepts known stages and rejects unknown values", () => {
+  if (normalizeVeloraAiStage(undefined) !== "general") throw new Error("Omitted stage must preserve general-agent behavior");
+  for (const stage of VELORA_AI_STAGES) {
+    if (normalizeVeloraAiStage(stage) !== stage) throw new Error("Failed to normalize " + stage);
+  }
+  if (normalizeVeloraAiStage("submit") !== null) throw new Error("Unknown stage must fail closed");
+  if (normalizeVeloraAiStage({ stage: "discover" }) !== null) throw new Error("Non-string stage must fail closed");
+});
+
+Deno.test("stage-specific controls remain present", () => {
+  const verify = buildVeloraAiSystemPrompt("verify");
+  if (!verify.includes("source_verified into verified_open")) throw new Error("Verification states must remain distinct");
+  const qualify = buildVeloraAiSystemPrompt("qualify");
+  if (!qualify.includes("personal CV fit")) throw new Error("Qualification must use business capability evidence");
+  const reconcile = buildVeloraAiSystemPrompt("reconcile");
+  if (!reconcile.includes("trusted provider/bank/contract evidence")) throw new Error("Revenue must require trusted evidence");
+  const execute = buildVeloraAiSystemPrompt("execute");
+  if (!execute.includes("do not take external actions")) throw new Error("Execution stage must remain planning-only");
+});
