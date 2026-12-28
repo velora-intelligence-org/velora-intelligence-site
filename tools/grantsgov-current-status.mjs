@@ -31,9 +31,6 @@ function parseGrantDate(value, endOfDate = false) {
   const us = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (us || iso) {
-    const year = Number((us || iso)[3] ?? (us || iso)[1]);
-    const month = Number((us || iso)[1] ?? (us || iso)[2]);
-    const day = Number((us || iso)[2] ?? (us || iso)[3]);
     // The two input layouts have different capture ordering.
     const y = us ? Number(us[3]) : Number(iso[1]);
     const m = us ? Number(us[1]) : Number(iso[2]);
@@ -106,6 +103,7 @@ export function evaluateGrantsGovStatus({
   const closesAt = parseGrantDate(hit.closeDate, true);
   if (opensAt === null) return unverified("open_date_missing_or_invalid");
   if (closesAt === null) return unverified("close_date_missing_or_invalid");
+  if (closesAt < opensAt) return unverified("invalid_date_window");
   if (opensAt > now) {
     return { verification: "verified_not_open", isOpen: false, status, reason: "opening_date_future", checkedAt: new Date(checked).toISOString() };
   }
