@@ -208,7 +208,7 @@ values
 ('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','adapter_test','{"test_result":"passed","adapter_version":"test-fixture"}','test-run:provider-attestor-boundary','velora_provider_attestor',now()+interval '10 days'),
 ('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','automation_permission','{"permission":"explicit_provider_authorization","result":"permitted"}','https://www.greenhouse.io/terms','velora_provider_attestor',now()+interval '10 days');
 update public.job_applications set
-  application_route='Permitted browser workflow',submission_route_verified=true,
+  submission_route_verified=true,
   verified_submission_url='https://boards.greenhouse.io/example/jobs/1',portal_provider='greenhouse',
   adapter_verified=true,
   adapter_verification_evidence=jsonb_build_object(
