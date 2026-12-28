@@ -84,7 +84,7 @@ export default {
    result_summary:{feed:FEED_URL,mode:"scheduled automatic",source:"African Development Bank"}
   }).select("id").single();
   if(runErr)throw runErr;runId=run.id;
-  const response=await fetch(FEED_URL,{headers:{"Accept":"application/rss+xml, application/xml, text/xml","User-Agent":"Velora-Procurement-Monitor/1.0"},signal:AbortSignal.timeout(25000)});
+  const response=await fetch(FEED_URL,{headers:{"Accept":"application/rss+xml, application/xml, text/xml","User-Agent":"Velora-Procurement-Monitor/1.0"},signal:AbortSignal.timeout(25000),redirect:"manual"});
   if(!response.ok)throw new Error("AfDB RSS returned HTTP "+response.status);
   const xml=await response.text();
   if(xml.length>5*1024*1024)throw new Error("AfDB RSS response exceeded 5 MB limit.");
