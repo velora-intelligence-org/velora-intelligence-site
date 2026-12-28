@@ -37,7 +37,7 @@ CREATE TABLE public.automation_job_events(
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.organization_members,public.automation_jobs,
  public.job_applications,public.velora_submission_cases,public.automation_job_events TO authenticated;
 
-\\ir ../supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql
+\ir ../supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql
 
 -- Same source record may have one private case per creator, not one shared case.
 INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
@@ -111,6 +111,7 @@ VALUES
   '10000000-0000-0000-0000-000000000001','[{"entity_type":"submission_case","entity_id":"40000000-0000-0000-0000-000000000005"}]');
 
 \ir ../supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql
+\ir ../supabase/migrations/20261228040000_bind_submission_report_to_task_creator.sql
 
 
 SET ROLE authenticated;
