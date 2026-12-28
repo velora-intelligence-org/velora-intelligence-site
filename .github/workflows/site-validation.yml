@@ -1,4 +1,5 @@
 name: Velora source validation
+# Re-run exact-head CI after deterministic Grants.gov evaluator test fixture fix
 on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
