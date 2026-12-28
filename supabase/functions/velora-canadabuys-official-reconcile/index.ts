@@ -45,12 +45,13 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
   const existing=await loadExisting(db);
   const reconciliation=reconcileExistingRecords(existing,parsed.records,Date.now());
   const openCount=reconciliation.matches.filter(x=>x.is_open).length;
-  const notOpenCount=reconciliation.matches.length-openCount;
+  const notOpenCount=reconciliation.matches.filter(x=>x.is_open===false).length;
+  const inconclusiveCount=reconciliation.matches.filter(x=>x.is_open===null).length;
   if(body.commit!==true)return json({
    ok:true,mode:"official_dataset_reconciliation",dry_run:true,http_status:dataset.status,content_type:dataset.contentType,
    bytes:dataset.bytes,rows_parsed:parsed.records.length,existing_records:existing.length,
    matched_records:reconciliation.matches.length,verified_open_candidates:openCount,
-   verified_not_open_candidates:notOpenCount,unmatched_records:reconciliation.unmatched,
+   verified_not_open_candidates:notOpenCount,inconclusive_candidates:inconclusiveCount,unmatched_records:reconciliation.unmatched,
    title_mismatches:reconciliation.titleMismatches,sample_matches:reconciliation.matches.slice(0,10),
    note:"Dry run only. No records were changed; matching requires a source reference plus a normalized title match."
   });
@@ -60,7 +61,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
    const {data,error}=await db.rpc("velora_reconcile_canadabuys_records",{p_rows:batch,p_http_status:dataset.status,p_content_type:dataset.contentType});
    if(error)throw new Error("CanadaBuys reconciliation batch failed: "+error.message);
    const result=typeof data==="string"?JSON.parse(data):data;
-   updated+=Number(result?.updated||0);verifiedOpen+=Number(result?.verified_open||0);verifiedNotOpen+=Number(result?.verified_not_open||0);
+   updated+=Number(result?.updated||0);verifiedOpen+=Number(result?.verified_open||0);verifiedNotOpen+=Number(result?.verified_not_open||0);inconclusive+=Number(result?.inconclusive||0);
   }
   const completedAt=new Date().toISOString();
   const {error:logError}=await db.from("velora_source_connector_runs").insert({
@@ -68,7 +69,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
    http_status:dataset.status,content_type:dataset.contentType,probe_bytes:dataset.bytes,error_message:null,
    started_at:startedAt,completed_at:completedAt,
    metadata:{records_parsed:parsed.records.length,existing_records:existing.length,matched_records:reconciliation.matches.length,
-    updated_records:updated,verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
+    updated_records:updated,verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,inconclusive,unmatched_records:reconciliation.unmatched,
     title_mismatches:reconciliation.titleMismatches,eligibility_verified:false}
   });
   if(logError)throw new Error("Records were reconciled but run audit logging failed: "+logError.message);
