@@ -19,6 +19,9 @@ test("approval RPC derives actor from auth.uid and excludes service-role callers
  assert.match(migration,/from public,anon,service_role/);
  assert.match(migration,/to authenticated/);
  assert.match(migration,/automation_job_events/);
+ assert.match(migration,/guard_automation_job_approval_stamp/);
+ assert.match(migration,/current_setting\('velora\.approval_rpc',true\)/);
+ assert.match(migration,/coalesce\(auth\.role\(\),' '\)/);
 });
 test("Edge endpoint calls approval RPC with caller JWT and no service-role key",()=>{
  assert.match(endpoint,/userClient\.rpc\(\s*["']velora_decide_automation_job_approval["']/);
