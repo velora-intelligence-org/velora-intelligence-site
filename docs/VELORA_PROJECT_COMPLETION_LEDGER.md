@@ -304,3 +304,12 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - No PR merged; no production role or credential created; no production migration, Edge Function, deployment, queue, scheduler, source activation, external outreach, payment, live application or paid upgrade occurred. Production remains **NOT READY**.
 
 - Role-provisioning clarification: the proposed #148 migration creates `velora_provider_attestor` as `NOLOGIN NOSUPERUSER NOBYPASSRLS` and grants narrow column-level privileges plus RLS policies. It does not create a login, password/secret, membership, runtime, or production credential. No production migration has been applied. A separate issuer login/runtime and credential custody still require controlled staging setup and independent review.
+
+
+## PR #148 integration-test follow-up — 28 December 2026 (08:53 UTC)
+
+- The fail-closed provider guard is now at exact head `6cad00c6c234848330551596e48b0c45a2557d90`. The latest PostgreSQL CI run on the prior head `e7adb858a62ac59ed4e9b09489abd46e3db379d7` exposed a real integration-fixture permission issue: the dedicated issuer's UPDATE invoked the existing personal-application ownership trigger, which calls `auth.role()` (and may call `auth.uid()`) as the invoking role. The fixture reported `permission denied for schema auth`.
+- The migration now grants the dedicated NOLOGIN issuer only the required `USAGE` on `auth` and EXECUTE on `auth.role()` / `auth.uid()`, in addition to its narrow public-table column grants and RLS policies. This lets the existing ownership trigger evaluate the actor without giving the issuer broad Auth-table access.
+- The Node contract assertion failures were corrected: an obsolete guard-message assertion was updated to the current explicit-issuer error, and the SQL column-grant assertion regex was fixed. Exact-head source validation on `67ef69eeed1b97ee437706af9caaff03dc0871c0` passed; the subsequent PostgreSQL run on `e7adb858a62ac59ed4e9b09489abd46e3db379d7` failed only at the Auth-schema permission issue identified above.
+- Current exact head `6cad00c6c234848330551596e48b0c45a2557d90` has new source-validation and browser-worker runs queued at this snapshot (`52260689468`, `52260689482`). Do not mark the migration integration as passing until the new PostgreSQL job completes successfully.
+- PR #148 remains open/unmerged. No production migration, credential, issuer login, or deployment has been applied. Production remains **NOT READY**.
