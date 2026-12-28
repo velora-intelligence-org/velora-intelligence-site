@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) return json({ error: "Your session is invalid or expired. Sign in again." }, 401, origin);
 
-  let body: { task?: string; organization_id?: string; web_search?: boolean; stage?: string; opportunity_id?: string; include_capability_evidence?: boolean; artifact_path?: string };
+  let body: { task?: string; organization_id?: string; web_search?: boolean; stage?: string; opportunity_id?: string; include_capability_evidence?: boolean; artifact_path?: string; save_proposal_draft?: boolean };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON request." }, 400, origin); }
   const task = String(body.task || "").trim();
   const organizationId = String(body.organization_id || "");
@@ -120,6 +120,8 @@ Deno.serve(async (req) => {
 
   let taskForModel = task;
   const opportunityId = String(body.opportunity_id || "").trim();
+  if (body.save_proposal_draft === true && (stage !== "prepare" || !opportunityId)) return json({ error: "Saving a proposal draft requires the Prepare specialist and a selected workspace opportunity." }, 400, origin);
+  let selectedOpportunity: Record<string, unknown> | null = null;
   const context: Record<string, unknown> = {};
   if (opportunityId) {
     if (!/^[0-9a-f-]{36}$/i.test(opportunityId)) return json({ error: "Select a valid opportunity." }, 400, origin);
@@ -130,6 +132,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (opportunityError) return json({ error: "Could not read the selected opportunity under your workspace permissions." }, 403, origin);
     if (!opportunity) return json({ error: "Opportunity not found or not accessible in this workspace." }, 404, origin);
+    selectedOpportunity = opportunity as Record<string, unknown>;
     context.opportunity = opportunity;
   }
 
@@ -205,6 +208,29 @@ Deno.serve(async (req) => {
     model: result.provider + ":" + result.model,
   });
   if (saveError) return json({ error: "Agent completed, but the run could not be saved to workspace history: " + saveError.message }, 500, origin);
+
+  let proposalDraftId: string | null = null;
+  if (body.save_proposal_draft === true && selectedOpportunity) {
+    const buyerName = String(selectedOpportunity.organisation || "").trim() || "Needs owner input";
+    const projectTitle = String(selectedOpportunity.title || "").trim();
+    const { data: proposal, error: proposalError } = await supabase.from("commercial_proposals").insert({
+      organization_id: organizationId,
+      created_by: userData.user.id,
+      client_name: buyerName,
+      project_title: projectTitle,
+      proposal_text: result.output,
+      source_url: String(selectedOpportunity.source_url || "").trim() || null,
+      objective: "AI-assisted non-binding draft for opportunity " + opportunityId + ". Confirm buyer identity, scope, eligibility, pricing and all claims before use.",
+      status: "draft",
+    }).select("id").maybeSingle();
+    if (proposalError || !proposal) return json({
+      error: "AI run was saved, but the proposal draft could not be saved under workspace permissions.",
+      saved_agent_run: true,
+      proposal_draft_saved: false,
+    }, 500, origin);
+    proposalDraftId = proposal.id;
+  }
+
   return json({
     output: result.output,
     stage,
@@ -213,6 +239,8 @@ Deno.serve(async (req) => {
     fallback_used: result.provider !== "Groq",
     groq_fallback_reason: groqError || null,
     saved: true,
+    proposal_draft_saved: proposalDraftId !== null,
+    proposal_draft_id: proposalDraftId,
     note: "Stage-specific AI assistance only. This does not verify external facts, perform delivery, reconcile real payments, or submit applications.",
   }, 200, origin);
 });
