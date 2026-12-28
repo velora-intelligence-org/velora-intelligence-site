@@ -333,6 +333,28 @@ insert into public.job_applications(
   true,'https://boards.greenhouse.io/example/jobs/3','88888888-8888-4888-8888-888888888888','Truthful tailored draft',true,
   '{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/3","adapter_test_result":"passed","adapter_tested_at":"2026-10-01T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/3","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Official provider terms explicitly permit automated application submission for this provider.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb,'ready'
 );
+-- Future-dated source and provider evidence must never satisfy freshness checks.
+insert into public.sector_opportunities(id,source_verified,current_status_verification,current_status_checked_at) values
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd',true,'verified_open',now()),
+ ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true,'verified_open',now()),
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff',true,'verified_open',now()+interval '1 day');
+insert into public.job_applications(
+ id,organization_id,created_by,role_title,portal_provider,source_opportunity_id,application_route,status,submission_route_verified,
+ verified_submission_url,cv_document_id,tailored_cv_draft,adapter_verified,adapter_verification_evidence,execution_state
+) values
+ ('dddddddd-0000-4000-8000-000000000001',:'organization_id',:'user_id','Future adapter timestamp','greenhouse','dddddddd-dddd-4ddd-8ddd-dddddddddddd','Permitted browser workflow','Ready for review',
+  true,'https://boards.greenhouse.io/example/future-adapter','88888888-8888-4888-8888-888888888888','Truthful tailored draft',true,
+  jsonb_build_object('provider_key','greenhouse','tested_submission_url','https://boards.greenhouse.io/example/future-adapter','adapter_test_result','passed','adapter_tested_at','2099-01-01T00:00:00Z',
+   'automation_permission',jsonb_build_object('provider_key','greenhouse','verified_submission_url','https://boards.greenhouse.io/example/future-adapter','status','permitted','terms_url','https://www.greenhouse.io/terms','checked_at',now(),'permission_basis','Official provider terms explicitly permit automated application submission for this provider.','terms_clause','Automated submission is permitted for approved integrations.')),'ready'),
+ ('eeeeeeee-0000-4000-8000-000000000001',:'organization_id',:'user_id','Future permission timestamp','greenhouse','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','Permitted browser workflow','Ready for review',
+  true,'https://boards.greenhouse.io/example/future-permission','88888888-8888-4888-8888-888888888888','Truthful tailored draft',true,
+  jsonb_build_object('provider_key','greenhouse','tested_submission_url','https://boards.greenhouse.io/example/future-permission','adapter_test_result','passed','adapter_tested_at',now(),
+   'automation_permission',jsonb_build_object('provider_key','greenhouse','verified_submission_url','https://boards.greenhouse.io/example/future-permission','status','permitted','terms_url','https://www.greenhouse.io/terms','checked_at','2099-01-01T00:00:00Z','permission_basis','Official provider terms explicitly permit automated application submission for this provider.','terms_clause','Automated submission is permitted for approved integrations.')),'ready'),
+ ('ffffffff-0000-4000-8000-000000000001',:'organization_id',:'user_id','Future source timestamp','greenhouse','ffffffff-ffff-4fff-8fff-ffffffffffff','Permitted browser workflow','Ready for review',
+  true,'https://boards.greenhouse.io/example/future-source','88888888-8888-4888-8888-888888888888','Truthful tailored draft',true,
+  jsonb_build_object('provider_key','greenhouse','tested_submission_url','https://boards.greenhouse.io/example/future-source','adapter_test_result','passed','adapter_tested_at',now(),
+   'automation_permission',jsonb_build_object('provider_key','greenhouse','verified_submission_url','https://boards.greenhouse.io/example/future-source','status','permitted','terms_url','https://www.greenhouse.io/terms','checked_at',now(),'permission_basis','Official provider terms explicitly permit automated application submission for this provider.','terms_clause','Automated submission is permitted for approved integrations.')),'ready');
+
 insert into public.velora_submission_cases(
   id,organization_id,created_by,application_type,title,status,submission_route_verified,verified_submission_url
 ) values (
@@ -350,6 +372,17 @@ begin
   if (select count(*) from public.automation_jobs where task_family='application_submission'
       and status='queued' and requires_human_approval=false and approved_at is null) <> 0 then
     raise exception 'Provider-mismatched browser task was incorrectly queued';
+  end if;
+  if exists (
+    select 1 from public.automation_jobs j, lateral jsonb_array_elements(j.input_refs) x
+    where j.task_family='application_submission'
+      and x->>'entity_id' in (
+        'dddddddd-0000-4000-8000-000000000001',
+        'eeeeeeee-0000-4000-8000-000000000001',
+        'ffffffff-0000-4000-8000-000000000001'
+      )
+  ) then
+    raise exception 'Future-dated source, adapter or provider permission evidence was accepted';
   end if;
   if exists (select 1 from public.automation_jobs j, lateral jsonb_array_elements(j.input_refs) x
       where j.task_family='application_submission' and x->>'entity_id'='aaaaaaaa-0000-4000-8000-000000000002') then
