@@ -372,7 +372,7 @@ begin
     where x->>'entity_type'='job_application' and a.id=(x->>'entity_id')::uuid and a.created_by=v_user returning a.id
   ) select c.* from claimed c;
 end;
-$function$
+$function$;
 revoke all on function public.velora_claim_browser_application_tasks(text,integer) from public,anon;
 grant execute on function public.velora_claim_browser_application_tasks(text,integer) to authenticated;
 
@@ -453,6 +453,6 @@ begin
   where x->>'entity_type'='submission_case' and c.id=(x->>'entity_id')::uuid returning c.id
  ) select * from claimed;
 end;
-$function$
+$function$;
 revoke all on function public.velora_claim_submission_tasks(text,integer) from public,anon;
 grant execute on function public.velora_claim_submission_tasks(text,integer) to authenticated;
