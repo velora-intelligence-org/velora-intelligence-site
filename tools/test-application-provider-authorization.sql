@@ -380,7 +380,7 @@ BEGIN
     SET adapter_verification_evidence = jsonb_set(
       coalesce(adapter_verification_evidence,'{}'::jsonb),
       '{automation_permission}',
-      '{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.com/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Owner-authored assertion that must not be trusted.","terms_clause":"Automated submission is permitted."}'::jsonb,
+      '{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Owner-authored assertion that must not be trusted.","terms_clause":"Automated submission is permitted."}'::jsonb,
       true
     )
     WHERE id='33333333-3333-4333-8333-333333333333';
