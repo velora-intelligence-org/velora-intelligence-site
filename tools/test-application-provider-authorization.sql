@@ -146,7 +146,7 @@ BEGIN
     SET submission_route_verified=true,
         adapter_verified=true,
         adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Caller-authored assertion without trusted provider provenance.","terms_clause":"Automated submission is permitted."}}'::jsonb
-    WHERE id=:'browser_app_id';
+    WHERE id='33333333-3333-4333-8333-333333333333';
     RAISE EXCEPTION 'Generic service_role unexpectedly minted provider evidence';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
@@ -166,7 +166,7 @@ BEGIN
       submission_route_verified,verified_submission_url,adapter_verified,adapter_verification_evidence
     ) VALUES (
       'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-      :'organization_id',:'user_id','job','Forged provider evidence','ready_for_review','greenhouse',
+      '22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','job','Forged provider evidence','ready_for_review','greenhouse',
       true,'https://boards.greenhouse.io/example/jobs/2',true,
       '{"provider_key":"greenhouse","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"status":"permitted","checked_at":"2026-12-26T00:00:00Z"}}'::jsonb
     );
