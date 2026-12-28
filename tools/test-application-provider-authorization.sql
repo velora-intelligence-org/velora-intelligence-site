@@ -131,10 +131,6 @@ $legacy_queue_fail_closed$;
 
 
 -- Mirror the table grants available to Supabase service_role in the isolated fixture.
-GRANT SELECT, UPDATE ON public.job_applications, public.velora_submission_cases TO service_role;
-GRANT SELECT, UPDATE ON public.automation_jobs TO service_role;
-GRANT SELECT, UPDATE ON public.automation_jobs TO service_role;
-
 -- A generic service_role is not a provider-specific verifier. It must not
 -- mint route, adapter or provider-permission attestations. Until a dedicated
 -- trusted issuer exists, all such applications remain unclaimable.
@@ -164,7 +160,7 @@ $service_role_cannot_self_attest$;
 RESET ROLE;
 
 
-GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO authenticated;,public.velora_submission_cases TO authenticated;
+GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO authenticated;
 GRANT UPDATE ON public.job_applications,public.velora_submission_cases TO authenticated;
 GRANT INSERT ON public.velora_submission_cases TO authenticated;
 GRANT USAGE ON SCHEMA auth TO authenticated;
