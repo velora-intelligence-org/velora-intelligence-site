@@ -403,3 +403,12 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - PR #148 exact-head source validation run `52271395494` was queued at the last refresh; no pass is claimed yet.
 - PR #145 ledger head `3e73cbcb74136b4c5d7e8d4bc34ccda095c2ee97` passed all five source-validation jobs in run `52270916418`.
 - No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY** pending complete exact-head CI, independent review and provider-attestor runtime controls.
+
+
+## Exact-head PostgreSQL result and source-rights branch reconciliation — 28 December 2026
+
+- PR #148 head `7b9d1005790677620c65334dcac6b409bdfd87b3`, source run `52271395494`: `validate-source`, `postgres-migration-test`, and `validate-shopify-migration` passed; `validate-shopify-vault-runtime` and `validate-shopify-oauth-e2e` were still in progress at the last refresh. Browser-worker run `52271395564` passed. This is a partial, not complete, workflow result.
+- The PostgreSQL integration suite now passes on this exact PR #148 head, including the previously failing post-approval claim assertion and the test-only attestor-issued fixture setup. The migration itself was not weakened.
+- The latest ledger head before this entry, `54411462745b56314222c7140a6ed71f88797b74`, was running source validation as run `52271449532`; source validation had passed while PostgreSQL and other jobs were still in progress at the last refresh.
+- Fresh commit comparisons reconfirmed source-rights dependency ancestry: #154 is four commits ahead of #149 and zero behind; #155 is three commits ahead of #154 and zero behind. #156 remains divergent from #149 (8 ahead / 16 behind, merge base `239b89a2f6ccc65093b0585fb34f5c69a017d4d8`). Do not merge #156 alongside the #149→#154→#155 chain without explicit reconciliation.
+- No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY** pending full CI, independent security/source-rights review, staged migration/rollback, and a real provider-attestor runtime with evidence controls.
