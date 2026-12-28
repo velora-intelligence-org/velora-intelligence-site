@@ -205,7 +205,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname IN ('velora_provider_attestor','velora_provider_attestor_login')
-      AND (rolsuper OR rolbypassrls OR rolcanlogin)
+      AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolcanlogin)
   ) THEN
     RAISE EXCEPTION 'Attestor and login identities must remain NOLOGIN, NOSUPERUSER and NOBYPASSRLS until separately provisioned';
   END IF;
