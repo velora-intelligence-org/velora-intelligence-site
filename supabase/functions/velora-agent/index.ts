@@ -164,31 +164,31 @@ Deno.serve(async (req) => {
       supabase.from("project_scope_records")
         .select("version,status,scope_text,commercial_terms,contract_amount,currency_code,sent_at,accepted_at,accepted_by_name,acceptance_evidence,created_at")
         .eq("organization_id", organizationId).eq("project_id", projectId)
-        .order("version", { ascending: false }).limit(5),
+        .order("version", { ascending: false }).limit(2),
       supabase.from("project_tasks")
         .select("title,details,status,due_date,created_at,updated_at")
         .eq("organization_id", organizationId).eq("project_id", projectId)
-        .order("created_at", { ascending: false }).limit(15),
+        .order("created_at", { ascending: false }).limit(8),
       supabase.from("project_delivery_milestones")
         .select("title,description,sequence_no,due_date,status,submitted_at,accepted_at,acceptance_evidence,created_at,updated_at")
         .eq("organization_id", organizationId).eq("project_id", projectId)
-        .order("sequence_no", { ascending: true }).limit(15),
+        .order("sequence_no", { ascending: true }).limit(8),
     ]);
     if (scopeResult.error || taskResult.error || milestoneResult.error) return json({ error: "Could not read the selected project's delivery records under your workspace permissions." }, 403, origin);
     context.delivery_project = project;
     context.approved_scope_records = (scopeResult.data || []).map((record) => ({
       ...record,
-      scope_text: String(record.scope_text || "").slice(0, 5000),
-      commercial_terms: typeof record.commercial_terms === "string" ? record.commercial_terms.slice(0, 1500) : record.commercial_terms,
+      scope_text: String(record.scope_text || "").slice(0, 1500),
+      commercial_terms: typeof record.commercial_terms === "string" ? record.commercial_terms.slice(0, 600) : record.commercial_terms,
     }));
     context.delivery_tasks = (taskResult.data || []).map((record) => ({
       ...record,
-      details: typeof record.details === "string" ? record.details.slice(0, 1000) : record.details,
+      details: typeof record.details === "string" ? record.details.slice(0, 300) : record.details,
     }));
     context.delivery_milestones = (milestoneResult.data || []).map((record) => ({
       ...record,
-      description: typeof record.description === "string" ? record.description.slice(0, 800) : record.description,
-      acceptance_evidence: typeof record.acceptance_evidence === "string" ? record.acceptance_evidence.slice(0, 800) : record.acceptance_evidence,
+      description: typeof record.description === "string" ? record.description.slice(0, 300) : record.description,
+      acceptance_evidence: typeof record.acceptance_evidence === "string" ? record.acceptance_evidence.slice(0, 300) : record.acceptance_evidence,
     }));
   }
 
