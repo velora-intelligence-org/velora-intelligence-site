@@ -72,14 +72,14 @@ BEGIN
       AND so.organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
       AND so.source_name = 'CanadaBuys — Open Tender Notices CSV'
       AND (
-        upper(regexp_replace(COALESCE(so.source_record_id, ''), '\\s', '', 'g')) =
-          upper(regexp_replace(COALESCE(incoming.matched_reference, ''), '\\s', '', 'g'))
+        upper(regexp_replace(COALESCE(so.source_record_id, ''), '[[:space:]]', '', 'g')) =
+          upper(regexp_replace(COALESCE(incoming.matched_reference, ''), '[[:space:]]', '', 'g'))
         OR
-        upper(regexp_replace(COALESCE(so.source_reference_id, ''), '\\s', '', 'g')) =
-          upper(regexp_replace(COALESCE(incoming.matched_reference, ''), '\\s', '', 'g'))
+        upper(regexp_replace(COALESCE(so.source_reference_id, ''), '[[:space:]]', '', 'g')) =
+          upper(regexp_replace(COALESCE(incoming.matched_reference, ''), '[[:space:]]', '', 'g'))
       )
-      AND lower(regexp_replace(btrim(so.title), '\\s+', ' ', 'g')) =
-          lower(regexp_replace(btrim(incoming.title), '\\s+', ' ', 'g'))
+      AND lower(regexp_replace(btrim(so.title), '[[:space:]]+', ' ', 'g')) =
+          lower(regexp_replace(btrim(incoming.title), '[[:space:]]+', ' ', 'g'))
     RETURNING so.current_status_verification
   )
   SELECT
