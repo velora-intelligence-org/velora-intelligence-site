@@ -95,6 +95,7 @@ export default {
           && opp.current_status_verification === "verified_open"
           && Number.isFinite(checkedAt)
           && Date.now() - checkedAt <= 7 * 24 * 60 * 60 * 1000
+          && checkedAt <= Date.now()
           && typeof opp.source_url === "string"
           && (opp.source_url.startsWith("https://") || opp.source_url.startsWith("http://"));
         if (!listingIsCurrentAndOpen) {
