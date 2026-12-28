@@ -233,6 +233,18 @@ end;
 $active_attestations$;
 reset role;
 
+set role authenticated;
+do $append_only_browser_claim_succeeds$
+declare v_count integer;
+begin
+  select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-active-01',1);
+  if v_count <> 1 then
+    raise exception 'FAIL: browser claim did not require and accept the active append-only attestation set; claimed=%',v_count;
+  end if;
+end;
+$append_only_browser_claim_succeeds$;
+reset role;
+
 -- The issuer cannot rewrite or delete an issued assertion.
 set role velora_provider_attestor;
 do $attestation_immutable$
@@ -363,6 +375,18 @@ begin
   end if;
 end;
 $submission_case_attestations$;
+reset role;
+
+set role authenticated;
+do $append_only_submission_case_claim_succeeds$
+declare v_count integer;
+begin
+  select count(*) into v_count from public.velora_claim_submission_tasks('test-worker-case-01',1);
+  if v_count <> 1 then
+    raise exception 'FAIL: submission-case claim did not require and accept active route/adapter attestations; claimed=%',v_count;
+  end if;
+end;
+$append_only_submission_case_claim_succeeds$;
 reset role;
 
 insert into public.automation_jobs(
