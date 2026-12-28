@@ -8,4 +8,4 @@ revoke all on function public.record_sector_source_run(
 comment on function public.record_sector_source_run(
   uuid,text,text,text,text,text,integer,integer,integer,integer,integer,integer,text,jsonb,timestamptz,timestamptz
 ) is
-  'Deprecated untrusted recorder: EXECUTE is revoked from API roles because caller-supplied run status/counts are not trusted importer evidence. Use server-side importer writers; do not grant to authenticated clients.';
+  'Deprecated untrusted recorder: EXECUTE is revoked from API roles because caller-supplied run status and counts are not trusted importer evidence. Use server-side importer writers; do not grant to authenticated clients.';
