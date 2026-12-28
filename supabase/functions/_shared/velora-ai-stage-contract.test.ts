@@ -37,6 +37,19 @@ Deno.test("stage-specific controls remain present", () => {
   if (!execute.includes("do not take external actions")) throw new Error("Execution stage must remain planning-only");
 });
 
+Deno.test("every lifecycle specialist preserves global job listings without founder-profile filtering", () => {
+  for (const stage of VELORA_AI_STAGES) {
+    const prompt = buildVeloraAiSystemPrompt(stage);
+    for (const required of [
+      "Retain and display individual listings globally",
+      "do not match, score, rank, filter or exclude a listing",
+      "Do not infer eligibility or suitability from profile fit",
+      "employer/platform-stated restrictions separately",
+    ]) {
+      if (!prompt.includes(required)) throw new Error(stage + " omitted global job-channel rule: " + required);
+    }
+  }
+});
 Deno.test("general mode preserves the complete legacy global job-channel policy", () => {
   const prompt = buildVeloraAiSystemPrompt(normalizeVeloraAiStage(undefined)!);
   for (const required of [
