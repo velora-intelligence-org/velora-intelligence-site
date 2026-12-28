@@ -87,8 +87,11 @@ begin
   on conflict (source_registry_id) do update
     set organization_id = excluded.organization_id,
         reserved_until = excluded.reserved_until,
+        created_at = now(),
         updated_at = now()
     where existing_reservation.reserved_until <= now()
+      and existing_reservation.created_at
+        + make_interval(mins => v_interval_minutes) <= now()
   returning source_registry_id into v_reserved_id;
 
   if v_reserved_id is null then
