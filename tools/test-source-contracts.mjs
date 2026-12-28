@@ -464,6 +464,7 @@ check("AfDB procurement links require HTTPS, credential-free default-port URLs a
   assert.match(afdb, /host\s*===\s*"afdb\.org"\s*\|\|\s*host\.endsWith\("\.afdb\.org"\)/);
   assert.match(afdb, /u\.protocol\s*===\s*"https:"\s*&&\s*!u\.username\s*&&\s*!u\.password\s*&&\s*!u\.port/);
   assert.doesNotMatch(afdb, /hostname\.toLowerCase\(\)\.endsWith\("afdb\.org"\)/);
+  assert.match(afdb, /redirect:\s*"manual"/);
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
