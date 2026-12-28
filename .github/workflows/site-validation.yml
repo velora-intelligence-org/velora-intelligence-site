@@ -65,6 +65,14 @@ jobs:
         run: |
           createdb -h localhost -U postgres opportunity_verification_test
           psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
+      - name: Verify untrusted source-run recorder cannot be executed by API roles
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: velora_test
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/sector_source_run_recorder_privilege_test.sql
 
   validate-source:
     runs-on: ubuntu-latest
