@@ -36,7 +36,10 @@ assert.match(migration, /current_user = 'velora_provider_attestor'/, "only the d
 assert.ok(migration.includes("(to_jsonb(NEW) - v_attestation_columns) IS DISTINCT FROM") && migration.includes("(to_jsonb(OLD) - v_attestation_columns)"), "attestor cannot mutate non-attestation application columns");
 assert.match(sqlTest, /unrelated_custom_role_denied/, "an unrelated custom role must be rejected by the real migration trigger");
 assert.match(sqlTest, /issuer_cannot_mutate_application_content/, "the issuer must not mutate applicant content");
-assert.match(sqlTest, /GRANT UPDATE\s*\(\s*submission_route_verified\s*,\s*adapter_verified\s*,\s*verified_submission_url\s*,\s*portal_provider\s*,\s*adapter_verification_evidence\s*\)/, "test issuer is granted only attestation-column updates");
+assert.ok(migration.includes("GRANT UPDATE (\n  submission_route_verified,adapter_verified,verified_submission_url,\n  portal_provider,adapter_verification_evidence\n) ON public.job_applications TO velora_provider_attestor;"), "test issuer is granted only attestation-column updates");
+assert.ok(migration.includes("CREATE POLICY job_applications_provider_attestor_update"), "attestor has a dedicated RLS update policy for job applications");
+assert.ok(migration.includes("CREATE POLICY velora_submission_cases_provider_attestor_update"), "attestor has a dedicated RLS update policy for submission cases");
+assert.ok(migration.includes("ALTER ROLE velora_provider_attestor NOLOGIN NOSUPERUSER NOBYPASSRLS"), "attestor role is hardened without RLS bypass");
 assert.match(sqlTest, /service_role_cannot_insert_attestation/, "test generic service_role INSERT cannot mint provider evidence");
 assert.match(sqlTest, /service_role_cannot_self_attest/, "test generic service_role UPDATE cannot mint provider evidence");
 assert.match(migration, /guard_job_application_provider_attestations/);
