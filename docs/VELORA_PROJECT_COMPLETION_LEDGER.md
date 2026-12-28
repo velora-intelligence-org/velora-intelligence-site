@@ -702,3 +702,14 @@ This supersedes the earlier spot-check statement that only two deployed slugs la
 - The current PR #153 source still verifies Paystack live transaction details in its webhook/verification handlers before using the shared service-role client. This application-level verification is useful, but it does not constrain other Edge Functions holding the same credential. The existing test's simulated JWT role setting is not an independent identity test.
 - PR #145 ledger branch advanced to `3a586f67f136bb2997a865eec2294a179a935aa6`; exact-head source-validation workflow `52370746353` completed successfully. This entry is being added as a new documentation-only commit; that new commit requires its own exact-head workflow check before CI can be claimed for the updated ledger.
 - PR #148 and #153 remain open/unmerged. No production migration, Edge Function deployment, provider credential provisioning, queue/scheduler mutation, Vercel promotion, live payment, external outreach, application submission, paid upgrade or FuelLinkAI-Project action occurred. Production remains **NOT READY**.
+
+
+
+## Vercel deployment-state correction — 28 December 2026
+
+GitHub's Vercel status contexts reported `success` for the latest PR #145 and #148 commits, but read-only deployment inspection shows that these were not successful previews:
+- PR #145 commit `4be09c7f3f45a5dbe7865d7ebcf3b4c7211bb5f3`: both linked projects returned deployments in `CANCELED` state (`dpl_Gf23pT9dJX3N2zZbPNKEVdtjt6qR` and `dpl_72EacAwn1hWHgp9bPNoV2anTZ139)); Vercel reports the Ignored Build Step command returned exit code 0.
+- PR #148 commit `0182704423c7fcb36cce18450c7447f1f4c56d43`: both linked projects likewise returned `CANCELED` deployments (`dpl_ETpwGz5kzM4Yu56dKi1oxyCVPZRc` and `dpl_HBgVjwgMwC6bbXXnboKq2hSkZA6T`) for the same ignored-build-step reason.
+- PR #153 commit `741eeb1874aa2a7ac341848c5474cb74fe4b8216`: neither linked project returned a deployment for that commit; GitHub Vercel status contexts remain failed with the Hobby build-rate-limit destination.
+
+Therefore, treat Vercel GitHub status `success` as a status-context result only, not proof of a READY preview. The current-main/PR preview deployment gate remains unmet. No build-step configuration, project setting, quota, or deployment was changed.
