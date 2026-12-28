@@ -6,6 +6,7 @@ begin
   if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
   if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
   if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+  if not exists(select 1 from pg_roles where rolname='authenticator') then create role authenticator nologin; end if;
   if not exists(select 1 from pg_roles where rolname='velora_provider_attestor') then create role velora_provider_attestor nologin nosuperuser nobypassrls; end if;
 end $$;
 
@@ -183,6 +184,14 @@ RESET ROLE;
 
 -- Exercise the actual migration trigger with a dedicated issuer identity.
 -- Production role/credential provisioning is deliberately outside this migration.
+DO $issuer_membership_boundary$
+BEGIN
+  IF pg_has_role('service_role','velora_provider_attestor','MEMBER')
+     OR pg_has_role('authenticator','velora_provider_attestor','MEMBER') THEN
+    RAISE EXCEPTION 'Generic API principals must not be able to assume the provider-attestor role';
+  END IF;
+END;
+$issuer_membership_boundary$;
 GRANT USAGE ON SCHEMA public TO velora_provider_attestor;
 GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
 GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url,portal_provider,adapter_verification_evidence)
