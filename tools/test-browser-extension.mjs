@@ -255,7 +255,7 @@ test("unified submission queue loads the authenticated profile before building i
 
 
 test("submission case source identity is creator-scoped to prevent cross-member SECURITY DEFINER upserts", () => {
-  assert.match(ownerIsolationMigration, /UNIQUE \\(organization_id, created_by, application_type, source_table, source_record_id\\)/);
+  assert.match(ownerIsolationMigration, /UNIQUE \(organization_id, created_by, application_type, source_table, source_record_id\)/);
   assert.match(ownerIsolationMigration, /DROP CONSTRAINT/);
   assert.match(ownerIsolationMigration, /SECURITY DEFINER syncs cannot overwrite another workspace member case/);
   assert.match(read("tools/test-receipt-candidate-integrity.sql"), /Member A private title/);
