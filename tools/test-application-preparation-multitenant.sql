@@ -74,7 +74,8 @@ INSERT INTO public.sector_opportunities(id,organization_id,source_verified,curre
 ('c1000000-0000-4000-8000-000000000003','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true,'verified_open',now()-interval '8 days'),
 ('d1000000-0000-4000-8000-000000000004','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false,'unverified',NULL),
 ('e1000000-0000-4000-8000-000000000005','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true,'verified_open',now()),
-('a1000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'verified_open',now());
+('a1000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'verified_open',now()),
+('f1000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'verified_open',now()+interval '1 day');
 
 INSERT INTO public.job_applications(id,organization_id,created_by,source_opportunity_id,status,source_url,cv_document_id) VALUES
 ('a2000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','a1000000-0000-4000-8000-000000000001','Queued','https://publisher.example/jobs/1','a3000000-0000-4000-8000-000000000001'),
@@ -82,7 +83,8 @@ INSERT INTO public.job_applications(id,organization_id,created_by,source_opportu
 ('c2000000-0000-4000-8000-000000000003','cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','c1000000-0000-4000-8000-000000000003','Queued','https://publisher.example/jobs/3','c3000000-0000-4000-8000-000000000003'),
 ('d2000000-0000-4000-8000-000000000004','dddddddd-dddd-4ddd-8ddd-dddddddddddd','11111111-1111-4111-8111-111111111111','d1000000-0000-4000-8000-000000000004','Queued','https://publisher.example/jobs/4','d3000000-0000-4000-8000-000000000004'),
 ('e2000000-0000-4000-8000-000000000005','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','44444444-4444-4444-8444-444444444444','e1000000-0000-4000-8000-000000000005','Queued','https://publisher.example/jobs/5','e3000000-0000-4000-8000-000000000005'),
-('a2000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','a1000000-0000-4000-8000-000000000006','Queued','https://publisher.example/jobs/6','a3000000-0000-4000-8000-000000000006');
+('a2000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','a1000000-0000-4000-8000-000000000006','Queued','https://publisher.example/jobs/6','a3000000-0000-4000-8000-000000000006'),
+('f2000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','f1000000-0000-4000-8000-000000000007','Queued','https://publisher.example/jobs/7','f3000000-0000-4000-8000-000000000007');
 
 INSERT INTO public.application_preparation_jobs(id,organization_id,application_id,status,available_at) VALUES
 ('a4000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a2000000-0000-4000-8000-000000000001','queued','2099-12-31 23:59:59+00'),
