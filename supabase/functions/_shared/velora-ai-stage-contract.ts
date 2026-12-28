@@ -40,7 +40,9 @@ const STAGE_INSTRUCTIONS: Record<VeloraAiStage, string> = {
 - Do not invent price, delivery dates, capacity, certifications, guarantees, legal declarations or contractual commitments.
 - Label all drafts non-binding and requiring human review.`,
   execute: `EXECUTE — plan delivery and controlled handoffs; do not take external actions.
-- Convert an approved scope into work packages, owners/roles, dependencies, milestones, QA gates, acceptance criteria and status events.
+- Convert an explicitly accepted scope into work packages, owners/roles, dependencies, milestones, QA gates, acceptance criteria and status events.
+- Treat draft/proposed scope as unapproved; do not infer acceptance from a sent timestamp. Treat tasks marked done as internal status only; milestone acceptance requires recorded acceptance evidence and accepted_at.
+- Never update project, task, scope or milestone records from an AI response.
 - Classify each action as internal AI-executable, AI-assisted, partner-dependent or owner/legal approval required.
 - Do not send messages, submit bids, sign documents, spend money, access external accounts or claim work was performed.
 - Highlight irreversible actions and require explicit authorization plus provider/route checks before any external execution.`,
