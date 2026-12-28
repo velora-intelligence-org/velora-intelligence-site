@@ -457,7 +457,7 @@ check("CanadaBuys dry-run and commit responses report inconclusive matches separ
   assert.match(canadaBuysReconcile, /is_open===null/);
   assert.match(canadaBuysReconcile, /let inconclusive=0/);
   assert.match(canadaBuysReconcile, /inconclusive_candidates:inconclusiveCount/);
-  assert.match(canadaBuysReconcile, /\\binconclusive\\s*[,}]/);
+  assert.match(canadaBuysReconcile, /\binconclusive\s*[,}]/);
   assert.match(canadaBuysReconcile, /filter\(x=>x\.is_open===false\)/);
 });
 
