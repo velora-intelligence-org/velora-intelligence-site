@@ -27,7 +27,7 @@ begin
   if p_job_id is null or p_approve is null then raise exception 'Job and approval decision are required' using errcode='22023'; end if;
   select * into v_job from public.automation_jobs where id=p_job_id for update;
   if not found then raise exception 'Automation task not found' using errcode='42501'; end if;
-  if v_job.status<>'waiting_human' or v_job.requires_human_approval is not true then
+  if v_job.status not in ('waiting_human','queued') or v_job.requires_human_approval is not true then
     raise exception 'Task is not awaiting human approval' using errcode='40001';
   end if;
   if v_job.task_family is distinct from 'submission_execution' then
@@ -47,6 +47,12 @@ begin
     raise exception 'Submission case is no longer eligible for approval' using errcode='40001';
   end if;
   v_case_snapshot_hash:=encode(sha256(convert_to((to_jsonb(v_case)-array['status','execution_job_id','execution_report','execution_error','submitted_at','submission_reference','submission_evidence_url'])::text,'UTF8')),'hex');
+  if v_job.status='queued' and (
+    not p_approve or
+    v_job.output->>'approval_case_snapshot_hash' is not distinct from v_case_snapshot_hash
+  ) then
+    raise exception 'Queued task can only be re-approved after its case snapshot changes' using errcode='40001';
+  end if;
   end if;
   select o.owner_id,m.role into v_owner_id,v_role
   from public.organizations o
