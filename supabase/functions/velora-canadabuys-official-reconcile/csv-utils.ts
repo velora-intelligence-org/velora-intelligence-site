@@ -5,8 +5,8 @@ export type ReconciliationMatch = { opportunity_id:string; matched_reference:str
 export function parseCsv(input:string):string[][] {
   const rows:string[][]=[]; let row:string[]=[]; let cell=""; let quoted=false;
   for(let i=0;i<input.length;i++){const c=input[i];if(quoted){if(c==='"'&&input[i+1]==='"'){cell+='"';i++;}else if(c==='"')quoted=false;else cell+=c;}
-    else if(c==='"')quoted=true;else if(c===","){row.push(cell);cell="";}else if(c==="\\n"){row.push(cell.replace(/\\r$/,""));if(row.some(v=>v.trim()))rows.push(row);row=[];cell="";}else cell+=c;}
-  row.push(cell.replace(/\\r$/,""));if(row.some(v=>v.trim()))rows.push(row);return rows;
+    else if(c==='"')quoted=true;else if(c===","){row.push(cell);cell="";}else if(c==="\n"){row.push(cell.replace(/\r$/,""));if(row.some(v=>v.trim()))rows.push(row);row=[];cell="";}else cell+=c;}
+  row.push(cell.replace(/\r$/,""));if(row.some(v=>v.trim()))rows.push(row);return rows;
 }
 function findColumn(headers:string[],patterns:RegExp[]){return headers.findIndex(h=>patterns.some(p=>p.test(h.toLowerCase())));}
 function value(row:string[],i:number){return i>=0?String(row[i]||"").trim():"";}
@@ -17,7 +17,7 @@ function officialNoticeUrl(raw:string):string|null {
 }
 
 export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaBuysRecord[]}{
-  const rows=parseCsv(csv.replace(/^\\uFEFF/,""));if(rows.length<2)throw new Error("CanadaBuys CSV contains no data rows.");
+  const rows=parseCsv(csv.replace(/^\uFEFF/,""));if(rows.length<2)throw new Error("CanadaBuys CSV contains no data rows.");
   const headers=rows[0].map(x=>x.trim());
   const c={
     reference:findColumn(headers,[/^referencenumber/,/numero.?reference/]),
@@ -36,13 +36,13 @@ export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaB
   })).filter(x=>x.title&&(x.referenceNumber||x.solicitationNumber));
   return {headers,records};
 }
-export function normalizeTitle(s:string){return s.normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\\s+/g," ");}
-function normalizeReference(s:string){return s.trim().toUpperCase().replace(/\\s+/g,"");}
+export function normalizeTitle(s:string){return s.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");}
+function normalizeReference(s:string){return s.trim().toUpperCase().replace(/\s+/g,"");}
 export function parseCanadaBuysDeadline(s:string):string|null{
-  const v=s.trim();if(!v||/^\\d{4}-\\d{2}-\\d{2}$/.test(v))return null;
+  const v=s.trim();if(!v||/^\d{4}-\d{2}-\d{2}$/.test(v))return null;
   let candidate=v;
-  if(!/(?:Z|[+-]\\d{2}:?\\d{2})$/i.test(candidate))candidate=candidate.replace(" ","T")+"-05:00";
-  else candidate=candidate.replace(/([+-]\\d{2})(\\d{2})$/,"$1:$2");
+  if(!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(candidate))candidate=candidate.replace(" ","T")+"-05:00";
+  else candidate=candidate.replace(/([+-]\d{2})(\d{2})$/,"$1:$2");
   const ms=Date.parse(candidate);return Number.isFinite(ms)?new Date(ms).toISOString():null;
 }
 export function reconcileExistingRecords(existing:ExistingOpportunity[],records:CanadaBuysRecord[],nowMs:number){
