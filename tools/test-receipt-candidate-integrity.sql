@@ -35,6 +35,31 @@ CREATE TABLE public.automation_job_events(
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.organization_members,public.automation_jobs,
  public.job_applications,public.velora_submission_cases,public.automation_job_events TO authenticated;
 
+\\ir ../supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql
+
+-- Same source record may have one private case per creator, not one shared case.
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
+VALUES
+ ('40000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member A private title','draft'),
+ ('40000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member B private title','claimed');
+-- Mirror the source sync's untargeted ON CONFLICT behavior for member B.
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
+VALUES ('40000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member B refreshed title','claimed')
+ON CONFLICT DO UPDATE SET title=EXCLUDED.title;
+DO $owner_scope$
+BEGIN
+ IF (SELECT count(*) FROM public.velora_submission_cases WHERE source_record_id='90000000-0000-0000-0000-000000000001') <> 2 THEN
+   RAISE EXCEPTION 'creator-scoped source identity did not retain one row per member';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000001' AND source_record_id='90000000-0000-0000-0000-000000000001') <> 'Member A private title' THEN
+   RAISE EXCEPTION 'member B source sync overwrote member A case';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000002' AND source_record_id='90000000-0000-0000-0000-000000000001') <> 'Member B refreshed title' THEN
+   RAISE EXCEPTION 'member B source sync did not update its own case';
+ END IF;
+END
+$owner_scope$;
+
 INSERT INTO public.organization_members VALUES
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001');
 INSERT INTO public.job_applications(id,organization_id,created_by,status,execution_state)
