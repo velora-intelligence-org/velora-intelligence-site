@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
       admin.from("global_sales_prospects").select("id,company_name,website,source_url,verification_status,lead_status,notes,created_at").eq("organization_id", ORG_ID).eq("prospect_type", "partner").order("created_at", { ascending: false }).limit(100),
       admin.from("global_sales_prospects").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
       admin.from("commercial_deals").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
-      admin.from("global_revenue_ledger").select("id,amount,currency_code,payment_reference,evidence_url,verified_at,title").eq("organization_id", ORG_ID).eq("entry_type", "receipt").eq("status", "verified").order("verified_at", { ascending: false }).limit(100),
+      admin.from("global_revenue_ledger").select("id,amount,currency_code,payment_reference,evidence_url,verified_at,title,evidence_notes,store_order_id,verified_by").eq("organization_id", ORG_ID).eq("entry_type", "receipt").eq("status", "verified").not("store_order_id", "is", null).is("verified_by", null).like("evidence_notes", "%server_to_server_success%").order("verified_at", { ascending: false }).limit(100),
     ]);
     if (partners.error || prospects.error || deals.error || receipts.error) return reply(500, { error: "Could not load revenue dashboard.", detail: [partners.error, prospects.error, deals.error, receipts.error].find(Boolean)?.message });
     return reply(200, {
