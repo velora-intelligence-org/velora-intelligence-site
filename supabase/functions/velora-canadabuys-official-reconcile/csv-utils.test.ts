@@ -6,7 +6,7 @@ Deno.test("parses quoted commas, embedded newlines and CanadaBuys notice URL",()
   '"title-titre-eng","referenceNumber-numeroReference","solicitationNumber-numeroSollicitation","tenderClosingDate-appelOffresDateCloture","tenderStatus-appelOffresStatut-eng","noticeURL-avisURL-eng"',
   '"Repair, maintenance and supply","REF-1","SOL-1","2027-01-04T13:00:00","Open","https://canadabuys.canada.ca/en/tender-opportunities/tender-notice/REF-1"',
   '"A title with a newline\ncontinued","REF-2","SOL-2","2026-12-01T13:00:00","Closed","https://evil.example/not-a-notice"'
- ].join("\\r\\n");
+ ].join("\r\n");
  const parsed=parseCanadaBuysCsv(csv);assertEquals(parsed.records.length,2);
  assertEquals(parsed.records[0].title,"Repair, maintenance and supply");
  assertEquals(parsed.records[1].title,"A title with a newline\ncontinued");
