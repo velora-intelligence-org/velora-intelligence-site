@@ -15,6 +15,9 @@ as $function$
 declare
   v_actor uuid:=auth.uid();
   v_job public.automation_jobs%rowtype;
+  v_case public.velora_submission_cases%rowtype;
+  v_case_id uuid;
+  v_case_snapshot_hash text;
   v_owner_id uuid;
   v_role text;
   v_status text;
@@ -28,6 +31,19 @@ begin
   if v_job.status<>'waiting_human' or v_job.requires_human_approval is not true then
     raise exception 'Task is not awaiting human approval' using errcode='40001';
   end if;
+  if (select count(*) from jsonb_array_elements(v_job.input_refs) x where x->>'entity_type'='submission_case')<>1 then
+    raise exception 'Submission task must reference exactly one case' using errcode='22023';
+  end if;
+  select (x->>'entity_id')::uuid into v_case_id
+  from jsonb_array_elements(v_job.input_refs) x where x->>'entity_type'='submission_case' limit 1;
+  select * into v_case from public.velora_submission_cases c
+  where c.id=v_case_id and c.organization_id=v_job.organization_id and c.created_by=v_job.created_by
+  for update;
+  if not found or v_case.status not in ('queued','ready_for_review')
+     or v_case.submission_route_verified is not true or v_case.verified_submission_url is null then
+    raise exception 'Submission case is no longer eligible for approval' using errcode='40001';
+  end if;
+  v_case_snapshot_hash:=md5((to_jsonb(v_case)-array['status','execution_job_id','execution_report','execution_error','submitted_at','submission_reference','submission_evidence_url'])::text);
   select o.owner_id,m.role into v_owner_id,v_role
   from public.organizations o
   left join public.organization_members m on m.organization_id=o.id and m.user_id=v_actor
@@ -45,7 +61,9 @@ begin
       available_at=case when p_approve then v_now else available_at end,
       output=coalesce(output,'{}'::jsonb)||jsonb_build_object(
         'approval_decision',case when p_approve then 'approved' else 'rejected' end,
-        'approval_decided_at',v_now,'approval_decided_by',v_actor),
+        'approval_decided_at',v_now,'approval_decided_by',v_actor,
+        'approval_case_id',case when p_approve then v_case_id else null end,
+        'approval_case_snapshot_hash',case when p_approve then v_case_snapshot_hash else null end),
       updated_at=v_now
   where id=p_job_id and status='waiting_human' and requires_human_approval is true;
   if not found then raise exception 'Task approval lost a concurrent state transition' using errcode='40001'; end if;
@@ -122,6 +140,9 @@ begin
    and j.organization_id in(select organization_id from public.organization_members where user_id=v_user)
    and j.available_at<=now() and j.attempts<j.max_attempts
    and c.status in ('queued','ready_for_review')
+   and (select count(*) from jsonb_array_elements(j.input_refs) x where x->>'entity_type'='submission_case')=1
+   and j.output->>'approval_case_id'=c.id::text
+   and j.output->>'approval_case_snapshot_hash'=md5((to_jsonb(c)-array['status','execution_job_id','execution_report','execution_error','submitted_at','submission_reference','submission_evidence_url'])::text)
    and j.requires_human_approval is true and j.approved_by is not null and j.approved_at is not null
    and exists (
      select 1 from public.organizations o
