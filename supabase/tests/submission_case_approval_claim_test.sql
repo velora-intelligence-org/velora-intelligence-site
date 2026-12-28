@@ -6,7 +6,8 @@ do $roles$ begin
  if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
 end $roles$;
 create schema auth;
-create function auth.uid() returns uuid language sql stable as $ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $;\ncreate function auth.role() returns text language sql stable as $ select nullif(current_setting('request.jwt.claim.role',true),'') $;
+create function auth.uid() returns uuid language sql stable as $ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $;
+create function auth.role() returns text language sql stable as $ select nullif(current_setting('request.jwt.claim.role',true),'') $;
 create table public.organizations(id uuid primary key,owner_id uuid not null);
 create table public.organization_members(organization_id uuid not null,user_id uuid not null,role text not null);
 create table public.application_profiles(user_id uuid primary key,automation_enabled boolean not null,run_when_online boolean not null);
@@ -40,7 +41,9 @@ insert into public.velora_submission_cases values(
 \ir ../migrations/20261229120000_enforce_submission_case_approval_claim.sql
 
 -- The isolated fixture mirrors the read access expected by the authenticated workspace UI.
-grant select,update on public.automation_jobs to authenticated;\ngrant select on public.velora_submission_cases, public.automation_job_events to authenticated;\ngrant select,update on public.automation_jobs to service_role;
+grant select,update on public.automation_jobs to authenticated;
+grant select on public.velora_submission_cases, public.automation_job_events to authenticated;
+grant select,update on public.automation_jobs to service_role;
 set role authenticated;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 do $preapproval$ declare n integer; begin
