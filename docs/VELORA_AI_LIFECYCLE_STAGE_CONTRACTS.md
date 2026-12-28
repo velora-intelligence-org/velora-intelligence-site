@@ -79,3 +79,18 @@ Every stage uses a shared system contract requiring the model to:
 6. Execution planning cannot claim or perform external actions.
 7. Reconciliation requires trusted provider/bank/contract evidence before revenue is treated as verified.
 8. Existing auth, workspace membership, provider fallback and run-history behavior remain intact.\n9. A selected opportunity must belong to the active workspace and be readable through RLS.\n10. Capability records are included only after explicit opt-in and remain labelled as recorded evidence, not independently verified capability.\n11. Only one selected text artifact inside the active workspace path can be read; path traversal, cross-workspace paths, PDFs and images are rejected.\n12. Delivery context is selected by project ID, RLS-scoped and read-only; draft scope and incomplete milestone evidence cannot be upgraded by AI.\n13. Financial context is opt-in and reported-only; internal ledger flags never become independent payment proof.
+
+
+## Referral revenue receipt verification hardening
+
+The referral revenue engine's owner-entered `record_revenue` action previously accepted a payment reference and HTTPS evidence URL and inserted a receipt with `status=verified`, `verified_at` and `verified_by` set by the caller. This was not independent payment verification.
+
+The corrected source is tracked at `supabase/functions/velora-referral-revenue-engine/index.ts`:
+
+- Owner-entered receipts are saved with `status=reported`, `verified_at=null` and `verified_by=null`.
+- The response explicitly classifies them as `reported_pending_independent_verification` and `counted_as_collected=false`.
+- The dashboard counts only verified receipt rows with a linked store order, null `verified_by`, and the server-side `server_to_server_success` marker emitted by the existing Paystack verification path.
+- The UI says manual references and URLs are reported evidence, not verified cash.
+- A Deno unit test guards the reported-only classification.
+
+This is a source-code correction only. The Edge Function has **not** been deployed. Previously created manual receipts with `status=verified` are not automatically downgraded by this change; they need a separate read-only audit, owner reconciliation and reviewed remediation migration before they can be trusted. Do not bulk-update historical ledger records based solely on this code change.
