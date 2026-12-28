@@ -27,7 +27,7 @@ assert.match(eligibility, /Foreign applicant eligibility and all conditions rema
 assert.doesNotMatch(eligibility, /current_status_verification\s*:/);
 
 assert.match(status, /const dryRun = body\.dry_run !== false/);
-assert.match(status, /REQUIRED_FIELDS = \["opportunity_id", "number", "title", "oppStatus", "openDate", "closeDate"\]/);
+assert.match(status, /REQUIRED_FIELDS = \["opportunity_id", "number", "title", "oppStatus", "open_date", "close_date"\]/);
 assert.ok(status.indexOf("registryId = await assertScheduledSourceAllowed") < status.indexOf("searchByNumber(opportunityNumber)"), "status source permission must be checked before search2 request");
 assert.match(status, /source_registry_id: registryId/);
 assert.match(status, /text\(hit\.id\) === opportunityId/);
