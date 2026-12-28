@@ -98,13 +98,13 @@ assert.match(migration, /guard_submission_case_provider_attestations/);
 assert.match(migration, /Only the dedicated provider-attestor role may change provider attestations/);
 assert.match(migration, /adapter_verification_evidence='\{\}'::jsonb/);
 
-assert.match(approvalExecutorMigration, /ALTER FUNCTION public\\.velora_decide_automation_job_approval\\(uuid,boolean,text\\)\\s+OWNER TO velora_submission_approval_executor/);
+assert.match(approvalExecutorMigration, /ALTER FUNCTION public\.velora_decide_automation_job_approval\(uuid,boolean,text\)\s+OWNER TO velora_submission_approval_executor/);
 assert.match(approvalExecutorMigration, /current_user <> 'velora_submission_approval_executor'/);
-assert.match(approvalExecutorMigration, /REVOKE ALL ON FUNCTION public\\.velora_decide_automation_job_approval\\(uuid,uuid,boolean,text\\)[\\s\\S]*FROM PUBLIC,anon,authenticated,service_role/);
+assert.match(approvalExecutorMigration, /REVOKE ALL ON FUNCTION public\.velora_decide_automation_job_approval\(uuid,uuid,boolean,text\)[\s\S]*FROM PUBLIC,anon,authenticated,service_role/);
 assert.match(approvalExecutorMigration, /guard_submission_case_approval_snapshot_claim/);
 assert.match(approvalExecutorMigration, /approval_case_snapshot_hash/);
-assert.match(edge, /userClient\\.rpc\\("velora_decide_automation_job_approval"/);
-assert.doesNotMatch(edge, /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|p_approver_id|admin\\.rpc/);
+assert.match(edge, /userClient\.rpc\("velora_decide_automation_job_approval"/);
+assert.doesNotMatch(edge, /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|p_approver_id|admin\.rpc/);
 assert.match(edge, /Workspace owner or administrator permission required/);
 assert.match(approvalExecutorSqlTest, /caller-settable GUC authorized direct approval/);
 assert.match(approvalExecutorSqlTest, /service-role caller forged approval stamps/);
