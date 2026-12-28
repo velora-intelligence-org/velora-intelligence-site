@@ -366,3 +366,12 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - PR comment `8146398945` records the finding and requests diagnostics without weakening claim predicates or changing the expected zero-claim assertion. PR #148 remains open/unmerged; production provider attestation remains unprovisioned.
 - PR #145 ledger head `b2eafd69e716a30613737cc7a0a03fdbb1ca10bc` passed all five source-validation jobs in run `52269604657`.
 - No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
+
+
+## Provider claim diagnostic commit — 28 December 2026
+
+- PR #148 diagnostic test commit `b4f798a88bb3d741126d7c53cf437024b5def9ae` preserves the expected zero-claim assertion and captures the complete submission-case row plus relevant submission-task fields before and after the post-approval claim. The structured failure detail is intended to identify which eligibility predicates remain true or which case/task the RPC actually claims.
+- PR comment `8146408577` records the diagnostic-only change. No claim predicate, production migration, issuer behavior or expected security outcome was weakened. Exact-head CI has not yet been observed for this commit; pending verification.
+- Previous PR #148 head `13e5962521419fd16e983a3917dc91f01b2c9e5f` had a passing browser-worker run `52269853634` and failed PostgreSQL source-validation run `52269853739` at the post-approval missing-provenance assertion.
+- PR #145 ledger commit `b2eafd69e716a30613737cc7a0a03fdbb1ca10bc` passed all five source-validation jobs in run `52269604657`.
+- No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
