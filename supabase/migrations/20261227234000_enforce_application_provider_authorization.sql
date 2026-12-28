@@ -435,7 +435,8 @@ LANGUAGE plpgsql
 SET search_path=''
 AS $guard$
 BEGIN
-  IF coalesce(auth.role(),'') IN ('anon','authenticated') THEN
+  IF coalesce(auth.role(),'') IN ('anon','authenticated','service_role')
+     OR current_user IN ('anon','authenticated','service_role') THEN
     IF TG_OP='INSERT' THEN
       IF NEW.submission_route_verified IS TRUE
          OR NEW.adapter_verified IS TRUE
