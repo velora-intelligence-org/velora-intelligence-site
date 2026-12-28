@@ -23,7 +23,7 @@ The `stage` field is optional for backward compatibility. If omitted, the existi
 
 ## Optional workspace context integration
 
-When `opportunity_id` is supplied, the Edge Function reads that opportunity using the caller's authenticated Supabase client and RLS. It does not use a service-role key or bypass workspace policies. When `include_capability_evidence` is true, it reads at most five recent `commercial_experience_portfolio` records for the same workspace. The UI explicitly tells the user that selected records are sent to the configured AI provider. The provider receives the recorded source, open-status, eligibility and deadline fields as separate facts; it must not change their states. The existing `agent_runs.task` field stores the task together with the selected context for audit/history. This increment does not fetch private Storage objects, write to opportunities, generate or persist proposals, create delivery tasks, or reconcile financial records.
+When `opportunity_id` is supplied, the Edge Function reads that opportunity using the caller's authenticated Supabase client and RLS. It does not use a service-role key or bypass workspace policies. When `include_capability_evidence` is true, it reads at most five recent `commercial_experience_portfolio` records for the same workspace. When `artifact_path` is supplied, it downloads exactly one selected Markdown, text or CSV object from the private `velora-task-artifacts` bucket, only when the path is inside the active workspace folder and the caller passes Storage RLS. The artifact is limited to 1 MB and 8,000 characters in the AI context. PDF/image supplier evidence and private application/CV documents are deliberately excluded pending a dedicated extraction and privacy review. The UI explicitly tells the user that selected records and text content are sent to the configured AI provider. The provider receives the recorded source, open-status, eligibility and deadline fields as separate facts; it must not change their states. The existing `agent_runs.task` field stores the task together with the selected context for audit/history. This increment reads only the explicitly selected private text artifact; it does not mutate Storage, write to opportunities, generate or persist proposals, create delivery tasks, or reconcile financial records.
 
 ## Stage responsibilities and required evidence
 
@@ -52,7 +52,7 @@ Every stage uses a shared system contract requiring the model to:
 - The existing authenticated user and workspace membership checks are retained.
 - Stage selection is available in `agent.html`.
 - AI output remains an advisory/draft response saved to the existing `agent_runs` history. It is not a verified database state transition.
-- The optional opportunity and capability context is read-only and RLS-scoped. No new database table, migration, scheduler, external connector, automatic submission or payment verification path is introduced by this change.
+- The optional opportunity, capability and selected text-artifact context is read-only and RLS-scoped. No new database table, migration, scheduler, external connector, automatic submission or payment verification path is introduced by this change.
 - Existing opportunity ingestion, verification, application preparation and revenue systems must continue to enforce their own independent evidence and authorization rules. An AI answer cannot override those controls.
 
 ## Acceptance checks
@@ -64,4 +64,4 @@ Every stage uses a shared system contract requiring the model to:
 5. Qualification is based on company capability evidence, not founder CV matching.
 6. Execution planning cannot claim or perform external actions.
 7. Reconciliation requires trusted provider/bank/contract evidence before revenue is treated as verified.
-8. Existing auth, workspace membership, provider fallback and run-history behavior remain intact.\n9. A selected opportunity must belong to the active workspace and be readable through RLS.\n10. Capability records are included only after explicit opt-in and remain labelled as recorded evidence, not independently verified capability.
+8. Existing auth, workspace membership, provider fallback and run-history behavior remain intact.\n9. A selected opportunity must belong to the active workspace and be readable through RLS.\n10. Capability records are included only after explicit opt-in and remain labelled as recorded evidence, not independently verified capability.\n11. Only one selected text artifact inside the active workspace path can be read; path traversal, cross-workspace paths, PDFs and images are rejected.
