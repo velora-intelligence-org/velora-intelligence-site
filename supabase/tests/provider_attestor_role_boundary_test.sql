@@ -29,14 +29,14 @@ create table provider_attestor_test.attestations (
   verified_at timestamptz not null,
   evidence_digest text not null
 );
-alter table private.provider_attestor_role_boundary_fixture enable row level security;
-revoke all on table private.provider_attestor_role_boundary_fixture from public, velora_attestor_test_service_role;
-grant insert on table private.provider_attestor_role_boundary_fixture to velora_attestor_test_issuer;
+alter table provider_attestor_test.attestations enable row level security;
+revoke all on table provider_attestor_test.attestations from public, velora_attestor_test_service_role;
+grant insert on table provider_attestor_test.attestations to velora_attestor_test_issuer;
 create policy provider_attestor_fixture_insert
-  on private.provider_attestor_role_boundary_fixture
-  for insert to velora_provider_attestor with check (true);
+  on provider_attestor_test.attestations
+  for insert to velora_attestor_test_issuer with check (true);
 
-create function private.guard_provider_attestor_fixture()
+create function provider_attestor_test.guard_attestations()
 returns trigger
 language plpgsql
 set search_path=''
@@ -51,13 +51,13 @@ begin
   return new;
 end;
 $guard$;
-revoke all on function private.guard_provider_attestor_fixture() from public, anon, authenticated, service_role;
-create trigger provider_attestor_fixture_guard
-before insert or update or delete on private.provider_attestor_role_boundary_fixture
-for each row execute function private.guard_provider_attestor_fixture();
+revoke all on function provider_attestor_test.guard_attestations() from public, velora_attestor_test_service_role;
+create trigger attestations_guard
+before insert or update or delete on provider_attestor_test.attestations
+for each row execute function provider_attestor_test.guard_attestations();
 
 -- Even if a future grant accidentally gives service_role INSERT, the trigger rejects it.
-grant insert, update, delete on private.provider_attestor_role_boundary_fixture to service_role;
+grant insert, update, delete on provider_attestor_test.attestations to velora_attestor_test_service_role;
 set role velora_attestor_test_service_role;
 do $service_role_cannot_assume$
 begin
@@ -69,7 +69,7 @@ $service_role_cannot_assume$;
 do $service_role_cannot_issue$
 begin
   begin
-    insert into private.provider_attestor_role_boundary_fixture
+    insert into provider_attestor_test.attestations
       (id,subject_id,provider_key,verified_at,evidence_digest)
     values ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','test-provider',now(),'sha256:test');
     raise exception 'FAIL: service_role issued provider attestation';
@@ -82,20 +82,20 @@ reset role;
 
 -- The dedicated role can issue a record, but cannot rewrite or delete it.
 set role velora_attestor_test_issuer;
-insert into private.provider_attestor_role_boundary_fixture
+insert into provider_attestor_test.attestations
   (id,subject_id,provider_key,verified_at,evidence_digest)
 values ('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','test-provider',now(),'sha256:attestor-fixture');
 do $attestor_cannot_mutate$
 begin
   begin
-    update private.provider_attestor_role_boundary_fixture set provider_key='forged-provider'
+    update provider_attestor_test.attestations set provider_key='forged-provider'
     where id='10000000-0000-4000-8000-000000000002';
     raise exception 'FAIL: provider attestation was mutable';
   exception when insufficient_privilege then
     null;
   end;
   begin
-    delete from private.provider_attestor_role_boundary_fixture
+    delete from provider_attestor_test.attestations
     where id='10000000-0000-4000-8000-000000000002';
     raise exception 'FAIL: provider attestation was deletable';
   exception when insufficient_privilege then
@@ -107,10 +107,10 @@ reset role;
 
 do $final_assertions$
 begin
-  if (select count(*) from private.provider_attestor_role_boundary_fixture) <> 1 then
+  if (select count(*) from provider_attestor_test.attestations) <> 1 then
     raise exception 'Expected exactly one attestor-issued immutable fixture';
   end if;
-  if exists (select 1 from private.provider_attestor_role_boundary_fixture where provider_key <> 'test-provider') then
+  if exists (select 1 from provider_attestor_test.attestations where provider_key <> 'test-provider') then
     raise exception 'Unexpected mutation of attestation fixture';
   end if;
 end;
