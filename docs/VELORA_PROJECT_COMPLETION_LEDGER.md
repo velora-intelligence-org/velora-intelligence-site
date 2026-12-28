@@ -412,3 +412,14 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - The latest ledger head before this entry, `54411462745b56314222c7140a6ed71f88797b74`, was running source validation as run `52271449532`; source validation had passed while PostgreSQL and other jobs were still in progress at the last refresh.
 - Fresh commit comparisons reconfirmed source-rights dependency ancestry: #154 is four commits ahead of #149 and zero behind; #155 is three commits ahead of #154 and zero behind. #156 remains divergent from #149 (8 ahead / 16 behind, merge base `239b89a2f6ccc65093b0585fb34f5c69a017d4d8`). Do not merge #156 alongside the #149→#154→#155 chain without explicit reconciliation.
 - No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY** pending full CI, independent security/source-rights review, staged migration/rollback, and a real provider-attestor runtime with evidence controls.
+
+
+
+## Exact-head CI completion — 28 December 2026
+
+- PR #148 head `7b9d1005790677620c65334dcac6b409bdfd87b3`: source-validation run `52271395494` completed successfully with all five jobs passing: source/static contract validation, PostgreSQL migration/integration (including isolated provider-attestor identity and immutable-issuance tests), Shopify migration, Shopify Vault runtime and Shopify OAuth E2E. Browser-worker run `52271395564` also passed.
+- The provider-attestation migration/test boundary is therefore verified by exact-head CI. It remains only a trust-boundary control and test fixture: no production issuer, credentials, provider-specific evidence intake, expiry/revocation service or independently reviewed recovery/re-issuance process has been provisioned.
+- PR #148 is open and unmerged, now marked non-draft, with `velora-security-reviewers` requested. Independent security review remains outstanding. Vercel preview checks/build-rate limits and staging/release validation remain separate gates.
+- PR #145 latest head `4375bc32e12e26c0d4d759d3c312d1c15c913c2e`: source-validation run `52271599060` completed successfully with all five jobs passing, including PostgreSQL migration tests, Shopify migration, Vault runtime and OAuth E2E.
+- Source-rights dependency ancestry remains #149 → #154 → #155; #156 is divergent and must not be combined without explicit reconciliation. No PR was merged.
+- No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY** pending independent reviews, source-rights/provider evidence controls, staged migration and rollback, deployment and live operational validation.
