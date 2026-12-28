@@ -158,7 +158,7 @@ Deno.serve(async (req) => {
     if (artifactError || !artifactBlob) return json({ error: "Selected evidence file is not accessible under your workspace permissions." }, 403, origin);
     if (artifactBlob.size > 1048576) return json({ error: "Selected evidence file exceeds the 1 MB processing limit." }, 413, origin);
     const artifactText = await artifactBlob.text();
-    if (artifactText.includes("\\0")) return json({ error: "Selected evidence file is not valid text." }, 415, origin);
+    if (artifactText.includes("\0")) return json({ error: "Selected evidence file is not valid text." }, 415, origin);
     context.selected_text_artifact = {
       path: artifactPath,
       content: artifactText.slice(0, 8000),
