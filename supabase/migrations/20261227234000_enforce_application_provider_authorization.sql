@@ -290,6 +290,7 @@ grant execute on function public.velora_claim_submission_tasks(text,integer) to 
 CREATE OR REPLACE FUNCTION public.velora_guard_personal_application_ownership()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY INVOKER
 SET search_path=''
 AS $function$
 DECLARE
