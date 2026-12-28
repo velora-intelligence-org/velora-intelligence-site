@@ -151,7 +151,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   IF EXISTS (SELECT 1 FROM public.job_applications
-             WHERE id=:'browser_app_id' AND
+             WHERE id='33333333-3333-4333-8333-333333333333' AND
                (submission_route_verified IS TRUE OR adapter_verified IS TRUE
                 OR coalesce(adapter_verification_evidence,'{}'::jsonb)<>'{}'::jsonb)) THEN
     RAISE EXCEPTION 'Untrusted service_role evidence persisted';
