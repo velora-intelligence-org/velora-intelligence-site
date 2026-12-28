@@ -235,4 +235,5 @@ test("browser queue revalidates exact provider permission and fresh adapter evid
   assert.match(queueEndpoint, /evidence\.tested_submission_url[^\n]*app\.verified_submission_url/);
   assert.match(queueEndpoint, /provider_authorization_revalidation/);
   assert.match(queueEndpoint, /No portal interaction was started/);
+  assert.match(queueEndpoint, /if\(blockError\).*lease_released:false/s);
 });
