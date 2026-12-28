@@ -1,7 +1,7 @@
 import { isCvApplicationWorkflow } from "./velora-application-workflow.ts";
 
 Deno.test("explicit employment and candidate contract categories use CV preparation", () => {
-  for (const opportunity_category of ["employment", "remote_job", "freelance_contract", "ai_evaluation", "AI language evaluation"]) {
+  for (const opportunity_category of ["employment", "remote_job", "remote_contract", "freelance_contract", "ai_evaluation", "AI language evaluation"]) {
     if (!isCvApplicationWorkflow({ opportunity_category })) throw new Error("Expected supported category: " + opportunity_category);
   }
 });
