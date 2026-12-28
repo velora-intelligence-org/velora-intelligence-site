@@ -452,7 +452,7 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
 });
 
-const canadaBuysReconcile = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
+
 check("CanadaBuys dry-run and commit responses report inconclusive matches separately", () => {
   assert.match(canadaBuysReconcile, /is_open===null/);
   assert.match(canadaBuysReconcile, /let inconclusive=0/);
