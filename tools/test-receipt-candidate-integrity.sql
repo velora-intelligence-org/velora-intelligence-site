@@ -117,13 +117,21 @@ BEGIN
     '{"confirmation_reference":"candidate-456"}'::jsonb);
   IF result->>'receipt_verified'<>'false' THEN RAISE EXCEPTION 'submission receipt candidate was not marked unverified'; END IF;
   IF (SELECT status FROM public.velora_submission_cases WHERE id='40000000-0000-0000-0000-000000000001')<>'receipt_candidate' THEN RAISE EXCEPTION 'submission candidate status not persisted'; END IF;
-  -- Simulate a later source-sync upsert trying to derive a weaker status.
-  UPDATE public.velora_submission_cases SET status='ready_for_review'
-    WHERE id='40000000-0000-0000-0000-000000000001';
+END $submission_candidate$;
+
+-- Simulate a later SECURITY DEFINER source-sync upsert (function owner postgres).
+RESET ROLE;
+UPDATE public.velora_submission_cases SET status='ready_for_review'
+  WHERE id='40000000-0000-0000-0000-000000000001';
+DO $sync_preservation$
+BEGIN
   IF (SELECT status FROM public.velora_submission_cases WHERE id='40000000-0000-0000-0000-000000000001')<>'receipt_candidate' THEN
     RAISE EXCEPTION 'repeat sync downgraded receipt_candidate';
   END IF;
-END $submission_candidate$;
+END
+$sync_preservation$;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
 
 -- A second workspace member cannot attest submission for another user's case.
 SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
