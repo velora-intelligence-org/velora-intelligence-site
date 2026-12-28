@@ -45,6 +45,7 @@ grant select,update on public.automation_jobs to authenticated;
 grant select on public.velora_submission_cases, public.automation_job_events to authenticated;
 grant select,update on public.automation_jobs to service_role;
 set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 do $preapproval$ declare n integer; begin
  select count(*) into n from public.velora_claim_submission_tasks('worker-test-0001',1);
