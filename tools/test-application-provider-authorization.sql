@@ -330,7 +330,9 @@ begin
   end if;
 end $$;
 
-SELECT set_config('request.jwt.claim.role','service_role',false);
+-- Build synthetic test fixtures as the isolated database owner, not as service_role.
+-- The preceding assertions separately prove service_role cannot mint attestations.
+SELECT set_config('request.jwt.claim.role','',false);
 insert into public.sector_opportunities(id,source_verified,current_status_verification,current_status_checked_at)
 values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true,'verified_open',now());
 insert into public.job_applications(
