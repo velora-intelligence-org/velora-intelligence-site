@@ -1,7 +1,7 @@
 // Velora Intelligence AI Agent — Groq primary, Gemini fallback.
 // Provider secrets are read only inside this Supabase Edge Function.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buildVeloraAiSystemPrompt, isSafeVeloraTaskArtifactPath, normalizeVeloraAiStage } from "../_shared/velora-ai-stage-contract.ts";
+import { buildVeloraAiSystemPrompt, canSaveVeloraProposalDraft, isSafeVeloraTaskArtifactPath, normalizeVeloraAiStage } from "../_shared/velora-ai-stage-contract.ts";
 
 const publishableKeys = (() => {
   try { return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}"); }
@@ -120,7 +120,7 @@ Deno.serve(async (req) => {
 
   let taskForModel = task;
   const opportunityId = String(body.opportunity_id || "").trim();
-  if (body.save_proposal_draft === true && (stage !== "prepare" || !opportunityId)) return json({ error: "Saving a proposal draft requires the Prepare specialist and a selected workspace opportunity." }, 400, origin);
+  if (!canSaveVeloraProposalDraft(stage, body.save_proposal_draft === true, opportunityId)) return json({ error: "Saving a proposal draft requires the Prepare specialist and a selected workspace opportunity." }, 400, origin);
   let selectedOpportunity: Record<string, unknown> | null = null;
   const context: Record<string, unknown> = {};
   if (opportunityId) {
