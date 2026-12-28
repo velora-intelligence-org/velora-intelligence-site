@@ -955,12 +955,15 @@ begin
   ) is distinct from false then
     raise exception 'FAIL: cross-workspace attestation replay was accepted';
   end if;
-  if public.velora_check_provider_attestations(
-    'job_application', '33333333-3333-4333-8333-333333333333'::uuid, '22222222-2222-4222-8222-222222222222'::uuid, '99999999-9999-4999-8999-999999999999'::uuid,
-    'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
-  ) is distinct from false then
+  begin
+    perform public.velora_check_provider_attestations(
+      'job_application', '33333333-3333-4333-8333-333333333333'::uuid, '22222222-2222-4222-8222-222222222222'::uuid, '99999999-9999-4999-8999-999999999999'::uuid,
+      'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
+    );
     raise exception 'FAIL: cross-owner attestation replay was accepted';
-  end if;
+  exception when insufficient_privilege then
+    null;
+  end;
   if public.velora_check_provider_attestations(
     'job_application', '33333333-3333-4333-8333-333333333333'::uuid, '22222222-2222-4222-8222-222222222222'::uuid, '11111111-1111-4111-8111-111111111111'::uuid,
     'greenhouse','https://boards.greenhouse.io/example/jobs/other',true
