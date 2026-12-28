@@ -144,7 +144,7 @@ export default {
           opportunity_type: "EU public procurement contract notice",
           title: title.slice(0, 240), buyer_or_counterparty: buyer,
           country: countries[0] || null,
-          source_country_raw: buyerCountryRaw == null ? null : JSON.stringify(buyerCountryRaw),
+          source_country_raw: buyerCountryRaw == null ? null : typeof buyerCountryRaw === "string" ? buyerCountryRaw : JSON.stringify(buyerCountryRaw),
           source_country_field: buyerCountryRaw == null ? null : "buyer-country",
           issuer_jurisdiction_name: countries.length ? countries.join("; ") : null,
           opportunity_geography_scope: "unknown",
