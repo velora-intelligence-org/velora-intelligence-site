@@ -153,6 +153,8 @@ $legacy_queue_fail_closed$;
 GRANT SELECT, UPDATE ON public.job_applications, public.velora_submission_cases TO service_role;
 GRANT INSERT ON public.job_applications, public.velora_submission_cases TO service_role;
 GRANT SELECT, UPDATE ON public.automation_jobs TO service_role;
+GRANT USAGE ON SCHEMA auth TO service_role;
+GRANT EXECUTE ON FUNCTION auth.role() TO service_role;
 
 SET ROLE service_role;
 DO $service_role_cannot_self_attest$
