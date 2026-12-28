@@ -38,6 +38,9 @@ insert into public.velora_submission_cases values(
  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','tender','Test case','ready_for_review',true,'https://official.example/apply',null,now()
 );
 \ir ../migrations/20261229120000_enforce_submission_case_approval_claim.sql
+
+-- The isolated fixture mirrors the read access expected by the authenticated workspace UI.
+grant select on public.automation_jobs, public.velora_submission_cases to authenticated;
 set role authenticated;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 do $preapproval$ declare n integer; begin
