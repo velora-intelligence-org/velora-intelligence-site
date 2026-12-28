@@ -73,3 +73,11 @@ A disposable PostgreSQL 17 role-boundary proof has been developed separately: it
 ## Non-goals
 
 This proposal does not authorize automatic interaction with providers whose rules prohibit it, CAPTCHA/MFA bypass, automated legal declarations or signatures, or unreviewed submission. A verified permission attestation is a prerequisite, not permission to bypass any separate provider or user checkpoint.
+
+## Additional implementation gap — production rows are not append-only
+
+The disposable role-boundary test demonstrates append-only behavior in its own isolated test table; it does **not** prove that the production application tables are append-only. The current migration grants `UPDATE` on the five protected attestation columns to `velora_provider_attestor`, and the production trigger intentionally permits that role to change those columns. Consequently, a compromised or faulty issuer could overwrite an existing provider assertion, replace its evidence JSON, or clear it without a separate revocation event. The current claim functions consume the mutable JSON fields on the application/case rows.
+
+This is a separate unresolved trust-boundary defect. Do not describe production attestations as immutable or revocable until the production schema enforces it. Before enabling an issuer, replace mutable in-row assertions with a dedicated append-only attestation/event model (or an equally strong database-enforced design), bind each attestation to its subject/workspace/owner/provider/exact URL, prevent UPDATE and DELETE of issued evidence, record revocation as a separate authenticated append-only event, and make every claim path reject revoked/expired evidence transactionally. Add production-schema PostgreSQL tests that attempt issuer overwrite, delete, cross-subject replay, and unaudited revocation. The issuer role must not have a bypass path around those constraints.
+
+The present PR remains fail-closed and is not ready for production issuer provisioning. This documentation correction does not implement the missing append-only model.
