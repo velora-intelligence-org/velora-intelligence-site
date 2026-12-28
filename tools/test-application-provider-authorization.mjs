@@ -20,10 +20,10 @@ assert.match(appendOnlyMigration, /not exists\(select 1 from public\.velora_prov
 assert.match(appendOnlyMigration, /private\.provider_attestations_active/);
 assert.match(appendOnlyMigration, /automation_jobs_provider_attestation_claim_guard/);
 const claimOverrides = appendOnlyMigration.slice(appendOnlyMigration.lastIndexOf("-- Override both claim RPCs"));
-assert.match(claimOverrides, /velora_claim_browser_application_tasks[\\s\\S]*provider_attestations_active\\('job_application'/);
-assert.match(claimOverrides, /velora_claim_submission_tasks[\\s\\S]*provider_attestations_active\\('submission_case'/);
+assert.match(claimOverrides, /velora_claim_browser_application_tasks[\s\S]*provider_attestations_active\\('job_application'/);
+assert.match(claimOverrides, /velora_claim_submission_tasks[\s\S]*provider_attestations_active\\('submission_case'/);
 assert.match(sqlTest, /browser claim did not require and accept the active append-only attestation set/);
-assert.match(sqlTest, /submission-case claim did not require and accept active route\\/adapter attestations/);
+assert.match(sqlTest, /submission-case claim did not require and accept active route.*adapter attestations/);
 assert.match(appendOnlyMigration, /Claim blocked: missing, mismatched, expired or revoked append-only provider attestations/);
 assert.match(sqlTest, /legacy mutable JSON was treated as append-only provider provenance/);
 assert.match(sqlTest, /service_role inserted append-only provider evidence/);
