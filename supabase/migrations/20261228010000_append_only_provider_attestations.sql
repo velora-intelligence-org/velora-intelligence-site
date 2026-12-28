@@ -116,36 +116,56 @@ create or replace function private.provider_attestations_active(
   p_subject_type text,p_subject_id uuid,p_organization_id uuid,p_owner_id uuid,
   p_provider_key text,p_exact_url text,p_require_permission boolean
 ) returns boolean
-language sql stable security definer set search_path=''
+language plpgsql volatile security definer set search_path=''
 as $function$
-  select
-    exists (
-      select 1 from public.velora_provider_attestations a
-      where a.subject_type=p_subject_type and a.subject_id=p_subject_id
-        and a.organization_id=p_organization_id and a.owner_id=p_owner_id
-        and lower(a.provider_key)=lower(p_provider_key) and a.exact_url=p_exact_url
-        and a.attestation_type='route' and a.issued_at<=now() and a.expires_at>now()
-        and not exists(select 1 from public.velora_provider_attestation_revocations r where r.attestation_id=a.id)
-    )
-    and exists (
-      select 1 from public.velora_provider_attestations a
-      where a.subject_type=p_subject_type and a.subject_id=p_subject_id
-        and a.organization_id=p_organization_id and a.owner_id=p_owner_id
-        and lower(a.provider_key)=lower(p_provider_key) and a.exact_url=p_exact_url
-        and a.attestation_type='adapter_test' and a.issued_at<=now() and a.expires_at>now()
-        and not exists(select 1 from public.velora_provider_attestation_revocations r where r.attestation_id=a.id)
-    )
-    and (
-      not p_require_permission or exists (
-        select 1 from public.velora_provider_attestations a
-        where a.subject_type=p_subject_type and a.subject_id=p_subject_id
-          and a.organization_id=p_organization_id and a.owner_id=p_owner_id
-          and lower(a.provider_key)=lower(p_provider_key) and a.exact_url=p_exact_url
-          and a.attestation_type='automation_permission' and a.issued_at<=now() and a.expires_at>now()
-          and not exists(select 1 from public.velora_provider_attestation_revocations r where r.attestation_id=a.id)
-      )
-    );
+declare v_route uuid; v_adapter uuid; v_permission uuid;
+begin
+  -- Lock the selected immutable assertions. A concurrent revocation insert
+  -- takes a foreign-key KEY SHARE lock and must serialize against these locks.
+  select a.id into v_route
+  from public.velora_provider_attestations a
+  where a.subject_type=p_subject_type and a.subject_id=p_subject_id
+    and a.organization_id=p_organization_id and a.owner_id=p_owner_id
+    and lower(a.provider_key)=lower(p_provider_key) and a.exact_url=p_exact_url
+    and a.attestation_type='route' and a.issued_at<=now() and a.expires_at>now()
+    and not exists(select 1 from public.velora_provider_attestation_revocations r where r.attestation_id=a.id)
+  order by a.issued_at desc limit 1 for update;
+  if v_route is null then return false; end if;
+  -- Re-read revocation after any lock wait so a concurrently committed event
+  -- cannot be hidden by the original statement snapshot.
+  perform 1 from public.velora_provider_attestation_revocations r where r.attestation_id=v_route;
+  if found then return false; end if;
+
+  select a.id into v_adapter
+  from public.velora_provider_attestations a
+  where a.subject_type=p_subject_type and a.subject_id=p_subject_id
+    and a.organization_id=p_organization_id and a.owner_id=p_owner_id
+    and lower(a.provider_key)=lower(p_provider_key) and a.exact_url=p_exact_url
+    and a.attestation_type='adapter_test' and a.issued_at<=now() and a.expires_at>now()
+    and not exists(select 1 from public.velora_provider_attestation_revocations r where r.attestation_id=a.id)
+  order by a.issued_at desc limit 1 for update;
+  if v_adapter is null then return false; end if;
+  perform 1 from public.velora_provider_attestation_revocations r where r.attestation_id=v_adapter;
+  if found then return false; end if;
+
+  if p_require_permission then
+    select a.id into v_permission
+    from public.velora_provider_attestations a
+    where a.subject_type=p_subject_type and a.subject_id=p_subject_id
+      and a.organization_id=p_organization_id and a.owner_id=p_owner_id
+      and lower(a.provider_key)=lower(p_provider_key) and a.exact_url=p_exact_url
+      and a.attestation_type='automation_permission' and a.issued_at<=now() and a.expires_at>now()
+      and not exists(select 1 from public.velora_provider_attestation_revocations r where r.attestation_id=a.id)
+    order by a.issued_at desc limit 1 for update;
+    if v_permission is null then return false; end if;
+    perform 1 from public.velora_provider_attestation_revocations r where r.attestation_id=v_permission;
+    if found then return false; end if;
+  end if;
+  return true;
+end;
 $function$;
+revoke all on function private.provider_attestations_active(text,uuid,uuid,uuid,text,text,boolean) from public,anon,authenticated,service_role;
+;
 revoke all on function private.provider_attestations_active(text,uuid,uuid,uuid,text,text,boolean) from public,anon,authenticated,service_role;
 
 -- User-facing read-only check. It never exposes evidence payloads and binds the
@@ -154,7 +174,7 @@ create or replace function public.velora_check_provider_attestations(
   p_subject_type text,p_subject_id uuid,p_organization_id uuid,p_owner_id uuid,
   p_provider_key text,p_exact_url text,p_require_permission boolean default true
 ) returns boolean
-language plpgsql stable security definer set search_path=''
+language plpgsql volatile security definer set search_path=''
 as $function$
 declare v_ok boolean:=false;
 begin
