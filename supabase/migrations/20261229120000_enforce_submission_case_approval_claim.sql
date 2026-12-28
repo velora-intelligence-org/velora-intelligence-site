@@ -31,6 +31,7 @@ begin
   if v_job.status<>'waiting_human' or v_job.requires_human_approval is not true then
     raise exception 'Task is not awaiting human approval' using errcode='40001';
   end if;
+  if p_approve then
   if (select count(*) from jsonb_array_elements(v_job.input_refs) x where x->>'entity_type'='submission_case')<>1 then
     raise exception 'Submission task must reference exactly one case' using errcode='22023';
   end if;
@@ -44,6 +45,7 @@ begin
     raise exception 'Submission case is no longer eligible for approval' using errcode='40001';
   end if;
   v_case_snapshot_hash:=md5((to_jsonb(v_case)-array['status','execution_job_id','execution_report','execution_error','submitted_at','submission_reference','submission_evidence_url'])::text);
+  end if;
   select o.owner_id,m.role into v_owner_id,v_role
   from public.organizations o
   left join public.organization_members m on m.organization_id=o.id and m.user_id=v_actor
