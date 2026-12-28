@@ -58,7 +58,8 @@ test("workspace review cannot convert a reported receipt into collected revenue"
 
 test("referral UI explains that submitted payment evidence is pending verification", () => {
   assert.match(page, /Payment evidence submitted for independent verification/);
-  assert.ok(page.includes("User-submitted receipts remain reported until Paystack independently confirms successful settlement."));
+  assert.ok(page.includes("User-submitted referral receipts remain reported."));
+  assert.ok(page.includes("This workflow currently verifies only matching live Paystack store-order settlements."));
   assert.ok(page.includes("Workspace review alone cannot verify a payment."));
   assert.ok(!page.includes("independent workspace reviewer or provider verification"));
   assert.doesNotMatch(page, /Payment receipt saved with evidence and marked verified/);
