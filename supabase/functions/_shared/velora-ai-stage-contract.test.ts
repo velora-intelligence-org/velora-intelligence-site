@@ -63,3 +63,9 @@ Deno.test("general mode preserves the complete legacy global job-channel policy"
     if (!prompt.includes(required)) throw new Error("Legacy general-agent instruction missing: " + required);
   }
 });
+
+Deno.test("qualification does not promote planned portfolio entries into past performance", () => {
+  const qualify = buildVeloraAiSystemPrompt("qualify");
+  if (!qualify.includes("planned or in-progress portfolio entries")) throw new Error("Portfolio work status must be respected");
+  if (!qualify.includes("evidence URL alone does not prove the claim")) throw new Error("Evidence URL must not be treated as proof");
+});
