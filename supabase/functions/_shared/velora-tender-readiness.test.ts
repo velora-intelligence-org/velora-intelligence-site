@@ -16,9 +16,10 @@ const complete = {
   bid_security_confirmed: true,
 };
 
-Deno.test("fully evidenced tender reaches human review, never automatic submission", () => {
+Deno.test("supplier claims cannot clear the database reviewer-authority blocker", () => {
   const result = assessTenderReadiness(complete, { now });
-  if (result.status !== "ready_for_human_review" || result.blockers.length) throw new Error("Complete tender evidence should reach human review");
+  if (result.status !== "blocked_pending_evidence") throw new Error("Tender must remain blocked until reviewer authority is database-enforced");
+  if (!result.blockers.some((x) => x.includes("database-enforced reviewer evidence"))) throw new Error("Missing trusted reviewer evidence must be explicit");
   if (result.canSubmit !== false) throw new Error("Readiness must never authorize submission");
 });
 
