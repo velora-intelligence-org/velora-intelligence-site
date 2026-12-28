@@ -443,3 +443,13 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - PR #154 (`6f9178c...`), #155 (`effc152...`) and #156 (`a4895b8...`) retain their previously recorded five-job exact-head CI passes. #149→#154→#155 remains a linear dependency chain; #156 remains a separate current-preflight candidate and must not be merged alongside the original chain.
 - No independent security review is recorded for the security/source-rights/payment-sensitive PRs. CI success is not reviewer approval, production schema validation, source-rights approval or deployment evidence.
 - No PR was merged; no production migration, Edge Function deployment, source activation, queue mutation, live application submission, external email, payment or paid upgrade occurred. Production remains **NOT READY**.
+
+
+## Production attestation immutability gap identified — 28 December 2026
+
+- A code review of PR #148 exact head `c0c8db7f181ea1b894b89e00e5368068f0a7c044` found a gap between the isolated role-boundary test and the production migration. The disposable test table proves INSERT-only append-only behavior, but the production migration does not create an equivalent immutable provider-attestation ledger. It grants `velora_provider_attestor` UPDATE access to attestation columns on `job_applications` and `velora_submission_cases`, including the JSON evidence fields.
+- The trigger restricts the attestor to those columns, but does not prevent replacement/clearing of previously issued evidence or preserve immutable issuance/revocation history. The current claim predicates read mutable application/case fields.
+- Added PR #148 comment `8146783131` requesting an actual production append-only attestation/event ledger, INSERT-only issuer, separate revocation events, exact app/provider/URL/adapter binding, and PostgreSQL tests against the production schema. No guard was weakened and no production credentials were provisioned.
+- This is an additional release-blocking security design gap even though exact-head GitHub Actions source validation and browser-worker validation pass. Independent security review remains absent.
+- PR #145 previous head `9a865c2814413abbb7f86e8b32c911d5947c66dc` passed all five source-validation jobs in run `52271998404`; the new ledger update requires its own exact-head CI verification.
+- No PR was merged; no production migration, deployment, live submission, external email, payment or paid upgrade occurred. Production remains **NOT READY**.
