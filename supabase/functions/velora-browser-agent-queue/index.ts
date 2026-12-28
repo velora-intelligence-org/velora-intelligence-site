@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-const origins = new Set(["https://odorhenry002.github.io","https://velora-intelligence-site.netlify.app","https://velora-intelligence-site.vercel.app"]);
+const origins = new Set(["https://odorhenry002.github.io","https://velora-intelligence-site.netlify.app","https://velora-intelligence-site.vercel.app","chrome-extension://ddpfghmbngclefjkmgfbpbogjmoipceg"]);
 const headers = (origin:string) => ({
   "Access-Control-Allow-Origin": origins.has(origin) ? origin : "https://odorhenry002.github.io",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
