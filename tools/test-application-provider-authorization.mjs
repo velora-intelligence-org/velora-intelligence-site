@@ -33,6 +33,8 @@ assert.match(migration, /Only trusted server-side verification may change route,
 assert.match(migration, /'submission_route_verified'[\s\S]*?'adapter_verification_evidence'/);
 assert.match(migration, /private\.guard_application_provider_attestations/);
 assert.match(migration, /\('anon','authenticated','service_role'\)/, "generic service_role must not mint provider attestations");
+assert.match(sqlTest, /service_role_cannot_insert_attestation/, "test generic service_role INSERT cannot mint provider evidence");
+assert.match(sqlTest, /service_role_cannot_self_attest/, "test generic service_role UPDATE cannot mint provider evidence");
 assert.match(migration, /guard_job_application_provider_attestations/);
 assert.match(migration, /guard_submission_case_provider_attestations/);
 assert.match(migration, /Verified provider routes and adapter evidence are server-controlled attestations/);
