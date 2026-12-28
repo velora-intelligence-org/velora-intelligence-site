@@ -4,27 +4,25 @@
 \set ON_ERROR_STOP on
 begin;
 
-create role anon nologin;
-create role authenticated nologin;
-create role service_role nologin bypassrls;
-create role velora_provider_attestor nologin nosuperuser nobypassrls;
+create role velora_attestor_test_service_role nologin bypassrls;
+create role velora_attestor_test_issuer nologin nosuperuser nobypassrls;
 
 do $role_attributes$
 begin
-  if (select rolsuper or rolbypassrls or rolcanlogin from pg_roles where rolname='velora_provider_attestor') then
+  if (select rolsuper or rolbypassrls or rolcanlogin from pg_roles where rolname='velora_attestor_test_issuer') then
     raise exception 'Provider attestor must be non-superuser, NOLOGIN and NOBYPASSRLS';
   end if;
-  if pg_has_role('service_role','velora_provider_attestor','MEMBER') then
+  if pg_has_role('velora_attestor_test_service_role','velora_attestor_test_issuer','MEMBER') then
     raise exception 'service_role must not be a member of the provider-attestor role';
   end if;
 end;
 $role_attributes$;
 
-create schema private;
-revoke all on schema private from public, anon, authenticated, service_role;
-grant usage on schema private to velora_provider_attestor;
+create schema provider_attestor_test;
+revoke all on schema provider_attestor_test from public;
+grant usage on schema provider_attestor_test to velora_attestor_test_issuer, velora_attestor_test_service_role;
 
-create table private.provider_attestor_role_boundary_fixture (
+create table provider_attestor_test.attestations (
   id uuid primary key,
   subject_id uuid not null,
   provider_key text not null,
@@ -32,8 +30,8 @@ create table private.provider_attestor_role_boundary_fixture (
   evidence_digest text not null
 );
 alter table private.provider_attestor_role_boundary_fixture enable row level security;
-revoke all on table private.provider_attestor_role_boundary_fixture from public, anon, authenticated, service_role;
-grant insert on table private.provider_attestor_role_boundary_fixture to velora_provider_attestor;
+revoke all on table private.provider_attestor_role_boundary_fixture from public, velora_attestor_test_service_role;
+grant insert on table private.provider_attestor_role_boundary_fixture to velora_attestor_test_issuer;
 create policy provider_attestor_fixture_insert
   on private.provider_attestor_role_boundary_fixture
   for insert to velora_provider_attestor with check (true);
@@ -47,7 +45,7 @@ begin
   if tg_op <> 'INSERT' then
     raise insufficient_privilege using message='Provider attestations are immutable; append a revocation event instead';
   end if;
-  if current_user <> 'velora_provider_attestor' then
+  if current_user <> 'velora_attestor_test_issuer' then
     raise insufficient_privilege using message='Only the dedicated provider-attestor role may issue attestations';
   end if;
   return new;
@@ -60,15 +58,12 @@ for each row execute function private.guard_provider_attestor_fixture();
 
 -- Even if a future grant accidentally gives service_role INSERT, the trigger rejects it.
 grant insert, update, delete on private.provider_attestor_role_boundary_fixture to service_role;
-set role service_role;
+set role velora_attestor_test_service_role;
 do $service_role_cannot_assume$
 begin
-  begin
-    execute 'set role velora_provider_attestor';
-    raise exception 'FAIL: service_role unexpectedly assumed provider-attestor identity';
-  exception when insufficient_privilege then
-    null;
-  end;
+  if pg_has_role(current_user,'velora_attestor_test_issuer','MEMBER') then
+    raise exception 'FAIL: service_role can assume provider-attestor identity';
+  end if;
 end;
 $service_role_cannot_assume$;
 do $service_role_cannot_issue$
@@ -86,7 +81,7 @@ $service_role_cannot_issue$;
 reset role;
 
 -- The dedicated role can issue a record, but cannot rewrite or delete it.
-set role velora_provider_attestor;
+set role velora_attestor_test_issuer;
 insert into private.provider_attestor_role_boundary_fixture
   (id,subject_id,provider_key,verified_at,evidence_digest)
 values ('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','test-provider',now(),'sha256:attestor-fixture');
