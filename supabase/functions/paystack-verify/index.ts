@@ -153,8 +153,10 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Verified payment amount could not be reconciled." }, 409);
     }
 
-    // Record revenue only AFTER the transaction has passed every verification check.
-    const { error: ledgerError } = await admin.from("global_revenue_ledger").upsert({
+    // Promote only a matching reported row for this order. If another request
+    // has already promoted or inserted the verified row, the final read below
+    // confirms the same immutable provider evidence without overwriting it.
+    const receiptPayload = {
       organization_id: "fe577b61-ce5a-4a47-9663-32cf9a19b2d7",
       created_by: order.user_id,
       store_order_id: order.id,
@@ -179,13 +181,75 @@ Deno.serve(async (req: Request) => {
       verified_at: paidAt,
       verified_by: null,
       updated_at: new Date().toISOString(),
-    }, {
-      onConflict: "organization_id,store_order_id",
-      ignoreDuplicates: true,
-    });
-    if (ledgerError) {
-      console.error("Verified payment ledger write failed:", ledgerError.message);
+    };
+
+    const { data: promotedReceipt, error: promotionError } = await admin
+      .from("global_revenue_ledger")
+      .update(receiptPayload)
+      .eq("organization_id", receiptPayload.organization_id)
+      .eq("store_order_id", order.id)
+      .eq("entry_type", "receipt")
+      .eq("status", "reported")
+      .eq("created_by", order.user_id)
+      .eq("payment_reference", reference)
+      .eq("amount", majorAmount)
+      .eq("currency_code", order.currency_code)
+      .select("id")
+      .maybeSingle();
+
+    if (promotionError) {
+      console.error("Reported receipt promotion failed:", promotionError.message);
       return json({ error: "Payment is verified, but revenue reconciliation is pending. Contact support with your reference." }, 500);
+    }
+
+    if (!promotedReceipt) {
+      const { error: insertError } = await admin.from("global_revenue_ledger").upsert(receiptPayload, {
+        onConflict: "organization_id,store_order_id",
+        ignoreDuplicates: true,
+      });
+      if (insertError) {
+        console.error("Verified payment ledger write failed:", insertError.message);
+        return json({ error: "Payment is verified, but revenue reconciliation is pending. Contact support with your reference." }, 500);
+      }
+    }
+
+    const { data: reconciledReceipt, error: reconcileError } = await admin
+      .from("global_revenue_ledger")
+      .select("id,created_by,entry_type,status,amount,currency_code,payment_reference,store_order_id,evidence_notes")
+      .eq("organization_id", receiptPayload.organization_id)
+      .eq("store_order_id", order.id)
+      .maybeSingle();
+
+    if (reconcileError || !reconciledReceipt) {
+      console.error("Verified payment ledger reconciliation lookup failed:", reconcileError?.message);
+      return json({ error: "Payment is verified, but revenue reconciliation could not be confirmed. Contact support with your reference." }, 500);
+    }
+
+    let persistedEvidence: Record<string, unknown> = {};
+    try {
+      persistedEvidence = JSON.parse(reconciledReceipt.evidence_notes || "{}");
+    } catch {
+      persistedEvidence = {};
+    }
+    const receiptMatches =
+      reconciledReceipt.created_by === order.user_id &&
+      reconciledReceipt.entry_type === "receipt" &&
+      reconciledReceipt.status === "verified" &&
+      Number(reconciledReceipt.amount) === majorAmount &&
+      reconciledReceipt.currency_code === order.currency_code &&
+      reconciledReceipt.payment_reference === reference &&
+      reconciledReceipt.store_order_id === order.id &&
+      persistedEvidence.provider === "Paystack" &&
+      persistedEvidence.verification === "server_to_server_success" &&
+      persistedEvidence.paystack_domain === "live" &&
+      String(persistedEvidence.transaction_id) === String(tx.id) &&
+      Number(persistedEvidence.amount_minor) === Number(tx.amount) &&
+      Number(persistedEvidence.amount_major) === majorAmount &&
+      persistedEvidence.currency === order.currency_code;
+
+    if (!receiptMatches) {
+      console.error("Verified payment did not reconcile to the exact persisted receipt:", reference);
+      return json({ error: "Payment is verified, but the revenue ledger contains a conflicting receipt. Contact support with your reference." }, 409);
     }
 
     const productRelation = Array.isArray(order.store_products)
