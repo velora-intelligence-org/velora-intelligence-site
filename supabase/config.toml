@@ -52,3 +52,14 @@ verify_jwt = true
 
 [functions.velora-action-dispatcher]
 verify_jwt = true
+
+# These scheduled workers authenticate inside the handler with the dedicated
+# velora_scheduler secret; platform JWT validation is intentionally disabled.
+[functions.velora-grantsgov-eligibility-retry]
+verify_jwt = false
+
+[functions.velora-grantsgov-status-reconciler]
+verify_jwt = false
+
+[functions.velora-south-africa-etenders-discovery]
+verify_jwt = false
