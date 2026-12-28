@@ -184,6 +184,7 @@ RESET ROLE;
 -- Exercise the actual migration trigger with a dedicated issuer identity.
 -- Production role/credential provisioning is deliberately outside this migration.
 GRANT USAGE ON SCHEMA public TO velora_provider_attestor;
+GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
 GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url,portal_provider,adapter_verification_evidence)
   ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
 -- Simulate an accidental future grant: the trigger must still protect applicant content.
@@ -211,6 +212,7 @@ RESET ROLE;
 -- An unrelated custom principal must be denied, not treated as an issuer.
 CREATE ROLE velora_unrelated_worker_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO velora_unrelated_worker_test;
+GRANT SELECT (id) ON public.job_applications TO velora_unrelated_worker_test;
 GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url,portal_provider,adapter_verification_evidence)
   ON public.job_applications TO velora_unrelated_worker_test;
 SET ROLE velora_unrelated_worker_test;
