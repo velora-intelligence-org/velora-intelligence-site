@@ -114,6 +114,13 @@ BEGIN
      OR v_orgs <> ARRAY['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid] THEN
     RAISE EXCEPTION 'Claim crossed opt-in, membership or freshness boundary: n %, apps %, orgs %',n,v_apps,v_orgs;
   END IF;
+END;
+$claim$;
+RESET ROLE;
+
+-- Inspect protected queue rows as the database owner, not service_role.
+DO $claim_state$
+BEGIN
   IF EXISTS (SELECT 1 FROM public.application_preparation_jobs WHERE id IN (
     'b4000000-0000-4000-8000-000000000002','c4000000-0000-4000-8000-000000000003',
     'd4000000-0000-4000-8000-000000000004','e4000000-0000-4000-8000-000000000005'
@@ -121,8 +128,7 @@ BEGIN
     RAISE EXCEPTION 'Disabled, stale, unverified or non-member application was requeued or claimed';
   END IF;
 END;
-$claim$;
-RESET ROLE;
+$claim_state$;
 
 UPDATE public.application_profiles SET auto_prepare_enabled=false;
 SET ROLE service_role;
