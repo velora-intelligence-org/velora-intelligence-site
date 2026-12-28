@@ -384,3 +384,12 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - A separate malformed anonymous block delimiter (`DO $` instead of `DO $$`) was fixed in test-only commit `394c77c7f777199a70a8f5130c9acf60fbfa33dc`. PR comment `8146449741` records the diagnosis. Exact-head CI for this commit is pending.
 - PR #145 ledger head `e2a396b24322fc87297a4b9ac4d1dd2ce6d4cc07` passed all five source-validation jobs in run `52270449854`.
 - No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
+
+
+## Exact verification of SQL delimiter correction — 28 December 2026
+
+- PR #148 run `52270680452` on the prior test commit failed at the anonymous block because the file still contained `DO $`, not `DO $$`. The earlier attempted replacement commit `394c77c7f777199a70a8f5130c9acf60fbfa33dc` had not actually persisted the second dollar character; the PostgreSQL log caught this. Do not mark that attempt as a successful fix.
+- The replacement was then applied with a callback-based literal replacement and verified by fetching the exact resulting commit. PR #148 test-only commit `23fdd6b2a55b2bb97e588462ed9ccf255da6200b`, blob `1bbc87b33f14d333c0d88bbb7a5a3e4314d44161`, contains the exact `DO $$` delimiter. PR comment `8146482814` records the correction. Exact-head CI is pending.
+- In run `52270680452`, PR #148 browser-worker run `52270680976` passed; source validation, Shopify migration and Vault runtime passed; PostgreSQL failed only at the malformed delimiter; Shopify OAuth E2E was still in progress at the last refresh. This is not a passing source-validation suite.
+- PR #145 ledger head `399bb8fd0d0569e3546e4e879f55b82b4f98248d` source validation had started in run `52270713697`; its exact-head run had not completed at the last refresh.
+- No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
