@@ -325,8 +325,8 @@ begin
   if v_count <> 0 then raise exception 'Already-claimed browser task was claimed twice'; end if;
   select count(*) into v_count from public.velora_claim_submission_tasks('test-worker-0002',1);
   if v_count <> 0 then raise exception 'Owner-approved submission task was claimed twice'; end if;
-  if (select status from public.velora_submission_cases where id='44444444-4444-4444-8444-444444444444') <> 'claimed' then
-    raise exception 'Approved submission case was not atomically marked claimed';
+  if (select status from public.velora_submission_cases where id='44444444-4444-4444-8444-444444444444') <> 'ready_for_review' then
+    raise exception 'Owner approval changed a submission case without trusted provider evidence';
   end if;
 end $$;
 
