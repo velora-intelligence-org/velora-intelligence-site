@@ -462,8 +462,8 @@ WHERE id='44444444-4444-4444-8444-444444444444';
 RESET ROLE;
 
 
-do $
-declare v_count integer;
+DO $
+DECLARE v_count integer;
 begin
   if (select count(*) from public.automation_jobs where task_family='application_submission'
       and status='waiting_human' and requires_human_approval=true
