@@ -44,7 +44,7 @@ assert.match(sqlTest, /service_role_cannot_insert_attestation/, "test generic se
 assert.match(sqlTest, /service_role_cannot_self_attest/, "test generic service_role UPDATE cannot mint provider evidence");
 assert.match(migration, /guard_job_application_provider_attestations/);
 assert.match(migration, /guard_submission_case_provider_attestations/);
-assert.match(migration, /Verified provider routes and adapter evidence are server-controlled attestations/);
+assert.match(migration, /Only the dedicated provider-attestor role may change provider attestations/);
 assert.match(migration, /adapter_verification_evidence='\{\}'::jsonb/);
 
 assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.velora_decide_automation_job_approval[\s\S]*TO service_role/);
