@@ -1,4 +1,4 @@
-const normalizeWorkflowLabel = (value: unknown) => String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/[\\s-]+/g, "_");
+const normalizeWorkflowLabel = (value: unknown) => String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/[\s-]+/g, "_");
 
 const CV_APPLICATION_CATEGORIES = new Set([
   "employment",
