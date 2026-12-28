@@ -32,16 +32,16 @@ WHERE j.task_family='application_submission'
   AND a.adapter_verification_evidence->>'tested_submission_url'=a.verified_submission_url
   AND a.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=a.verified_submission_url
   AND CASE WHEN pg_input_is_valid(a.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
-    THEN (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' ELSE false END
+    THEN (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' AND (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz<=now() ELSE false END
   AND CASE WHEN pg_input_is_valid(a.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
-    THEN (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' ELSE false END
+    THEN (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' AND (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz<=now() ELSE false END
   AND a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
   AND a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
   AND length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
   AND (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
     OR length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,terms_clause}',''))>=20)
   AND o.source_verified=true AND o.current_status_verification='verified_open'
-  AND o.current_status_checked_at>=now()-interval '7 days';
+  AND o.current_status_checked_at>=now()-interval '7 days' AND o.current_status_checked_at<=now();
 
 -- Keep unverified, unsupported, stale or provider-mismatched applications as
 -- genuine exceptions; do not treat them as ordinary auto-submit work.
@@ -72,16 +72,16 @@ WHERE j.task_family='application_submission'
       AND a.adapter_verification_evidence->>'tested_submission_url'=a.verified_submission_url
       AND a.adapter_verification_evidence #>> '{automation_permission,verified_submission_url}'=a.verified_submission_url
       AND CASE WHEN pg_input_is_valid(a.adapter_verification_evidence->>'adapter_tested_at','timestamptz')
-        THEN (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' ELSE false END
+        THEN (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz>=now()-interval '30 days' AND (a.adapter_verification_evidence->>'adapter_tested_at')::timestamptz<=now() ELSE false END
       AND CASE WHEN pg_input_is_valid(a.adapter_verification_evidence #>> '{automation_permission,checked_at}','timestamptz')
-        THEN (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' ELSE false END
+        THEN (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz>=now()-interval '30 days' AND (a.adapter_verification_evidence #>> '{automation_permission,checked_at}')::timestamptz<=now() ELSE false END
       AND a.adapter_verification_evidence #>> '{automation_permission,status}'='permitted'
       AND a.adapter_verification_evidence #>> '{automation_permission,terms_url}' ~* '^https://'
       AND length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,permission_basis}',''))>=30
       AND (a.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
         OR length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,terms_clause}',''))>=20)
       AND o.source_verified=true AND o.current_status_verification='verified_open'
-      AND o.current_status_checked_at>=now()-interval '7 days'
+      AND o.current_status_checked_at>=now()-interval '7 days' AND o.current_status_checked_at<=now()
   );
 
 -- Funding, tender and procurement submission cases remain owner-approved.
@@ -118,7 +118,7 @@ begin
     join public.application_profiles p on p.user_id=a.created_by
     join public.sector_opportunities o on o.id=coalesce(a.source_opportunity_id,a.opportunity_id)
     where o.source_verified=true and o.current_status_verification='verified_open'
-      and o.current_status_checked_at>=now()-interval '7 days'
+      and o.current_status_checked_at>=now()-interval '7 days' AND o.current_status_checked_at<=now()
       and a.organization_id=v_org and a.created_by=v_user and a.status='Ready for review'
       and a.application_route='Permitted browser workflow' and a.submission_route_verified=true
       and a.verified_submission_url ~* '^https://' and a.cv_document_id is not null
@@ -144,7 +144,7 @@ begin
         or length(coalesce(a.adapter_verification_evidence #>> '{automation_permission,terms_clause}',''))>=20)
       and o.source_verified=true
       and o.current_status_verification='verified_open'
-      and o.current_status_checked_at>=now()-interval '7 days'
+      and o.current_status_checked_at>=now()-interval '7 days' AND o.current_status_checked_at<=now()
     on conflict(organization_id,idempotency_key) do nothing;
   end loop;
   return query
@@ -182,7 +182,7 @@ begin
         where o.id=coalesce(a.source_opportunity_id,a.opportunity_id)
           and o.source_verified=true
       and o.current_status_verification='verified_open'
-          and o.current_status_checked_at>=now()-interval '7 days')
+          and o.current_status_checked_at>=now()-interval '7 days' AND o.current_status_checked_at<=now())
       and p.automation_enabled=true and p.run_when_online=true
       and p.auto_submit_enabled=true and p.require_approval_for_portal=false
       and (j.status='queued' or (j.status='running' and j.locked_at<now()-interval '10 minutes'
@@ -236,7 +236,7 @@ begin
     and (c.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
       or length(coalesce(c.adapter_verification_evidence #>> '{automation_permission,terms_clause}',''))>=20)
     and o.source_verified=true and o.current_status_verification='verified_open'
-    and o.current_status_checked_at>=now()-interval '7 days'
+    and o.current_status_checked_at>=now()-interval '7 days' AND o.current_status_checked_at<=now()
     and c.execution_job_id is null
   on conflict(organization_id,idempotency_key) do nothing;
  end loop;
@@ -264,7 +264,7 @@ begin
     and (c.adapter_verification_evidence #>> '{automation_permission,explicit_vendor_approval}'='true'
       or length(coalesce(c.adapter_verification_evidence #>> '{automation_permission,terms_clause}',''))>=20)
     and o.source_verified=true and o.current_status_verification='verified_open'
-    and o.current_status_checked_at>=now()-interval '7 days'
+    and o.current_status_checked_at>=now()-interval '7 days' AND o.current_status_checked_at<=now()
     and j.requires_human_approval is true and j.approved_by is not null and j.approved_at is not null
     and j.status='queued' and coalesce(j.output->>'execution_state','') not in ('submitting','submission_unknown')
   order by j.priority desc,j.created_at for update of j skip locked limit v_limit
