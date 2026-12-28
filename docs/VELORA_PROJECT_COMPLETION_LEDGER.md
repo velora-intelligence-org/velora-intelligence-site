@@ -505,3 +505,28 @@ Production remains **NOT READY**. No production migration, Edge Function deploym
 - No production action, credential provisioning, deployment, queue mutation, live submission, external outreach, payment change, paid upgrade, or merge was performed.
 
 **Disposition:** #148 exact-head CI is green but production authorization remains fail-closed and not releasable. Independent review and a production-equivalent append-only attestation/issuer design are still mandatory.
+
+
+## Source-rights dependency and revenue CI refresh — 28 December 2026, 11:35 WAT
+
+### Source-rights and reservation branch ancestry
+
+The following PR heads and compare results were refreshed:
+
+- #119 head `fc2fb4c7b31c89ac1c7475ccbd3f3348c28a62b7`: source validation run `52168466803`, action-approval/audit run `52168466754`, and public-schema permission run `52168466761` all passed. The head remains 93 commits ahead of main by prior comparison; Vercel checks fail at the Hobby build-rate limit.
+- #149 head `53e8d9bbea4e8556c7fedfa642309a4a748f118d`: source validation `52236463939` passed; both Vercel preview contexts currently report success. This does not authorize merge or production migration.
+- #154 head `6f9178cef0d7a9ac215eae4b2b500ba1f9a289f9`: source validation `52239880344` passed. Compare #149 → #154 remains exactly 4 commits ahead / 0 behind.
+- #155 head `effc152d15f50b5204e049690887061226156726`: source validation `52240262599` passed. Compare #154 → #155 remains exactly 3 commits ahead / 0 behind. This adds a read-only Grants.gov identity/status evaluator and deterministic tests; it is not wired to production discovery or status persistence.
+- #156 head `a4895b89124d371dbe4e4aea574bfa8f1826f7bb`: source validation `52255129665` passed, but compare #149 → #156 remains diverged: 8 commits ahead / 16 behind, merge base `239b89a2f6ccc65093b0585fb34f5c69a017d4d8`. Do not merge both reservation implementations or assume #156 supersedes the #149 → #154 → #155 chain.
+- GitHub metadata currently reports #119, #149, #154, #155 and #156 open and mergeable. #155 and #156 are drafts. No branch in this chain was merged or deployed to production.
+
+### Revenue receipt integrity
+
+- PR #153 advanced from its earlier recorded head to `c5d0939c62825e123173073ccda25b891fc7ffb4`.
+- Exact-head source validation run `52274093466` passed.
+- Both Vercel preview contexts fail at the Hobby build-rate limit.
+- This is code/test evidence only. The global revenue ledger remains zero rows in the last production read-only audit; no paid revenue or settlement is established.
+
+### Ledger commit status
+
+This addendum is part of the documentation-only ledger branch. Its new commit must receive exact-head CI and status verification; do not infer validation from earlier commits. Vercel build-rate limits remain external plan constraints. Production remains **NOT READY**.
