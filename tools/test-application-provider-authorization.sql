@@ -233,6 +233,12 @@ GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url
 -- Simulate an accidental future grant: the trigger must still protect applicant content.
 GRANT UPDATE (role_title) ON public.job_applications TO velora_provider_attestor;
 GRANT UPDATE (title) ON public.velora_submission_cases TO velora_provider_attestor;
+-- Add test-only permissive policies so the deliberate over-grant reaches the
+-- trigger. Without these, RLS may silently affect zero rows and give a false pass.
+CREATE POLICY provider_attestor_test_job_content ON public.job_applications
+  FOR UPDATE TO velora_provider_attestor USING (true) WITH CHECK (true);
+CREATE POLICY provider_attestor_test_submission_content ON public.velora_submission_cases
+  FOR UPDATE TO velora_provider_attestor USING (true) WITH CHECK (true);
 -- Clear the simulated Auth JWT before switching to the direct DB verifier identity.
 SELECT set_config('request.jwt.claim.role','',false);
 SELECT set_config('request.jwt.claim.sub','',false);
@@ -283,6 +289,8 @@ BEGIN
 END;
 $issuer_cannot_mutate_application_content$;
 RESET ROLE;
+DROP POLICY provider_attestor_test_job_content ON public.job_applications;
+DROP POLICY provider_attestor_test_submission_content ON public.velora_submission_cases;
 
 -- An unrelated custom principal must be denied, not treated as an issuer.
 CREATE ROLE velora_unrelated_worker_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
