@@ -244,15 +244,15 @@ EXCEPTION WHEN insufficient_privilege THEN NULL;
 END;
 $owner_cannot_self_attest$;
 
-DO $owner_cannot_reverify_route$
+DO $owner_cannot_self_verify_route$
 BEGIN
-  -- The trusted fixture starts with TRUE, so attempt a real state change.
-  UPDATE public.job_applications SET submission_route_verified=false
+  -- No trusted issuer has run, so the owner must not turn the route flag on.
+  UPDATE public.job_applications SET submission_route_verified=true
   WHERE id='33333333-3333-4333-8333-333333333333';
-  RAISE EXCEPTION 'Application owner unexpectedly changed a verified submission route';
+  RAISE EXCEPTION 'Application owner unexpectedly self-verified a submission route';
 EXCEPTION WHEN insufficient_privilege THEN NULL;
 END;
-$owner_cannot_reverify_route$;
+$owner_cannot_self_verify_route$;
 
 RESET ROLE;
 
