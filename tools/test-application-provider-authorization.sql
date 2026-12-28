@@ -114,6 +114,22 @@ insert into public.automation_jobs(
 
 \ir ../supabase/migrations/20261227234000_enforce_application_provider_authorization.sql
 
+-- The migration must not leave a legacy-evidence job looking executable after
+-- it invalidates the application's route and provider attestations.
+DO $legacy_queue_fail_closed$
+BEGIN
+  IF (SELECT count(*) FROM public.automation_jobs
+      WHERE task_family='application_submission'
+        AND status='waiting_human'
+        AND requires_human_approval=true
+        AND output->>'submission_allowed'='false'
+        AND output->>'execution_state'='human_checkpoint') <> 1 THEN
+    RAISE EXCEPTION 'Legacy application task was not moved to a fail-closed checkpoint';
+  END IF;
+END;
+$legacy_queue_fail_closed$;
+
+
 -- Mirror the table grants available to Supabase service_role in the isolated fixture.
 GRANT SELECT, UPDATE ON public.job_applications, public.velora_submission_cases TO service_role;
 
