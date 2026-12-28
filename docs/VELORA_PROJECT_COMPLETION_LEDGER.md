@@ -722,3 +722,11 @@ Therefore, treat Vercel GitHub status `success` as a status-context result only,
 - Fresh read-only production counts returned 0 global revenue ledger rows, 0 verified receipts, 0 reported receipts, 0 paid store orders and 10 pending store orders. No collected revenue is evidenced by these records.
 - Fresh review-submission and inline-thread checks for PRs #119, #145, #148, #153 and #156 returned zero submitted reviews and zero inline threads on each. Requested team reviews are not independent approvals.
 - No production migration, Edge Function deployment, scheduler/queue mutation, Vercel promotion, live payment, outreach, application submission, paid upgrade or FuelLinkAI-Project action occurred. Production remains **NOT READY**.
+
+
+## Exact-head CI continuation — 28 December 2026, approximately 21:10 WAT
+
+- PR #169 current head `456c5cfbb1efc1ca19d835c6eccbc6779a7ad263` completed exact-head workflow `52381318038` successfully. All five jobs passed: source validation, PostgreSQL migration tests, Shopify migration validation, Shopify OAuth E2E and Shopify Vault runtime. The AfDB URL boundary, credential/port rejection and manual-redirect safeguards are covered by the source contract tests. This PR is a draft follow-on based on #119; it must not be merged independently of the source-rights preflight dependency. Independent security review remains outstanding.
+- PR #167 current head `f8502de9dc44161ba94f8a30df735dbd0a720697` completed exact-head workflow `52381934447` successfully. All five jobs passed. The source job explicitly passed both the Velora lifecycle AI agent type-check and the lifecycle stage-contract tests. The seven specialist stages share the global no-CV-filtering policy. The PR remains draft and unmerged pending independent security review.
+- Review-submission and inline-thread checks for PRs #167 and #169 returned no submitted reviews and no inline review threads. Requested team review is not an approval.
+- Both changes are repository/CI-only. No production migration, importer invocation, source registry mutation, opportunity ingestion, deployment, queue/scheduler change, external outreach, application submission, payment action or paid upgrade occurred. Production remains **NOT READY**.
