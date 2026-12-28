@@ -6,12 +6,21 @@
 DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='velora_submission_approval_executor') THEN
-    EXECUTE 'CREATE ROLE velora_submission_approval_executor NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS';
+    EXECUTE 'CREATE ROLE velora_submission_approval_executor NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS';
   END IF;
 END;
 $roles$;
 ALTER ROLE velora_submission_approval_executor
-  NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
+  NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
+DO $executor_membership$
+DECLARE v_role_oid oid;
+BEGIN
+  SELECT oid INTO v_role_oid FROM pg_roles WHERE rolname='velora_submission_approval_executor';
+  IF EXISTS (SELECT 1 FROM pg_auth_members WHERE roleid=v_role_oid OR member=v_role_oid) THEN
+    RAISE EXCEPTION 'Approval executor role must have no role memberships';
+  END IF;
+END;
+$executor_membership$;
 GRANT USAGE ON SCHEMA public, auth TO velora_submission_approval_executor;
 GRANT EXECUTE ON FUNCTION auth.uid() TO velora_submission_approval_executor;
 GRANT SELECT ON public.automation_jobs TO velora_submission_approval_executor;
