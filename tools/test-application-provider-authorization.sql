@@ -250,6 +250,31 @@ from public.velora_provider_attestations
 where subject_id='33333333-3333-4333-8333-333333333333'::uuid and attestation_type='automation_permission';
 reset role;
 
+set role velora_provider_revoker;
+do $revocation_immutable$
+declare v_id uuid;
+begin
+  select id into v_id from public.velora_provider_attestation_revocations
+  where attestation_id in (
+    select id from public.velora_provider_attestations
+    where subject_id='33333333-3333-4333-8333-333333333333'::uuid
+      and attestation_type='automation_permission'
+  );
+  begin
+    update public.velora_provider_attestation_revocations set reason='rewritten revocation reason'
+    where id=v_id;
+    raise exception 'FAIL: revocation UPDATE unexpectedly succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.velora_provider_attestation_revocations where id=v_id;
+    raise exception 'FAIL: revocation DELETE unexpectedly succeeded';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$revocation_immutable$;
+reset role;
+
 set role authenticated;
 do $revoked_attestation_fails_closed$
 begin
