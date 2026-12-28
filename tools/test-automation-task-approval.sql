@@ -164,7 +164,6 @@ begin
   end if;
 end $$;
 
-insert into public.job_applications(
 insert into public.sector_opportunities(id,current_status_verification,current_status_checked_at)
 values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','verified_open',now());
 insert into public.job_applications(
