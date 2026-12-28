@@ -255,3 +255,13 @@ A second deployment check found an important distinction:
 - Test: authenticated owner completed a rollback-only insert → approve → signed-copy record → complete lifecycle successfully.
 - UI: founder-approval-queue.html, linked from Global Command Dashboard. Queue currently empty; no contract or action is fabricated.
 - Limitation: manual executed-document recording only; no e-signature provider is integrated.
+
+
+## 28 December 2026 — CanadaBuys current-status tri-state correction
+
+- CanadaBuys official CSV reconciliation now distinguishes confirmed open, explicitly not-open, and inconclusive records.
+- A listing is `verified_open` only when the publisher status is explicitly Open/Ouvert and a parseable closing timestamp is still in the future.
+- Explicit closed, cancelled, awarded, withdrawn, terminated or expired statuses are `verified_not_open`; unknown/unrecognised statuses and open records without a valid closing timestamp remain `unverified`.
+- When the current CSV omits or cannot parse a closing timestamp, the reconciliation clears the old deadline rather than retaining a stale date.
+- Reference and normalized-title matching remain required. Source provenance can still be confirmed independently of current status; eligibility remains unverified.
+- The existing daily CanadaBuys reconciliation scheduler remains disabled. This source-only code change does not run reconciliation, release deferred application jobs, or submit tenders.
