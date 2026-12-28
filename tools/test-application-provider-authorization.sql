@@ -440,7 +440,26 @@ $owner_cannot_self_verify_route$;
 RESET ROLE;
 
 
-do $$
+do $$-- The isolated attestor fixture above proves the dedicated role can issue
+-- provider attestations. Clear those synthetic attestations before the separate
+-- queue-authorization assertions: owner approval alone must not make a task
+-- claimable without trusted provider evidence.
+UPDATE public.job_applications
+SET submission_route_verified=false,
+    adapter_verified=false,
+    verified_submission_url=NULL,
+    portal_provider='generic',
+    adapter_verification_evidence='{}'::jsonb
+WHERE id='33333333-3333-4333-8333-333333333333';
+UPDATE public.velora_submission_cases
+SET submission_route_verified=false,
+    adapter_verified=false,
+    verified_submission_url=NULL,
+    portal_provider='generic',
+    adapter_verification_evidence='{}'::jsonb
+WHERE id='44444444-4444-4444-8444-444444444444';
+
+
 declare v_count integer;
 begin
   if (select count(*) from public.automation_jobs where task_family='application_submission'
