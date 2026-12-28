@@ -462,7 +462,7 @@ WHERE id='44444444-4444-4444-8444-444444444444';
 RESET ROLE;
 
 
-DO $
+DO $$
 DECLARE v_count integer;
 begin
   if (select count(*) from public.automation_jobs where task_family='application_submission'
