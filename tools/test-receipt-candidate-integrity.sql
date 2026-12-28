@@ -67,9 +67,9 @@ INSERT INTO public.organization_members VALUES
 INSERT INTO public.job_applications(id,organization_id,created_by,status,execution_state)
 VALUES('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
 '20000000-0000-0000-0000-000000000001','Ready for review','ready');
-INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,execution_job_id)
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,source_table,source_record_id,title,execution_job_id)
 VALUES('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
-'20000000-0000-0000-0000-000000000001','human_checkpoint','job',
+'20000000-0000-0000-0000-000000000001','human_checkpoint','job','job_applications','90000000-0000-0000-0000-000000000002','Existing test case',
 '60000000-0000-0000-0000-000000000001');
 INSERT INTO public.automation_jobs(id,task_family,status,locked_by,organization_id,input_refs)
 VALUES
