@@ -40,7 +40,7 @@ insert into public.velora_submission_cases values(
 \ir ../migrations/20261229120000_enforce_submission_case_approval_claim.sql
 
 -- The isolated fixture mirrors the read access expected by the authenticated workspace UI.
-grant select on public.automation_jobs, public.velora_submission_cases to authenticated;
+grant select on public.automation_jobs, public.velora_submission_cases, public.automation_job_events to authenticated;
 set role authenticated;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 do $preapproval$ declare n integer; begin
