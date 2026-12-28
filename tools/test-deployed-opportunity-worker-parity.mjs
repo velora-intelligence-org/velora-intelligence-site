@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+const eligibility = read("supabase/functions/velora-grantsgov-eligibility-retry/index.ts");
+const status = read("supabase/functions/velora-grantsgov-status-reconciler/index.ts");
+const etenders = read("supabase/functions/velora-south-africa-etenders-discovery/index.ts");
+const config = read("supabase/config.toml");
+
+for (const [name, source] of [["eligibility retry", eligibility], ["status reconciler", status], ["South Africa eTenders", etenders]]) {
+  assert.match(source, /auth:\s*"secret:velora_scheduler"/, name + " must authenticate using the scheduler secret");
+  assert.match(source, /req\.method !== "POST"/, name + " must reject non-POST requests");
+}
+assert.match(config, /\[functions\.velora-grantsgov-eligibility-retry\]\s*verify_jwt = false/);
+assert.match(config, /\[functions\.velora-grantsgov-status-reconciler\]\s*verify_jwt = false/);
+assert.match(config, /\[functions\.velora-south-africa-etenders-discovery\]\s*verify_jwt = false/);
+
+assert.match(eligibility, /const dryRun = body\.dry_run !== false/);
+assert.match(eligibility, /officialId === id && officialNumber\.toLowerCase\(\) === expectedNumber\.toLowerCase\(\) && norm\(officialTitle\) === norm\(expectedTitle\)/);
+assert.match(eligibility, /eligibility_status:\s*"unassessed"/);
+assert.match(eligibility, /Foreign applicant eligibility and all conditions remain unverified/);
+assert.doesNotMatch(eligibility, /current_status_verification\s*:/);
+
+assert.match(status, /const dryRun = body\.dry_run !== false/);
+assert.match(status, /text\(hit\.id\) === opportunityId/);
+assert.match(status, /normalize\(hit\.number\) === normalize\(opportunityNumber\)/);
+assert.match(status, /normalize\(matched\.title\) === normalize\(record\.title\)/);
+assert.match(status, /sourceStatus === "posted" && datesInRange && dateOrderValid/);
+assert.match(status, /sourceStatus === "forecasted"/);
+assert.match(status, /\.eq\("current_status_verification", "unverified"\)/);
+
+assert.match(etenders, /source_verified:\s*false/);
+assert.match(etenders, /eligibility_status:\s*"unknown"/);
+assert.match(etenders, /eligibility_verified:\s*false, current_open_status_verified:\s*false/);
+assert.match(etenders, /review_required:\s*true/);
+assert.match(etenders, /ignoreDuplicates:\s*true/);
+assert.match(etenders, /coverage_scope:\s*"single_country"/);
+console.log("Deployed opportunity worker parity contracts passed.");
