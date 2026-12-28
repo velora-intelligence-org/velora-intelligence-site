@@ -225,6 +225,24 @@ SET submission_route_verified=true,
     portal_provider='greenhouse',
     adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Verified by the dedicated issuer test fixture.","terms_clause":"Provider terms permit the tested integration."}}'::jsonb
 WHERE id='33333333-3333-4333-8333-333333333333';
+GRANT UPDATE (title) ON public.velora_submission_cases TO velora_provider_attestor;
+UPDATE public.velora_submission_cases
+SET submission_route_verified=true,
+    verified_submission_url='https://boards.greenhouse.io/example/jobs/1',
+    portal_provider='greenhouse',
+    adapter_verified=true,
+    adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Verified by the dedicated issuer test fixture.","terms_clause":"Provider terms permit the tested integration."}}'::jsonb
+WHERE id='44444444-4444-4444-8444-444444444444';
+DO $issuer_cannot_mutate_submission_content$
+BEGIN
+  BEGIN
+    UPDATE public.velora_submission_cases SET title='Issuer altered submission title'
+    WHERE id='44444444-4444-4444-8444-444444444444';
+    RAISE EXCEPTION 'FAIL: issuer modified a non-attestation submission field';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$issuer_cannot_mutate_submission_content$;
 DO $issuer_cannot_mutate_application_content$
 BEGIN
   BEGIN
