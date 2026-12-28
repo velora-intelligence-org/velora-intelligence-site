@@ -180,7 +180,7 @@ insert into public.global_revenue_ledger(
 ) values (
   '11111111-1111-4111-8111-111111111111',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-  'receipt', 'Duplicate Paystack event', 999, 'USD', 'verified',
+  'receipt', 'Duplicate Paystack event', 100, 'USD', 'verified',
   'VELORA-0123456789ABCDEF0123456789ABCDEF',
   '{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345,"amount_minor":10000,"amount_major":100,"currency":"USD"}',
   '22222222-2222-4222-8222-222222222222'
