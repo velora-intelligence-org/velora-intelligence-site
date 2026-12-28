@@ -445,6 +445,15 @@ RESET ROLE;
 -- queue-authorization assertions: owner approval alone must not make a task
 -- claimable without trusted provider evidence.
 SET ROLE velora_provider_attestor;
+DO $attestor_role_context$
+BEGIN
+  IF current_user <> 'velora_provider_attestor'
+     OR current_setting('role', true) <> 'velora_provider_attestor' THEN
+    RAISE EXCEPTION 'Expected attestor execution identity; current_user=%, role_setting=%, session_user=%',
+      current_user, current_setting('role', true), session_user;
+  END IF;
+END;
+$attestor_role_context$;
 UPDATE public.job_applications
 SET submission_route_verified=false,
     adapter_verified=false,
