@@ -36,3 +36,17 @@ Deno.test("stage-specific controls remain present", () => {
   const execute = buildVeloraAiSystemPrompt("execute");
   if (!execute.includes("do not take external actions")) throw new Error("Execution stage must remain planning-only");
 });
+
+Deno.test("general mode preserves the complete legacy global job-channel policy", () => {
+  const prompt = buildVeloraAiSystemPrompt(normalizeVeloraAiStage(undefined)!);
+  for (const required of [
+    "JOB CHANNEL POLICY: retain and display individual jobs, freelance projects and online work globally",
+    "without matching, ranking, filtering or excluding them based on the founder's CV",
+    "Do not infer eligibility from profile fit",
+    "record employer-stated restrictions separately as facts to verify",
+    "NO live web search or external browsing",
+    "Approval Required",
+  ]) {
+    if (!prompt.includes(required)) throw new Error("Legacy general-agent instruction missing: " + required);
+  }
+});
