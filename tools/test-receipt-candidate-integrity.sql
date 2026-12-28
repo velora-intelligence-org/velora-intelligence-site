@@ -12,7 +12,7 @@ GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 
 CREATE TABLE public.organization_members(organization_id uuid NOT NULL,user_id uuid NOT NULL);
 CREATE TABLE public.automation_jobs(
- id uuid PRIMARY KEY,task_family text NOT NULL,status text NOT NULL,locked_by text,
+ id uuid PRIMARY KEY,task_family text NOT NULL,status text NOT NULL,locked_by text,created_by uuid,
  organization_id uuid NOT NULL,input_refs jsonb NOT NULL DEFAULT '[]',locked_at timestamptz,
  completed_at timestamptz,output jsonb,updated_at timestamptz
 );
@@ -47,7 +47,7 @@ VALUES
 -- Mirror the source sync's untargeted ON CONFLICT behavior for member B.
 INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
 VALUES ('40000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member B refreshed title','claimed')
-ON CONFLICT (organization_id,created_by,application_type,source_table,source_record_id) DO UPDATE SET title=EXCLUDED.title;
+ON CONFLICT DO UPDATE SET title=EXCLUDED.title;
 DO $owner_scope$
 BEGIN
  IF (SELECT count(*) FROM public.velora_submission_cases WHERE source_record_id='90000000-0000-0000-0000-000000000001') <> 2 THEN
@@ -93,7 +93,25 @@ VALUES
  '10000000-0000-0000-0000-000000000001',
  '[{"entity_type":"submission_case","entity_id":"40000000-0000-0000-0000-000000000001"}]');
 
+-- All existing task rows are owned by member A; two tasks deliberately reference
+-- member B's own application/case to prove linked-record ownership is not task ownership.
+UPDATE public.automation_jobs SET created_by='20000000-0000-0000-0000-000000000001';
+INSERT INTO public.job_applications(id,organization_id,created_by,status,execution_state)
+VALUES('30000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',
+ '20000000-0000-0000-0000-000000000002','Ready for review','ready');
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,source_table,source_record_id,title)
+VALUES('40000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001',
+ '20000000-0000-0000-0000-000000000002','draft','job','job_applications',
+ '90000000-0000-0000-0000-000000000003','Member B own case');
+INSERT INTO public.automation_jobs(id,task_family,status,locked_by,created_by,organization_id,input_refs)
+VALUES
+ ('90000000-0000-0000-0000-000000000001','application_submission','running','worker-e','20000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000001','[{"entity_type":"job_application","entity_id":"30000000-0000-0000-0000-000000000002"}]'),
+ ('a0000000-0000-0000-0000-000000000001','submission_execution','running','worker-f','20000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000001','[{"entity_type":"submission_case","entity_id":"40000000-0000-0000-0000-000000000005"}]');
+
 \ir ../supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql
+\ir ../supabase/migrations/20261228040000_bind_submission_report_to_task_creator.sql
 
 
 SET ROLE authenticated;
@@ -102,6 +120,8 @@ DO $test$
 BEGIN
   BEGIN PERFORM public.velora_heartbeat_browser_application_task('70000000-0000-0000-0000-000000000001','worker-c'); RAISE EXCEPTION 'non-owner refreshed browser task lease'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.velora_heartbeat_submission_task('80000000-0000-0000-0000-000000000001','worker-d'); RAISE EXCEPTION 'non-owner refreshed submission task lease'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.velora_report_browser_application_task('90000000-0000-0000-0000-000000000001','worker-e','{}'::jsonb,'filled'); RAISE EXCEPTION 'non-creator reported against a task linked to their own application'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.velora_report_submission_task('a0000000-0000-0000-0000-000000000001','worker-f','filled','{}'::jsonb); RAISE EXCEPTION 'non-creator reported against a task linked to their own case'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $test$;
 SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
 DO $test$
