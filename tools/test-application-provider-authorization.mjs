@@ -33,7 +33,7 @@ assert.match(migration, /Only trusted server-side verification may change route,
 assert.match(migration, /'submission_route_verified'[\s\S]*?'adapter_verification_evidence'/);
 assert.match(migration, /private\.guard_application_provider_attestations/);
 assert.match(migration, /current_user = 'velora_provider_attestor'/, "only the dedicated provider-attestor identity may issue provider evidence");
-assert.match(migration, /to_jsonb\\(NEW\\) - v_attestation_columns[\\s\\S]*to_jsonb\\(OLD\\) - v_attestation_columns/, "attestor cannot mutate non-attestation application columns");
+assert.ok(migration.includes("(to_jsonb(NEW) - v_attestation_columns) IS DISTINCT FROM") && migration.includes("(to_jsonb(OLD) - v_attestation_columns)"), "attestor cannot mutate non-attestation application columns");
 assert.match(sqlTest, /unrelated_custom_role_denied/, "an unrelated custom role must be rejected by the real migration trigger");
 assert.match(sqlTest, /issuer_cannot_mutate_application_content/, "the issuer must not mutate applicant content");
 assert.match(sqlTest, /UPDATE \\(submission_route_verified,adapter_verified,verified_submission_url,portal_provider,adapter_verification_evidence\\)/, "test issuer is granted only attestation-column updates");
