@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) return json({ error: "Your session is invalid or expired. Sign in again." }, 401, origin);
 
-  let body: { task?: string; organization_id?: string; web_search?: boolean; stage?: string };
+  let body: { task?: string; organization_id?: string; web_search?: boolean; stage?: string; opportunity_id?: string; include_capability_evidence?: boolean };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON request." }, 400, origin); }
   const task = String(body.task || "").trim();
   const organizationId = String(body.organization_id || "");
@@ -123,11 +123,11 @@ Deno.serve(async (req) => {
   let result: ProviderResult | null = null;
   let groqError = "";
   if (Deno.env.get("GROQ_API_KEY")) {
-    try { result = await runGroq(system, task); }
+    try { result = await runGroq(system, taskForModel); }
     catch (error) { groqError = String((error as Error).message || error).slice(0, 400); }
   }
   if (!result) {
-    try { result = await runGemini(system, task); }
+    try { result = await runGemini(system, taskForModel); }
     catch (error) {
       const geminiError = String((error as Error).message || error).slice(0, 400);
       return json({
