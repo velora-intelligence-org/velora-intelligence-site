@@ -149,7 +149,7 @@ select set_config('request.jwt.claim.sub', :'user_id', false);
 do $legacy_evidence_fails_closed$
 begin
   if private.provider_attestations_active(
-    'job_application', :'browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'job_application', '33333333-3333-4333-8333-333333333333'::uuid, '22222222-2222-4222-8222-222222222222'::uuid, '11111111-1111-4111-8111-111111111111'::uuid,
     'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
   ) then
     raise exception 'FAIL: legacy mutable JSON was treated as append-only provider provenance';
@@ -172,19 +172,19 @@ set role authenticated;
 do $active_attestations$
 begin
   if public.velora_check_provider_attestations(
-    'job_application', :'browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'job_application', '33333333-3333-4333-8333-333333333333'::uuid, '22222222-2222-4222-8222-222222222222'::uuid, '11111111-1111-4111-8111-111111111111'::uuid,
     'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
   ) is distinct from true then
     raise exception 'FAIL: exact, active append-only attestation set was rejected';
   end if;
   if public.velora_check_provider_attestations(
-    'job_application', :'browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'job_application', '33333333-3333-4333-8333-333333333333'::uuid, '22222222-2222-4222-8222-222222222222'::uuid, '11111111-1111-4111-8111-111111111111'::uuid,
     'lever','https://boards.greenhouse.io/example/jobs/1',true
   ) is distinct from false then
     raise exception 'FAIL: provider mismatch replay was accepted';
   end if;
   if public.velora_check_provider_attestations(
-    'job_application', :'second_browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'job_application', '66666666-6666-4666-8666-666666666666'::uuid, '22222222-2222-4222-8222-222222222222'::uuid, '11111111-1111-4111-8111-111111111111'::uuid,
     'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
   ) is distinct from false then
     raise exception 'FAIL: cross-subject attestation replay was accepted';
@@ -199,7 +199,7 @@ do $attestation_immutable$
 declare v_id uuid;
 begin
   select id into v_id from public.velora_provider_attestations
-  where subject_id=:'browser_app_id'::uuid and attestation_type='route';
+  where subject_id='33333333-3333-4333-8333-333333333333'::uuid and attestation_type='route';
   begin
     update public.velora_provider_attestations set exact_url='https://evil.example/collect'
     where id=v_id;
@@ -220,14 +220,14 @@ set role velora_provider_revoker;
 insert into public.velora_provider_attestation_revocations(attestation_id,revoked_by,reason)
 select id,'velora_provider_revoker','Provider permission evidence withdrawn for test'
 from public.velora_provider_attestations
-where subject_id=:'browser_app_id'::uuid and attestation_type='automation_permission';
+where subject_id='33333333-3333-4333-8333-333333333333'::uuid and attestation_type='automation_permission';
 reset role;
 
 set role authenticated;
 do $revoked_attestation_fails_closed$
 begin
   if public.velora_check_provider_attestations(
-    'job_application', :'browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'job_application', '33333333-3333-4333-8333-333333333333'::uuid, '22222222-2222-4222-8222-222222222222'::uuid, '11111111-1111-4111-8111-111111111111'::uuid,
     'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
   ) is distinct from false then
     raise exception 'FAIL: revoked provider permission remained active';
