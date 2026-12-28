@@ -54,6 +54,19 @@ grant insert on public.velora_provider_attestations to velora_provider_attestor;
 grant insert on public.velora_provider_attestation_revocations to velora_provider_revoker;
 grant select on public.velora_provider_attestations,public.velora_provider_attestation_revocations to velora_provider_attestor,velora_provider_revoker;
 
+create policy velora_provider_attestations_issuer_read
+  on public.velora_provider_attestations for select
+  to velora_provider_attestor,velora_provider_revoker using (true);
+create policy velora_provider_attestations_issuer_insert
+  on public.velora_provider_attestations for insert
+  to velora_provider_attestor with check (true);
+create policy velora_provider_revocations_issuer_read
+  on public.velora_provider_attestation_revocations for select
+  to velora_provider_attestor,velora_provider_revoker using (true);
+create policy velora_provider_revocations_issuer_insert
+  on public.velora_provider_attestation_revocations for insert
+  to velora_provider_revoker with check (true);
+
 create or replace function private.guard_provider_attestation_append_only()
 returns trigger language plpgsql set search_path=''
 as $guard$
