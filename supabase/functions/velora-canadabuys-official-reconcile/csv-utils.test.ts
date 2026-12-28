@@ -68,7 +68,7 @@ Deno.test("rejects misleading or non-HTTPS notice URL authorities",()=>{
   ["https://evil.example/notice",null]
  ];
  for(const [url,expected] of cases){
-  const csv=['"title","referenceNumber","tenderStatus","noticeURL"', '"Notice","REF-1","Open","'+url+'"'].join("\\n");
+  const csv=['"title","referenceNumber","tenderStatus","noticeURL"', '"Notice","REF-1","Open","'+url+'"'].join("\n");
   assertEquals(parseCanadaBuysCsv(csv).records[0].url,expected,url);
  }
 });
