@@ -34,4 +34,8 @@ assert.match(etenders, /eligibility_verified:\s*false, current_open_status_verif
 assert.match(etenders, /review_required:\s*true/);
 assert.match(etenders, /ignoreDuplicates:\s*true/);
 assert.match(etenders, /coverage_scope:\s*"single_country"/);
+assert.match(etenders, /fetchOcdsJson\(url\)/);
+assert.match(etenders, /completionError/);
+assert.match(etenders, /failureRecordError/);
+assert.match(etenders, /registryError/);
 console.log("Deployed opportunity worker parity contracts passed.");
