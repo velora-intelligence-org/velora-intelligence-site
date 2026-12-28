@@ -142,6 +142,140 @@ $legacy_guard$;
 
 \ir ../supabase/migrations/20261227234000_enforce_application_provider_authorization.sql
 
+\ir ../supabase/migrations/20261228010000_append_only_provider_attestations.sql
+
+-- The append-only ledger is authoritative; legacy mutable JSON alone is not.
+select set_config('request.jwt.claim.sub', :'user_id', false);
+do $legacy_evidence_fails_closed$
+begin
+  if private.provider_attestations_active(
+    'job_application', :'browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
+  ) then
+    raise exception 'FAIL: legacy mutable JSON was treated as append-only provider provenance';
+  end if;
+end;
+$legacy_evidence_fails_closed$;
+
+-- Issue three independently typed attestations for the exact application,
+-- workspace, owner, provider and URL. The issuer cannot revise or delete them.
+set role velora_provider_attestor;
+insert into public.velora_provider_attestations
+(subject_type,subject_id,organization_id,owner_id,provider_key,exact_url,attestation_type,evidence,evidence_reference,issuer_principal,expires_at)
+values
+('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','route','{"verification":"official_route_review","result":"verified"}','https://boards.greenhouse.io/example/jobs/1','velora_provider_attestor',now()+interval '10 days'),
+('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','adapter_test','{"test_result":"passed","adapter_version":"test-fixture"}','test-run:provider-attestor-boundary','velora_provider_attestor',now()+interval '10 days'),
+('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','automation_permission','{"permission":"explicit_provider_authorization","result":"permitted"}','https://www.greenhouse.io/terms','velora_provider_attestor',now()+interval '10 days');
+reset role;
+
+set role authenticated;
+do $active_attestations$
+begin
+  if public.velora_check_provider_attestations(
+    'job_application', :'browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
+  ) is distinct from true then
+    raise exception 'FAIL: exact, active append-only attestation set was rejected';
+  end if;
+  if public.velora_check_provider_attestations(
+    'job_application', :'browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'lever','https://boards.greenhouse.io/example/jobs/1',true
+  ) is distinct from false then
+    raise exception 'FAIL: provider mismatch replay was accepted';
+  end if;
+  if public.velora_check_provider_attestations(
+    'job_application', :'second_browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
+  ) is distinct from false then
+    raise exception 'FAIL: cross-subject attestation replay was accepted';
+  end if;
+end;
+$active_attestations$;
+reset role;
+
+-- The issuer cannot rewrite or delete an issued assertion.
+set role velora_provider_attestor;
+do $attestation_immutable$
+declare v_id uuid;
+begin
+  select id into v_id from public.velora_provider_attestations
+  where subject_id=:'browser_app_id'::uuid and attestation_type='route';
+  begin
+    update public.velora_provider_attestations set exact_url='https://evil.example/collect'
+    where id=v_id;
+    raise exception 'FAIL: attestation UPDATE unexpectedly succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.velora_provider_attestations where id=v_id;
+    raise exception 'FAIL: attestation DELETE unexpectedly succeeded';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$attestation_immutable$;
+reset role;
+
+-- Revocation is a separate append-only event and immediately invalidates claims.
+set role velora_provider_revoker;
+insert into public.velora_provider_attestation_revocations(attestation_id,revoked_by,reason)
+select id,'velora_provider_revoker','Provider permission evidence withdrawn for test'
+from public.velora_provider_attestations
+where subject_id=:'browser_app_id'::uuid and attestation_type='automation_permission';
+reset role;
+
+set role authenticated;
+do $revoked_attestation_fails_closed$
+begin
+  if public.velora_check_provider_attestations(
+    'job_application', :'browser_app_id'::uuid, :'organization_id'::uuid, :'user_id'::uuid,
+    'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
+  ) is distinct from false then
+    raise exception 'FAIL: revoked provider permission remained active';
+  end if;
+end;
+$revoked_attestation_fails_closed$;
+reset role;
+
+-- A revocation after queue creation blocks the transactional claim transition.
+insert into public.automation_jobs(
+  organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+  requires_human_approval,idempotency_key,task_family
+) values (
+  :'organization_id',:'user_id','application_draft','Append-only claim guard','Must be blocked after revocation',
+  jsonb_build_array(jsonb_build_object('entity_type','job_application','entity_id',:'browser_app_id')),
+  '{"execution_state":"queued"}','queued',70,false,'append-only-claim-revoked-fixture','application_submission'
+);
+do $claim_rejected_after_revocation$
+begin
+  begin
+    update public.automation_jobs
+    set status='running',output='{"execution_state":"claimed"}'::jsonb
+    where idempotency_key='append-only-claim-revoked-fixture';
+    raise exception 'FAIL: revoked attestation passed the claim trigger';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$claim_rejected_after_revocation$;
+
+-- Re-issuance is a new row, never an edit to the revoked record.
+set role velora_provider_attestor;
+insert into public.velora_provider_attestations
+(subject_type,subject_id,organization_id,owner_id,provider_key,exact_url,attestation_type,evidence,evidence_reference,issuer_principal,expires_at)
+values
+('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','automation_permission','{"permission":"new_explicit_provider_authorization","result":"permitted"}','https://www.greenhouse.io/terms','velora_provider_attestor',now()+interval '10 days');
+reset role;
+
+update public.automation_jobs
+set status='running',output='{"execution_state":"claimed"}'::jsonb
+where idempotency_key='append-only-claim-revoked-fixture';
+do $claim_accepted_with_new_attestation$
+begin
+  if (select status from public.automation_jobs where idempotency_key='append-only-claim-revoked-fixture') <> 'running' then
+    raise exception 'FAIL: fresh append-only evidence did not permit the guarded claim';
+  end if;
+end;
+$claim_accepted_with_new_attestation$;
+
 -- Trigger identity must remain the invoking database role, never its owner.
 DO $provider_guard_invoker_context$
 BEGIN
