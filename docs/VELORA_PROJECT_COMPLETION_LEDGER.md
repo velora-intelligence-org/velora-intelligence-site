@@ -494,3 +494,14 @@ Production remains **NOT READY**. No production migration, Edge Function deploym
 1. Treat #148's exact-head CI as passed, but keep it blocked on the production append-only attestation design, real provider issuer/credential isolation, staging validation, and independent security review.
 2. Reconcile the 54 open PRs into one dependency-aware inventory; do not merge overlapping reservation chains (#149/#154/#155 versus #156) together.
 3. Continue per-PR exact-head CI, source-rights and migration provenance review without applying changes to production.
+
+
+## Follow-up exact-head refresh — 28 December 2026, 11:25 WAT
+
+- PR #148 advanced after the previous ledger commit to `9e175dcc566f9bf4d09841598b41fd339d54b1df`. Exact-head source validation run `52273995649` and browser-worker run `52273995745` both completed successfully. Both Vercel status contexts still fail at the Hobby build-rate limit.
+- PR #148 remains open, unmerged and non-draft; GitHub reports mergeable=true. The `velora-security-reviewers` team remains requested, but the review list and inline review-thread list are empty.
+- Current PR description and `docs/PROVIDER_ATTESTATION_TRUST_BOUNDARY.md` explicitly retain the remaining release blockers: no independent provider-specific issuer/runtime, no isolated credential custody, no staging re-issuance path, and no production append-only issuance/revocation ledger. The disposable role-boundary test is not production schema proof. The migration still grants scoped UPDATE on the protected attestation columns to the dedicated attestor role; claim predicates still evaluate mutable JSON fields.
+- The latest commit on PR #145's ledger branch is `46715e76f71f680ee4570699e069fed1b89996af`; GitHub PR metadata reports mergeable=false. No workflow run was present for that exact docs-only commit when checked. Both Vercel contexts fail at the Hobby build-rate limit. No merge attempted.
+- No production action, credential provisioning, deployment, queue mutation, live submission, external outreach, payment change, paid upgrade, or merge was performed.
+
+**Disposition:** #148 exact-head CI is green but production authorization remains fail-closed and not releasable. Independent review and a production-equivalent append-only attestation/issuer design are still mandatory.
