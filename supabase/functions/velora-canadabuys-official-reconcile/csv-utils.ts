@@ -12,7 +12,7 @@ function findColumn(headers:string[],patterns:RegExp[]){return headers.findIndex
 function value(row:string[],i:number){return i>=0?String(row[i]||"").trim():"";}
 function officialNoticeUrl(raw:string):string|null {
   if(!raw)return null;
-  try { const url=new URL(raw); return url.protocol==="https:"&&url.hostname.toLowerCase()==="canadabuys.canada.ca" ? url.toString() : null; }
+  try { const url=new URL(raw); return url.protocol==="https:"&&url.hostname.toLowerCase()==="canadabuys.canada.ca"&&!url.username&&!url.password ? url.toString() : null; }
   catch { return null; }
 }
 
