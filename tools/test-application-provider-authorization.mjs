@@ -11,8 +11,8 @@ const edge = readFileSync("supabase/functions/velora-automation-approval/index.t
 const preparer = readFileSync("supabase/functions/velora-application-preparer/index.ts", "utf8");
 
 
-assert.match(appendOnlyMigration, /CREATE TABLE IF NOT EXISTS public\.velora_provider_attestations/);
-assert.match(appendOnlyMigration, /CREATE TABLE IF NOT EXISTS public\.velora_provider_attestation_revocations/);
+assert.match(appendOnlyMigration, /create table if not exists public\.velora_provider_attestations/);
+assert.match(appendOnlyMigration, /create table if not exists public\.velora_provider_attestation_revocations/);
 assert.match(appendOnlyMigration, /Provider attestations and revocations are append-only/);
 assert.match(appendOnlyMigration, /current_user <> 'velora_provider_attestor'/);
 assert.match(appendOnlyMigration, /current_user <> 'velora_provider_revoker'/);
