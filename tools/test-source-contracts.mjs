@@ -454,3 +454,15 @@ check("scheduled application preparation checks a service-role-only profile gate
 
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
+
+
+const canadaBuysTriState = read("supabase/migrations/20261228223000_canadabuys_current_status_tristate.sql");
+check("CanadaBuys reconciliation preserves tri-state current status and clears stale deadlines", () => {
+  assert.match(canadaBuysTriState, /WHEN incoming\.is_open IS TRUE THEN 'verified_open'/);
+  assert.match(canadaBuysTriState, /WHEN incoming\.is_open IS FALSE THEN 'verified_not_open'/);
+  assert.match(canadaBuysTriState, /ELSE 'unverified'/);
+  assert.match(canadaBuysTriState, /deadline_at = incoming\.deadline_at/);
+  assert.match(canadaBuysTriState, /'inconclusive_status_or_deadline'/);
+  assert.match(canadaBuysTriState, /REVOKE ALL ON FUNCTION/);
+  assert.match(canadaBuysTriState, /GRANT EXECUTE ON FUNCTION[\s\S]*TO service_role/);
+});
