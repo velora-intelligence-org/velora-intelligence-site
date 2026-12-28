@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
   pull_request:
-    branches: [main, fix/scheduled-source-rights-preflight, fix/atomic-source-ingestion-reservations, fix/source-rights-field-scope-alignment]
+    branches: [main, fix/scheduled-source-rights-preflight, fix/atomic-source-ingestion-reservations, fix/source-rights-field-scope-alignment, fix/source-rights-field-scope-alignment-rebased]
   workflow_dispatch:
 permissions:
   contents: read
@@ -125,6 +125,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Test scheduled source-rights preflight contracts
         run: node tools/test-scheduled-source-rights-preflight.mjs
+      - name: Test Grants.gov exact identity and current-status evaluator
+        run: node --test tools/test-grantsgov-current-status.mjs
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
