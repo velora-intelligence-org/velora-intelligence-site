@@ -457,7 +457,7 @@ DECLARE
   ];
 BEGIN
   -- Fail closed for every principal except the explicitly designated role.
-  -- This migration does not create that role or provision credentials.
+  -- This migration creates only a locked NOLOGIN role; it does not create a login, credential, membership, or issuer runtime.
   IF TG_OP='INSERT' THEN
     IF v_is_provider_attestor THEN
       RAISE insufficient_privilege USING MESSAGE='Provider attestors may update attestations only; they cannot create application records';
