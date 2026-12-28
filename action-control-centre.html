@@ -83,6 +83,8 @@ async function loadCommercialPipeline(){
  for(const c of contracts||[]){const item=document.createElement('article');item.className='item';const title=document.createElement('strong');title.textContent=c.contract_title;const status=document.createElement('span');status.className='pill';status.textContent=c.status;const meta=document.createElement('p');meta.className='small muted';meta.textContent=[c.counterparty_name,c.currency_code+' '+Number(c.contract_value).toLocaleString(),'Received: '+c.currency_code+' '+Number(c.amount_received||0).toLocaleString()].join(' · ');item.append(title,status,meta);root.append(item);}
 }
 async function loadTenderReadiness(){
+ const root=$('tender-readiness');
+ try {
  const {data,error}=await db.from('sector_opportunities').select('id,title,buyer_or_counterparty,deadline_at,source_name,source_url,source_verified,current_status_verification,current_status_checked_at,eligibility_status,submission_route,submission_url,canada_buys_notice_url').eq('organization_id',orgId).ilike('source_name','%CanadaBuys%').eq('current_status_verification','verified_open').order('current_status_checked_at',{ascending:false}).limit(25);
  if(error)throw error;
  const rows=data||[], assessed=rows.map(x=>({opportunity:x,result:assessTenderReadiness(x)}));
@@ -96,6 +98,7 @@ async function loadTenderReadiness(){
  if(x.canada_buys_notice_url&&/^https:\/\/canadabuys\.canada\.ca\//i.test(x.canada_buys_notice_url)){const link=document.createElement('a');link.href=x.canada_buys_notice_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open tender-specific CanadaBuys notice';item.append(link);}if(x.source_url&&/^https:\/\//i.test(x.source_url)){const link=document.createElement('a');link.href=x.source_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open dataset provenance';item.append(link);}
  root.append(item);
  }
+ } catch(error) { root.textContent='Tender notice details are not available yet. Confirm the CanadaBuys notice-link migration is applied and the workspace can read the new field. '+(error?.message||''); }
 }
 async function refresh(){await Promise.all([loadCommercialPipeline(),loadTenderReadiness(),loadPolicy(),loadQueue(),loadConnectors(),loadNegotiations(),loadGmailConnection()]);}
 async function setDecision(x,status){if(!owner)return;const {error}=await db.from('velora_action_requests').update({status,approved_by:status==='approved'?session.user.id:null,approved_at:status==='approved'?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq('id',x.id).eq('organization_id',orgId);if(error){say(error.message,true);return;}say(status==='approved'?'Approved for the next controlled step. No external action was executed.':'Action rejected.');await refresh();}
