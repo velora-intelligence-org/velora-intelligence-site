@@ -133,6 +133,7 @@ $legacy_queue_fail_closed$;
 -- Mirror the table grants available to Supabase service_role in the isolated fixture.
 GRANT SELECT, UPDATE ON public.job_applications, public.velora_submission_cases TO service_role;
 GRANT SELECT, UPDATE ON public.automation_jobs TO service_role;
+GRANT SELECT, UPDATE ON public.automation_jobs TO service_role;
 
 -- Only the trusted database role can issue route and adapter attestations.
 SET ROLE service_role;
