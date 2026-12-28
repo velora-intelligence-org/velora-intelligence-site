@@ -456,7 +456,7 @@ check("scheduled application preparation checks a service-role-only profile gate
 check("opportunity geography provenance keeps issuer, project location and applicant eligibility separate", () => {
   const geography = read("supabase/migrations/20261228020000_opportunity_geography_provenance.sql");
   for (const table of ["public.opportunities", "public.sector_opportunities"]) {
-    assert.match(geography, new RegExp("alter table " + table.replace(".", "\\\\.") + "[\\\\s\\\\S]*?source_country_raw text"));
+    assert.ok(geography.includes("alter table " + table + "\\n  add column if not exists source_country_raw text"));
   }
   for (const field of ["source_country_raw", "source_country_field", "issuer_jurisdiction_iso2", "opportunity_location_iso2", "opportunity_geography_scope", "eligible_countries_source_text", "eligibility_evidence_excerpt", "eligibility_checked_at"]) {
     assert.match(geography, new RegExp("add column if not exists " + field));
