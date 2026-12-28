@@ -65,6 +65,15 @@ jobs:
         run: |
           createdb -h localhost -U postgres opportunity_verification_test
           psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
+      - name: Test submission-case approval and claim trust boundary
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres submission_case_approval_test
+          psql -h localhost -U postgres -d submission_case_approval_test -v ON_ERROR_STOP=1 -f supabase/tests/submission_case_approval_claim_test.sql
 
   validate-source:
     runs-on: ubuntu-latest
@@ -114,6 +123,8 @@ jobs:
         run: node --test tools/test-opportunity-verification-write-guards.mjs
       - name: Test browser assistant permissions and submission safety
         run: node --test tools/test-browser-extension.mjs
+      - name: Test submission-case approval RPC and claim contract
+        run: node --test tools/test-submission-case-approval-contract.mjs
       - name: Test safe application message extraction
         run: node --test tools/test-application-package.mjs
       - name: Test global country-sector coverage seed
