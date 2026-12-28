@@ -457,6 +457,7 @@ COMMENT ON ROLE velora_provider_attestor_login IS
 CREATE OR REPLACE FUNCTION private.guard_application_provider_attestations()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY INVOKER
 SET search_path=''
 AS $guard$
 DECLARE
