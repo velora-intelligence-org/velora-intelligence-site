@@ -133,7 +133,7 @@ export default {
     rows.push({
      organization_id:ORG_ID,created_by:null,sector:c.sector,
      opportunity_type:"World Bank-financed procurement notice",
-     title:title.slice(0,240),buyer_or_counterparty:buyer,country,
+     title:title.slice(0,240),buyer_or_counterparty:buyer,country:null,
      source_country_raw:countryRaw==null?null:typeof countryRaw === "string" ? countryRaw : JSON.stringify(countryRaw),
      source_country_field:countryField,
      opportunity_location_name:country,
