@@ -201,3 +201,10 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 ### Deployment and release boundary
 - Vercel primary project `velora-intelligence-site` still reports `live:false`; its latest deployment is `CANCELED`. SSO protection remains enabled for non-custom domains. No new deployment or promotion was attempted.
 - No production migration, Edge Function deployment, cron change, queue mutation, live submission, external email, payment request, paid upgrade or PR merge was performed. Release remains **NOT READY** pending independent review, branch dependency sequence, trusted provider verification, staged migration/rollback evidence and a successful exact-SHA production deployment.
+
+
+### Follow-up correction — exact-head verification and superseded stacks
+- PR #155 exact head `effc152d15f50b5204e049690887061226156726` passed all five workflow jobs in run `52240262599`; it remains a draft, read-only evaluator prototype. The superseded PR #152 was closed after preserving its pure evaluator and tests in #155.
+- PR #151 was closed as superseded by PR #154. The synchronized #154 branch contains the four source-scope files, is based on the latest #149 head with zero divergence, and passed all five jobs in run `52239880344`.
+- This completion-ledger refresh itself, PR #145 head `096974009631b9f910b2b2df6b44b39b5d0fcbdc`, passed all five jobs in run `52240359581`.
+- These branch consolidations remove stale review targets only; they do not authorize production migrations, source activation, provider attestation, submissions, payments or deployment.
