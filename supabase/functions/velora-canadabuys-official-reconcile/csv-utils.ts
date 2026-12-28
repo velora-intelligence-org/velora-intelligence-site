@@ -56,7 +56,7 @@ export function reconcileExistingRecords(existing:ExistingOpportunity[],records:
     if(!match){titleMismatches++;continue;}
     const deadlineAt=parseCanadaBuysDeadline(match.deadline);
     const deadlineMs=deadlineAt?Date.parse(deadlineAt):Number.NaN;
-    const normalizedStatus=match.status.normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase();
+    const normalizedStatus=normalizeTitle(match.status);
     const openStatus=normalizedStatus==="open"||normalizedStatus==="ouvert";
     const closedStatuses=new Set(["closed","ferme","cancelled","canceled","annule","awarded","withdrawn","terminated","expired"]);
     const isOpen: boolean|null = openStatus
