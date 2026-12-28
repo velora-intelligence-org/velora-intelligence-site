@@ -348,3 +348,12 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - PR #145 ledger head `4c2553279357110de1115ffd4c11b04e642ded03` completed all five jobs successfully in run `52266117335`. This appended ledger update creates a new head and must receive its own exact-head CI.
 - PR #156 remains a separate, divergent source-reservation candidate: compared with #149 it is 8 commits ahead and 16 behind from merge base `239b89a2f6ccc65093b0585fb34f5c69a017d4d8`. Do not merge both implementations or treat them as interchangeable without reconciliation.
 - No PR merged; no production migration, role/credential creation, function deployment, cron/queue mutation, source activation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
+
+
+## Exact-head CI refresh — 28 December 2026 (provider-route denial regression)
+
+- PR #148 current head is `1c9ad828ae7b19c4078e3ebdf8422a938b16f26b`. Browser-worker validation run `52267479968` passed. Source-validation run `52267479985` failed in PostgreSQL step `Test provider-bound application claims and atomic owner approval`.
+- The failing assertion is the authenticated application owner's attempt to set `job_applications.submission_route_verified=true`. The update affected one row instead of raising `insufficient_privilege`. The preceding owner-authored adapter-permission JSON mutation was rejected, but the route-flag mutation was not. This is a real unresolved authorization-test failure; do not waive or weaken it.
+- PR comment `8146278197` records the exact-head failure and requires diagnosis of trigger execution/identity plus a regression proving the route flag cannot be self-verified. The PR remains open and unmerged.
+- PR #145 ledger head `7ffe242a50623a627532110a1aad9cc1be357496` completed all five source-validation jobs successfully in run `52266759726`. This confirms the documentation change only; it does not imply production readiness.
+- No production migration, issuer credential/runtime provisioning, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
