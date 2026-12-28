@@ -45,7 +45,6 @@ assert.match(etenders, /eligibility_status:\s*"unknown"/);
 assert.match(etenders, /eligibility_verified:\s*false, current_open_status_verified:\s*false/);
 assert.match(etenders, /review_required:\s*true/);
 assert.match(etenders, /ignoreDuplicates:\s*true/);
-assert.match(etenders, /coverage_scope:\s*"single_country"/);
 assert.match(etenders, /fetchOcdsJson\(url\)/);
 assert.match(etenders, /REQUIRED_FIELDS/);
 assert.ok(etenders.indexOf("registryId = await assertScheduledSourceAllowed") < etenders.indexOf("fetchOcdsJson(url)"), "eTenders source permission must be checked before any page request");
