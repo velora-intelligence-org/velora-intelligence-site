@@ -298,6 +298,11 @@ GRANT USAGE ON SCHEMA public TO velora_unrelated_worker_test;
 GRANT SELECT (id) ON public.job_applications TO velora_unrelated_worker_test;
 GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url,portal_provider,adapter_verification_evidence)
   ON public.job_applications TO velora_unrelated_worker_test;
+-- Let the negative test reach the trigger; otherwise RLS can silently update zero rows.
+CREATE POLICY provider_attestor_test_unrelated_worker_select ON public.job_applications
+  FOR SELECT TO velora_unrelated_worker_test USING (true);
+CREATE POLICY provider_attestor_test_unrelated_worker_update ON public.job_applications
+  FOR UPDATE TO velora_unrelated_worker_test USING (true) WITH CHECK (true);
 SET ROLE velora_unrelated_worker_test;
 DO $unrelated_custom_role_denied$
 BEGIN
@@ -310,6 +315,8 @@ BEGIN
 END;
 $unrelated_custom_role_denied$;
 RESET ROLE;
+DROP POLICY provider_attestor_test_unrelated_worker_select ON public.job_applications;
+DROP POLICY provider_attestor_test_unrelated_worker_update ON public.job_applications;
 
 GRANT SELECT (id,created_by,organization_id) ON public.job_applications,public.velora_submission_cases TO authenticated;
 GRANT UPDATE ON public.job_applications,public.velora_submission_cases TO authenticated;
