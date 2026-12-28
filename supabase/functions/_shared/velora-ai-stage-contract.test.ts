@@ -2,6 +2,7 @@ import {
   buildVeloraAiSystemPrompt,
   normalizeVeloraAiStage,
   VELORA_AI_STAGES,
+  isSafeVeloraTaskArtifactPath,
 } from "./velora-ai-stage-contract.ts";
 
 Deno.test("all seven lifecycle stages have distinct operating instructions", () => {
@@ -68,4 +69,13 @@ Deno.test("qualification does not promote planned portfolio entries into past pe
   const qualify = buildVeloraAiSystemPrompt("qualify");
   if (!qualify.includes("planned or in-progress portfolio entries")) throw new Error("Portfolio work status must be respected");
   if (!qualify.includes("evidence URL alone does not prove the claim")) throw new Error("Evidence URL must not be treated as proof");
+});
+
+Deno.test("task-artifact path validation is workspace-scoped and rejects traversal", () => {
+  const org = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
+  if (!isSafeVeloraTaskArtifactPath(org, org + "/proposal.md")) throw new Error("Expected a workspace-scoped Markdown artifact to be allowed");
+  if (!isSafeVeloraTaskArtifactPath(org, org + "/evidence/notes.txt")) throw new Error("Expected a nested text artifact to be allowed");
+  if (isSafeVeloraTaskArtifactPath(org, "other-org/proposal.md")) throw new Error("Cross-workspace path must be rejected");
+  if (isSafeVeloraTaskArtifactPath(org, org + "/../private.txt")) throw new Error("Path traversal must be rejected");
+  if (isSafeVeloraTaskArtifactPath(org, org + "/scan.pdf")) throw new Error("Binary/PDF artifacts are not supported in this increment");
 });
