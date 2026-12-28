@@ -52,4 +52,12 @@ assert.match(preparer, /requires_human_approval: true/);
 assert.match(preparer, /official_email_route_verified: true/);
 assert.ok(preparer.indexOf('supabase.from("velora_action_requests").upsert') > preparer.indexOf("const officialEmailRouteVerified ="), "email action must remain behind the official-route evidence gate");
 
+
+const browserClaim = migration.split("create or replace function public.velora_claim_browser_application_tasks")[1]?.split("$function$;")[0] || "";
+const submissionClaim = migration.split("create or replace function public.velora_claim_submission_tasks")[1]?.split("$function$;")[0] || "";
+for (const [name, body] of [["browser", browserClaim], ["submission", submissionClaim]]) {
+  assert.match(body, /adapter_tested_at[\\s\\S]*?<=now\\(\\)/, name + " claim must reject future adapter attestations");
+  assert.match(body, /automation_permission,checked_at[\\s\\S]*?<=now\\(\\)/, name + " claim must reject future provider-permission attestations");
+}
+
 console.log("Application provider authorization and atomic owner-approval contracts passed.");
