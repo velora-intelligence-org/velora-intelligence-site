@@ -52,3 +52,8 @@ verify_jwt = true
 
 [functions.velora-action-dispatcher]
 verify_jwt = true
+
+# This legacy endpoint verifies the owner JWT inside the handler; platform JWT
+# validation is disabled on the deployed function and must not be changed without review.
+[functions.velora-referral-revenue-engine]
+verify_jwt = false
