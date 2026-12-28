@@ -38,6 +38,7 @@ const submissionEvidence = read("supabase/migrations/20261220160000_evidence_bac
 const submissionHandoffGuard = read("supabase/migrations/20261220170000_require_completed_handoff_for_submitted.sql");
 const globalOperations = read("global-operations-health.html");
 const preparationMetricsMigration = read("supabase/migrations/20261223142000_velora_preparation_metrics_rpc.sql");
+const sourceRunRecorderRevocation = read("supabase/migrations/20261228030000_revoke_untrusted_sector_source_run_recorder.sql");
 const worldBankSearchFunction = read("supabase/functions/worldbank-discovery/index.ts");
 const tedSearchFunction = read("supabase/functions/market-discovery/index.ts");
 const globalSweep = read("global-opportunity-sweep.html");
@@ -450,6 +451,12 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /set search_path to ''/i);
   assert.match(preparationGateMigration, /revoke all on function public\.velora_application_preparation_is_enabled\(\) from public, anon, authenticated/i);
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
+});
+
+check("untrusted source-run recorder is not executable by API roles", () => {
+  assert.match(sourceRunRecorderRevocation, /revoke all on function public\\.record_sector_source_run\\([\\s\\S]*?\\) from public, anon, authenticated/i);
+  assert.match(sourceRunRecorderRevocation, /caller-supplied run status\\/counts are not trusted importer evidence/i);
+  assert.doesNotMatch(sourceRunRecorderRevocation, /grant execute on function public\\.record_sector_source_run/i);
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
