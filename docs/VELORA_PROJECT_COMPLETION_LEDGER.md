@@ -431,3 +431,15 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - On the latest ledger head before this entry, `b4249f2ba4d2e5a00b3cd576baa5d9c809db15fd`, `velora-intelligence-site` reports success while `velora-intelligence-site-org` reports failure. No claim is made that a preview or production deployment was generated from this ledger commit; no paid upgrade was attempted.
 - The ledger commit's new Actions run was not yet visible at the time of this check. Do not claim its CI passed until an exact-head run appears and completes.
 - No merge, production migration/deployment, live application submission, external email, payment or paid upgrade occurred. Production remains **NOT READY**.
+
+
+## Exact-head verification and refreshed release blockers — 28 December 2026
+
+- PR #148 has advanced since the previous ledger entry. Current head is `c0c8db7f181ea1b894b89e00e5368068f0a7c044`. Source-validation run `52272341866` completed successfully with all five jobs passing: source validation, PostgreSQL migration/integration, Shopify migration, Vault runtime and OAuth E2E. Browser-worker run `52272341998` also passed. PostgreSQL explicitly exercised the isolated provider-attestor identity and immutable issuance boundary.
+- PR #148 is open, non-draft and unmerged; mergeable is currently reported true. `velora-security-reviewers` is requested, but no review submissions or inline review threads are recorded. This does not constitute independent review or production issuer provisioning.
+- PR #148 Vercel status contexts currently both fail with the Hobby build-rate-limit upgrade URL. No successful preview deployment is established and no paid upgrade was attempted.
+- PR #145 current head `9a865c2814413abbb7f86e8b32c911d5947c66dc` passed all five source-validation jobs in run `52271998404`, including PostgreSQL, Shopify migration, Vault runtime and OAuth E2E. Its two Vercel status contexts currently fail with the same Hobby build-rate-limit blocker.
+- PR #153 exact head `7768a7e726c84a3fa333b9bd9ec7955653003240` passed all five jobs in run `52260682807`, including the Paystack-bound receipt verification tests. This prevents untrusted user-submitted referral evidence from being treated as collected revenue; no live payment or collected revenue is thereby established.
+- PR #154 (`6f9178c...`), #155 (`effc152...`) and #156 (`a4895b8...`) retain their previously recorded five-job exact-head CI passes. #149→#154→#155 remains a linear dependency chain; #156 remains a separate current-preflight candidate and must not be merged alongside the original chain.
+- No independent security review is recorded for the security/source-rights/payment-sensitive PRs. CI success is not reviewer approval, production schema validation, source-rights approval or deployment evidence.
+- No PR was merged; no production migration, Edge Function deployment, source activation, queue mutation, live application submission, external email, payment or paid upgrade occurred. Production remains **NOT READY**.
