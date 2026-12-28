@@ -423,3 +423,11 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - PR #145 latest head `4375bc32e12e26c0d4d759d3c312d1c15c913c2e`: source-validation run `52271599060` completed successfully with all five jobs passing, including PostgreSQL migration tests, Shopify migration, Vault runtime and OAuth E2E.
 - Source-rights dependency ancestry remains #149 → #154 → #155; #156 is divergent and must not be combined without explicit reconciliation. No PR was merged.
 - No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY** pending independent reviews, source-rights/provider evidence controls, staged migration and rollback, deployment and live operational validation.
+
+
+## Vercel check refresh — 28 December 2026
+
+- On PR #148 head `7b9d1005790677620c65334dcac6b409bdfd87b3`, both Vercel project checks currently report failure with the Hobby build-rate-limit upgrade URL. GitHub Actions source validation and browser-worker validation remain successful; this Vercel failure is an external build-capacity/account-plan blocker, not a passing preview deployment.
+- On the latest ledger head before this entry, `b4249f2ba4d2e5a00b3cd576baa5d9c809db15fd`, `velora-intelligence-site` reports success while `velora-intelligence-site-org` reports failure. No claim is made that a preview or production deployment was generated from this ledger commit; no paid upgrade was attempted.
+- The ledger commit's new Actions run was not yet visible at the time of this check. Do not claim its CI passed until an exact-head run appears and completes.
+- No merge, production migration/deployment, live application submission, external email, payment or paid upgrade occurred. Production remains **NOT READY**.
