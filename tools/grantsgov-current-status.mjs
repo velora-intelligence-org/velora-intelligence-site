@@ -61,6 +61,7 @@ export function evaluateGrantsGovStatus({ stored, detail, searchHits, checkedAt 
   if (!GRANTSGOV_STATUSES.includes(status)) return unverified("status_missing_or_unsupported");
   const checked = Date.parse(checkedAt);
   if (!Number.isFinite(checked)) return unverified("invalid_check_time");
+  if (!isGrantsGovEvidenceFresh(checkedAt)) return unverified("stale_or_future_check_time");
 
   if (status === "posted") {
     return { verification: "verified_open", isOpen: true, status, reason: "exact_identity_match", checkedAt: new Date(checked).toISOString() };
