@@ -217,3 +217,8 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - PR #146 runs `52167139662` and `52167139676` passed; PR #153 run `52237189497` passed; PR #149 run `52236463939` passed; PR #150 run `52167581623` passed; PR #119 runs `52168466803`, `52168466754` and `52168466761` passed. These are evidence for the recorded heads only; all security review, staging, ancestry and production safeguards remain in force.
 - PR #154/#155 base/head comparison was refreshed separately; do not merge a child based only on a green CI badge. Confirm exact base ancestry, independent review and ordered release dependencies before any merge.
 - No production migration, deployment, Edge Function activation, cron change, queue mutation, application submission, external email, payment, paid upgrade or PR merge was performed. Release remains **NOT READY**.
+
+
+## Ledger exact-head CI completion — 28 December 2026
+- Ledger branch head `ceb9167ded4bc9921f8c0c5c9f2de800cbc4fc90` completed workflow run `52251715438` successfully; all five jobs passed: source validation, PostgreSQL migration tests, Shopify migration, Shopify Vault runtime, and Shopify OAuth end-to-end callback/Vault persistence checks.
+- This verifies the documentation commit's CI only. It does not merge the PR, authorize any dependent PR, or change the NOT READY production decision.
