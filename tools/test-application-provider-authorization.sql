@@ -135,36 +135,36 @@ GRANT SELECT, UPDATE ON public.job_applications, public.velora_submission_cases 
 GRANT SELECT, UPDATE ON public.automation_jobs TO service_role;
 GRANT SELECT, UPDATE ON public.automation_jobs TO service_role;
 
--- Only the trusted database role can issue route and adapter attestations.
-SET ROLE service_role;
-UPDATE public.job_applications
-SET submission_route_verified=true,
-    adapter_verified=true,
-    adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Trusted isolated test fixture with explicit provider permission evidence.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb
-WHERE id=:'browser_app_id';
-UPDATE public.velora_submission_cases
-SET submission_route_verified=true,
-    adapter_verified=true,
-    adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Trusted isolated test fixture with explicit provider permission evidence.","terms_clause":"Automated submission is permitted for approved integrations."}}'::jsonb
-WHERE id=:'submission_case_id';
+-- A generic service_role is not a provider-specific verifier. It must not
+-- mint route, adapter or provider-permission attestations. Until a dedicated
+-- trusted issuer exists, all such applications remain unclaimable.
+GRANT SELECT, UPDATE ON public.job_applications, public.velora_submission_cases TO service_role;
+GRANT SELECT, UPDATE ON public.automation_jobs TO service_role;
 
--- In this isolated test only, emulate the trusted verifier's subsequent
--- attestation and release of the ordinary job task after the fixture evidence
--- has been issued. Production requires a real trusted issuance workflow.
-UPDATE public.automation_jobs
-SET status='queued',
-    requires_human_approval=false,
-    approval_reason=NULL,
-    output=coalesce(output,'{}'::jsonb)||jsonb_build_object(
-      'execution_state','queued',
-      'submission_allowed',true
-    )
-WHERE task_family='application_submission'
-  AND idempotency_key='application-execution:'||:'browser_app_id';
+SET ROLE service_role;
+DO $service_role_cannot_self_attest$
+BEGIN
+  BEGIN
+    UPDATE public.job_applications
+    SET submission_route_verified=true,
+        adapter_verified=true,
+        adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Caller-authored assertion without trusted provider provenance.","terms_clause":"Automated submission is permitted."}}'::jsonb
+    WHERE id=:'browser_app_id';
+    RAISE EXCEPTION 'Generic service_role unexpectedly minted provider evidence';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF EXISTS (SELECT 1 FROM public.job_applications
+             WHERE id=:'browser_app_id' AND
+               (submission_route_verified IS TRUE OR adapter_verified IS TRUE
+                OR coalesce(adapter_verification_evidence,'{}'::jsonb)<>'{}'::jsonb)) THEN
+    RAISE EXCEPTION 'Untrusted service_role evidence persisted';
+  END IF;
+END;
+$service_role_cannot_self_attest$;
 RESET ROLE;
 
 
-GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO authenticated;
+GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO authenticated;,public.velora_submission_cases TO authenticated;
 GRANT UPDATE ON public.job_applications,public.velora_submission_cases TO authenticated;
 GRANT INSERT ON public.velora_submission_cases TO authenticated;
 GRANT USAGE ON SCHEMA auth TO authenticated;
@@ -244,8 +244,9 @@ do $$
 declare v_count integer;
 begin
   if (select count(*) from public.automation_jobs where task_family='application_submission'
-      and status='queued' and requires_human_approval=false) <> 1 then
-    raise exception 'Verified routine application was not released from per-application approval';
+      and status='waiting_human' and requires_human_approval=true
+      and output->>'submission_allowed'='false') <> 1 then
+    raise exception 'Application without trusted provider provenance was not held at a fail-closed checkpoint';
   end if;
   if (select count(*) from public.automation_jobs where task_family='submission_execution'
       and status='waiting_human' and requires_human_approval=true) <> 1 then
@@ -254,7 +255,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
   perform set_config('request.jwt.claim.role', 'authenticated', false);
   select count(*) into v_count from public.velora_claim_browser_application_tasks('test-worker-0001',1);
-  if v_count <> 1 then raise exception 'Verified routine application was not claimable without per-application approval'; end if;
+  if v_count <> 0 then raise exception 'Application without trusted provider provenance was claimable'; end if;
   select count(*) into v_count from public.velora_claim_submission_tasks('test-worker-0002',1);
   if v_count <> 0 then raise exception 'Submission queue claimed an unapproved task'; end if;
   if (select count(*) from public.automation_jobs where task_family='submission_execution' and status='waiting_human' and requires_human_approval=true) <> 1 then
@@ -286,7 +287,7 @@ DECLARE v_count integer;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
   SELECT count(*) INTO v_count FROM public.velora_claim_submission_tasks('test-worker-0003',1);
-  IF v_count <> 1 THEN RAISE EXCEPTION 'Owner-approved, provider-authorized case was not claimable'; END IF;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Owner approval bypassed missing trusted provider provenance'; END IF;
 END;
 $claim_after_approval$;
 
