@@ -595,3 +595,13 @@ This addendum is part of the documentation-only ledger branch. Its new commit mu
 
 - PR #153 head `322ab8f01b3984b5e5a5e346a62972d533418fdb` workflow `52275737288` subsequently completed successfully with all five jobs passed: source validation, PostgreSQL migration tests, Shopify migration, Shopify Vault runtime, and Shopify OAuth E2E.
 - This does not establish a live Paystack settlement or collected revenue. The last production revenue-ledger read-only audit returned zero rows. No migration, function deployment, payment request, order mutation, or revenue write was performed.
+
+
+## Follow-up CI and source-reservation reconciliation — 28 December 2026
+
+- Ledger commit `cebd958dada44e8a2e07133e3f8b7387c61f8438` completed workflow `52275961990` successfully. All five jobs passed: source validation, PostgreSQL migration tests, Shopify migration validation, Shopify Vault runtime validation, and Shopify OAuth E2E. PR #145 remains open and unmerged; this is CI evidence, not a deployment.
+- PR #149 and draft PR #156 both contain the exact same atomic reservation migration blob `fc46f56e11cbc3b552d6dcbe39eb8473c3936566` at `supabase/migrations/20261227234500_atomic_source_ingestion_reservations.sql`. They are not equivalent branch histories: comparing PR #149 head `53e8d9bbea4e8556c7fedfa642309a4a748f118d` to PR #156 head `a4895b89124d371dbe4e4aea574bfa8f1826f7bb` reports diverged histories (8 commits ahead, 16 behind; merge base `239b89a2f6ccc65093b0585fb34f5c69a017d4d8`), with additional CI/preflight and concurrency-test changes on #156. Do not merge both branches or replay the migration twice. Keep #149 as the existing non-draft migration candidate and #156 as a review-only alternative until an independent review chooses one consolidated path.
+- PR #154 remains stacked directly on #149, and PR #155 remains stacked directly on #154. Their dependency order must be preserved during any future review/rebase; no merge or migration application is authorized by this ledger entry.
+- PR #148 remains open and unmerged; its protected application fields still rely on mutable evidence JSON rather than a production append-only attestation/revocation ledger. The independent security review and trusted issuer/evidence controls remain outstanding.
+- The open-PR inventory remains 54. This is not a complete per-PR disposition.
+- No production schema, scheduler, deployment, provider credential, email, application, payment, or paid-plan state was changed.
