@@ -27,6 +27,9 @@ assert.match(status, /normalize\(matched\.title\) === normalize\(record\.title\)
 assert.match(status, /sourceStatus === "posted" && datesInRange && dateOrderValid/);
 assert.match(status, /sourceStatus === "forecasted"/);
 assert.match(status, /\.eq\("current_status_verification", "unverified"\)/);
+assert.match(status, /const writeFailures = outcomes\.filter\(\(x\) => x\.outcome === "write_failed"\)\.length/);
+assert.match(status, /ok: writeFailures === 0/);
+assert.match(status, /write_failures: writeFailures/);
 
 assert.match(etenders, /source_verified:\s*false/);
 assert.match(etenders, /eligibility_status:\s*"unknown"/);
