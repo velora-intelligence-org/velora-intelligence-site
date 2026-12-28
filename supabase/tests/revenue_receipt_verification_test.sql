@@ -44,6 +44,8 @@ create table public.global_revenue_ledger (
   verified_by uuid,
   updated_at timestamptz
 );
+create unique index global_revenue_ledger_org_store_order_uidx
+  on public.global_revenue_ledger(organization_id,store_order_id);
 \ir ../migrations/20261227235900_require_independent_receipt_verification.sql
 create trigger guard_global_revenue_verification
 before insert or update on public.global_revenue_ledger
@@ -171,10 +173,26 @@ where title='Reported Paystack order receipt'
   and payment_reference='VELORA-0123456789ABCDEF0123456789ABCDEF'
   and amount=100
   and currency_code='USD';
+-- A duplicate provider event must not replace an already-verified receipt.
+insert into public.global_revenue_ledger(
+  organization_id, created_by, entry_type, title, amount, currency_code, status,
+  payment_reference, evidence_notes, store_order_id
+) values (
+  '11111111-1111-4111-8111-111111111111',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'receipt', 'Duplicate Paystack event', 999, 'USD', 'verified',
+  'VELORA-0123456789ABCDEF0123456789ABCDEF',
+  '{"provider":"Paystack","verification":"server_to_server_success","paystack_domain":"live","transaction_id":12345,"amount_minor":10000,"amount_major":100,"currency":"USD"}',
+  '22222222-2222-4222-8222-222222222222'
+) on conflict (organization_id,store_order_id) do nothing;
+
 do $test$
 begin
   if not exists(select 1 from public.global_revenue_ledger where title='Paystack live receipt' and verified_by is null and verified_at is not null) then
     raise exception 'FAIL: valid Paystack receipt was not accepted';
+  end if;
+  if exists(select 1 from public.global_revenue_ledger where store_order_id='22222222-2222-4222-8222-222222222222' and (title <> 'Paystack live receipt' or amount <> 100)) then
+    raise exception 'FAIL: duplicate provider event changed verified receipt';
   end if;
   begin
     update public.global_revenue_ledger set amount=101 where title='Paystack live receipt';
