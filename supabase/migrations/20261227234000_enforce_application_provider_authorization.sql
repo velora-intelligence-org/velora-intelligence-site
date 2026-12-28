@@ -497,6 +497,11 @@ REVOKE ALL ON FUNCTION private.guard_application_provider_attestations() FROM PU
 -- The dedicated issuer is not an RLS bypass role. Give it narrowly scoped
 -- read access to route/provider metadata and column-level updates only.
 GRANT USAGE ON SCHEMA public TO velora_provider_attestor;
+-- The existing personal-record trigger calls Supabase Auth helpers as the
+-- invoking database role. Grant only the helper access required by that guard.
+GRANT USAGE ON SCHEMA auth TO velora_provider_attestor;
+GRANT EXECUTE ON FUNCTION auth.role() TO velora_provider_attestor;
+GRANT EXECUTE ON FUNCTION auth.uid() TO velora_provider_attestor;
 GRANT SELECT (
   id,organization_id,created_by,role_title,portal_provider,source_opportunity_id,
   opportunity_id,status,application_route,submission_route_verified,
