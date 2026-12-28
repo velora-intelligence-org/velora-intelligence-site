@@ -96,26 +96,20 @@ begin
 end
 $test$;
 
--- A different workspace owner/admin cannot change evidence and approve it
--- in the same action; they can approve the unchanged reported record.
+-- A different workspace owner/admin also cannot convert user-submitted
+-- evidence into collected revenue; only provider-confirmed settlement qualifies.
 select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', false);
 do $test$
 begin
   begin
-    update public.global_revenue_ledger set status='verified', amount=101
+    update public.global_revenue_ledger set status='verified'
     where title='Reported referral receipt';
-    raise exception 'FAIL: reviewer changed evidence while approving';
+    raise exception 'FAIL: workspace reviewer self-certified reported payment evidence';
   exception when others then
-    if sqlerrm not like '%cannot change the reported payment evidence%' then raise; end if;
+    if sqlerrm not like '%provider-confirmed settlement is required%' then raise; end if;
   end;
-end
-$test$;
-update public.global_revenue_ledger set status='verified'
-where title='Reported referral receipt';
-do $test$
-begin
-  if not exists(select 1 from public.global_revenue_ledger where title='Reported referral receipt' and verified_by='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' and verified_at is not null) then
-    raise exception 'FAIL: independent reviewer verification was not recorded';
+  if not exists(select 1 from public.global_revenue_ledger where title='Reported referral receipt' and status='reported' and verified_by is null and verified_at is null) then
+    raise exception 'FAIL: reported receipt was changed by a reviewer';
   end if;
 end
 $test$;
