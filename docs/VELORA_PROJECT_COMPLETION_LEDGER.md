@@ -375,3 +375,12 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - Previous PR #148 head `13e5962521419fd16e983a3917dc91f01b2c9e5f` had a passing browser-worker run `52269853634` and failed PostgreSQL source-validation run `52269853739` at the post-approval missing-provenance assertion.
 - PR #145 ledger commit `b2eafd69e716a30613737cc7a0a03fdbb1ca10bc` passed all five source-validation jobs in run `52269604657`.
 - No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
+
+
+## Provider-attestor cleanup and test delimiter correction — 28 December 2026
+
+- PR #148 head before the latest correction was `c369d63ad60a36bf7394d7fbfd926338b1e45038`. Browser-worker run `52270535679` passed. Source-validation run `52270535661` passed source validation; Shopify jobs were still in progress at the last refresh; PostgreSQL failed in the SQL test harness at line 466 with syntax error near `$`.
+- The preceding failure from run `52270421446` is now understood: the test attempted to clear synthetic provider attestations as the migration-owner identity after the guard trigger had been installed. The trigger correctly denied it. The current test uses `SET ROLE velora_provider_attestor` for this synthetic cleanup; the CI output confirmed both application and submission-case cleanup updates succeeded. This does not provision or authorize any production issuer.
+- A separate malformed anonymous block delimiter (`DO $` instead of `DO $$`) was fixed in test-only commit `394c77c7f777199a70a8f5130c9acf60fbfa33dc`. PR comment `8146449741` records the diagnosis. Exact-head CI for this commit is pending.
+- PR #145 ledger head `e2a396b24322fc87297a4b9ac4d1dd2ce6d4cc07` passed all five source-validation jobs in run `52270449854`.
+- No production migration, deployment, queue mutation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
