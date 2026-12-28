@@ -31,7 +31,7 @@ create table provider_attestor_test.attestations (
 );
 alter table provider_attestor_test.attestations enable row level security;
 revoke all on table provider_attestor_test.attestations from public, velora_attestor_test_service_role;
-grant insert on table provider_attestor_test.attestations to velora_attestor_test_issuer;
+grant insert, update, delete on table provider_attestor_test.attestations to velora_attestor_test_issuer;
 create policy provider_attestor_fixture_insert
   on provider_attestor_test.attestations
   for insert to velora_attestor_test_issuer with check (true);
