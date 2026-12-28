@@ -1,6 +1,7 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { extractCvText } from "./pdf-extraction.ts";
 import { shouldUseGeminiCvFallback } from "./provider-routing.ts";
+import { clampPreparationBatchSize, clampPreparationConcurrency, mapWithConcurrency } from "../_shared/velora-preparation-concurrency.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
@@ -33,7 +34,8 @@ export default {
     const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
     if (!groqKey && !geminiKey) return json({ error: "No AI provider is configured." }, 503);
     const body = await req.json().catch(() => ({}));
-    const batch = Math.max(1, Math.min(1, Number(body.batch_size) || 1));
+    const batch = clampPreparationBatchSize(body.batch_size);
+    const concurrency = clampPreparationConcurrency(Deno.env.get("VELORA_APPLICATION_PREPARATION_CONCURRENCY"));
     const worker = "scheduled-" + crypto.randomUUID();
     const { data: jobs, error: claimErr } = await db.rpc("velora_claim_application_preparation_jobs", {
       p_limit: batch, p_worker: worker
@@ -172,10 +174,10 @@ EVIDENCE: ${String(opp.evidence_excerpt || "").slice(0,1200)}`;
           retry_at: retryAt, attempt, queue_update_error: failErr?.message || null };
       }
     };
-    const results = await Promise.all(claimed.map(processJob));
+    const results = await mapWithConcurrency(claimed, concurrency, processJob);
     const preparedCount = results.filter(x => x.status === "prepared").length;
     const retryScheduled = results.filter(x => x.status === "retry_scheduled").length;
-    return json({ ok: true, worker, claimed: claimed.length, prepared: preparedCount, retry_scheduled: retryScheduled,
+    return json({ ok: true, worker, claimed: claimed.length, batch_size: batch, concurrency, prepared: preparedCount, retry_scheduled: retryScheduled,
       failed: results.filter(x => x.status === "failed").length, waiting_for_source_verification: results.filter(x => x.status === "waiting_for_source_verification").length, results,
       note: "Draft preparation only. Provider errors are monitored and retried with capped backoff. No external forms, emails, or applications were submitted." });
   })
