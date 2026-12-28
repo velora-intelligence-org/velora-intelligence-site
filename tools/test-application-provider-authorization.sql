@@ -207,6 +207,21 @@ values
 ('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','route','{"verification":"official_route_review","result":"verified"}','https://boards.greenhouse.io/example/jobs/1','velora_provider_attestor',now()+interval '10 days'),
 ('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','adapter_test','{"test_result":"passed","adapter_version":"test-fixture"}','test-run:provider-attestor-boundary','velora_provider_attestor',now()+interval '10 days'),
 ('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','automation_permission','{"permission":"explicit_provider_authorization","result":"permitted"}','https://www.greenhouse.io/terms','velora_provider_attestor',now()+interval '10 days');
+update public.job_applications set
+  application_route='Permitted browser workflow',submission_route_verified=true,
+  verified_submission_url='https://boards.greenhouse.io/example/jobs/1',portal_provider='greenhouse',
+  adapter_verified=true,
+  adapter_verification_evidence=jsonb_build_object(
+    'provider_key','greenhouse','tested_submission_url','https://boards.greenhouse.io/example/jobs/1',
+    'adapter_test_result','passed','adapter_tested_at',now(),
+    'automation_permission',jsonb_build_object(
+      'provider_key','greenhouse','verified_submission_url','https://boards.greenhouse.io/example/jobs/1',
+      'status','permitted','terms_url','https://www.greenhouse.io/terms','checked_at',now(),
+      'permission_basis','Official provider terms explicitly permit automated application submission for this provider.',
+      'terms_clause','Automated submission is permitted for approved integrations.'
+    )
+  )
+where id=:'browser_app_id';
 reset role;
 
 set role service_role;
@@ -401,6 +416,20 @@ insert into public.velora_provider_attestations
 values
 ('submission_case','44444444-4444-4444-8444-444444444444','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','greenhouse','https://boards.greenhouse.io/example/jobs/1','route','{"verification":"official_route_review","result":"verified"}','https://boards.greenhouse.io/example/jobs/1','velora_provider_attestor',now()+interval '10 days'),
 ('submission_case','44444444-4444-4444-8444-444444444444','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','greenhouse','https://boards.greenhouse.io/example/jobs/1','adapter_test','{"test_result":"passed","adapter_version":"test-fixture"}','test-run:submission-case','velora_provider_attestor',now()+interval '10 days');
+update public.velora_submission_cases set
+  submission_route_verified=true,verified_submission_url='https://boards.greenhouse.io/example/jobs/1',
+  portal_provider='greenhouse',adapter_verified=true,
+  adapter_verification_evidence=jsonb_build_object(
+    'provider_key','greenhouse','tested_submission_url','https://boards.greenhouse.io/example/jobs/1',
+    'adapter_test_result','passed','adapter_tested_at',now(),
+    'automation_permission',jsonb_build_object(
+      'provider_key','greenhouse','verified_submission_url','https://boards.greenhouse.io/example/jobs/1',
+      'status','permitted','terms_url','https://www.greenhouse.io/terms','checked_at',now(),
+      'permission_basis','Official provider terms explicitly permit automated application submission for this provider.',
+      'terms_clause','Automated submission is permitted for approved integrations.'
+    )
+  )
+where id='44444444-4444-4444-8444-444444444444';
 reset role;
 
 set role authenticated;
