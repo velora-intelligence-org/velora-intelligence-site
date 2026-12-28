@@ -1,11 +1,18 @@
 import { fetchOcdsJson } from "../_shared/ocds-fetch.ts";
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed, recordScheduledSourcePreflightFailure } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API = "https://ocds-api.etenders.gov.za/api/OCDSReleases";
 const SOURCE = "South Africa National Treasury eTenders OCDS API";
-const TERMS_URL = "https://data.etenders.gov.za/Home/LearnMore";
 const SOURCE_URL = API;
+const REQUIRED_FIELDS = [
+  "ocid", "id", "initiationType", "date", "tender.title", "tender.description",
+  "tender.tenderPeriod.endDate", "buyer.name", "tender.procuringEntity.name",
+  "tender.procurementMethod", "tender.procurementMethodDetails", "tender.mainProcurementCategory",
+  "tender.documents.url", "tender.documents.title", "tender.documents.description",
+  "tender.value.amount", "tender.value.currency", "links.next"
+];
 
 function textValue(v: unknown): string {
   if (v == null) return "";
@@ -50,9 +57,16 @@ export default {
     const date = now.slice(0, 10);
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
+    let registryId: string;
     try {
+      try {
+        registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, SOURCE_URL, REQUIRED_FIELDS);
+      } catch (preflightError) {
+        await recordScheduledSourcePreflightFailure(db, ORG_ID, SOURCE, "south_africa_etenders", SOURCE_URL, REQUIRED_FIELDS, preflightError);
+        return Response.json({ ok: false, blocked: true, error: "South Africa eTenders ingestion is blocked by source permissions; no external request was made." }, { status: 403 });
+      }
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
-        organization_id: ORG_ID, source_name: SOURCE, importer_key: "south_africa_etenders",
+        organization_id: ORG_ID, source_registry_id: registryId, source_name: SOURCE, importer_key: "south_africa_etenders",
         trigger_type: "scheduled", status: "running", idempotency_key: runKey,
         attempt_number: 1, started_at: now, created_by: null
       }).select("id").single();
@@ -154,18 +168,6 @@ export default {
         inserted += data?.length ?? 0;
       }
 
-      const { error: registryError } = await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID, created_by: null, sector: "public_sector",
-        source_name: SOURCE, source_type: "official_api", source_url: SOURCE_URL,
-        access_mode: "public_no_key", terms_url: TERMS_URL, enabled: true,
-        health_status: "healthy", rights_status: "open_data", coverage_scope: "single_country",
-        country_codes: ["ZA"], refresh_interval_minutes: 1440,
-        last_checked_at: now, last_success_at: now, last_error: null,
-        rate_limit_policy: "Daily sequential GET polling, PageSize=100, max 20 pages. Only current UTC publication date is queried. Honor 429/5xx with backoff and stop on 401/403. No bulk document downloads.",
-        notes: "Official South Africa National Treasury OCDS API. Daily current-date poll. Last verified run records page count, fetched releases, future-deadline tender candidates, inserts, and duplicates. Source records remain source_verified=false and eligibility_status=unknown; data represents only procurement shared with National Treasury and is not complete national coverage."
-      }, { onConflict: "organization_id,source_name,source_url" });
-      if (registryError) throw registryError;
-
       const { error: completionError } = await db.from("sector_source_runs").update({
         status: "succeeded", fetched_count: releases.length, candidate_count: rows.length,
         inserted_count: inserted, duplicate_count: Math.max(0, rows.length - inserted),
@@ -191,11 +193,6 @@ export default {
         }).eq("id", runId);
         if (failureRecordError) console.error("Could not persist failed source-run status:", failureRecordError.message);
       }
-      const { error: registryError } = await db.from("sector_source_registry").update({
-        enabled: false, health_status: "degraded", last_checked_at: now,
-        last_error: message.slice(0, 1000)
-      }).eq("organization_id", ORG_ID).eq("source_name", SOURCE).eq("source_url", SOURCE_URL);
-      if (registryError) console.error("Could not persist degraded source-registry status:", registryError.message);
       return Response.json({ ok: false, importer: "south_africa_etenders", error: message }, { status: 502 });
     }
   })
