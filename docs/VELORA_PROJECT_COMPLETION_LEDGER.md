@@ -540,3 +540,14 @@ This addendum is part of the documentation-only ledger branch. Its new commit mu
 - PR #153 remains open and unmerged at head `c5d0939c62825e123173073ccda25b891fc7ffb4`; exact-head source validation run `52274093466` passed. Both Vercel preview status contexts remain failed due to the Hobby build-rate limit. This does not establish payment settlement or revenue; the latest production ledger audit still showed zero rows.
 - The latest open-PR search returned 54 matching open PRs, but the search result is not a completed per-file disposition review. The full inventory and stacked branch dependencies remain outstanding.
 - No PR was merged; no production migration, Edge Function deployment, scheduler/queue mutation, live application submission, external outreach, payment mutation, email activation, Vercel promotion or paid upgrade was performed. Production remains **NOT READY**.
+
+
+
+## Completion-ledger exact-head CI confirmation — 28 December 2026, 18:05 WAT
+
+- The ledger commit `b17c913cc463124f841566988841446e86ead360` completed exact-head GitHub Actions run `52274979822`. All five jobs passed: `validate-source`, `validate-shopify-vault-runtime`, `postgres-migration-test`, `validate-shopify-oauth-e2e`, and `validate-shopify-migration`.
+- Both Vercel project status contexts remain failed with the Hobby build-rate-limit URL. GitHub Actions success is not a successful Vercel preview or deployment.
+- PR #145 remains open and unmerged. GitHub now reports mergeable=true; this metadata does not waive required review, deployment, or production-release gates.
+- PR #148 remains open at exact head `9e175dcc566f9bf4d09841598b41fd339d54b1df`; source and browser-worker runs `52273995649` and `52273995745` passed. A fresh review check returned zero submitted reviews and zero inline review threads; `velora-security-reviewers` remains requested. Production append-only provider-attestation issuance/revocation, trusted issuer runtime, credential custody, staging recovery and independent review remain release blockers.
+- PR #153 remains open at exact head `c5d0939c62825e123173073ccda25b891fc7ffb4`; source validation run `52274093466` passed. The prior production revenue ledger audit showed zero rows; no settlement or revenue is claimed.
+- No PR was merged; no production migration, Edge Function deployment, scheduler/queue mutation, live application submission, outreach, payment mutation, email activation, Vercel promotion, paid upgrade or FuelLinkAI-Project work was performed. Production remains **NOT READY**.
