@@ -32,6 +32,7 @@ assert.match(migration, /velora_decide_automation_job_approval/);
 assert.match(migration, /Only trusted server-side verification may change route, provider or adapter attestations/);
 assert.match(migration, /'submission_route_verified'[\s\S]*?'adapter_verification_evidence'/);
 assert.match(migration, /private\.guard_application_provider_attestations/);
+assert.match(migration, /\('anon','authenticated','service_role'\)/, "generic service_role must not mint provider attestations");
 assert.match(migration, /guard_job_application_provider_attestations/);
 assert.match(migration, /guard_submission_case_provider_attestations/);
 assert.match(migration, /Verified provider routes and adapter evidence are server-controlled attestations/);
