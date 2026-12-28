@@ -8,6 +8,8 @@ const reservationMigration = read("supabase/migrations/20261227234500_atomic_sou
 const reset = read("supabase/migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql");
 const health = read("supabase/functions/velora-source-registry-health-check/index.ts");
 const verifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
+const grantsgov = read("supabase/functions/velora-scheduled-grantsgov-discovery/index.ts");
+const grantsgovDetails = read("supabase/functions/velora-grantsgov-detail-enrichment/index.ts");
 const sqlTest = read("supabase/tests/opportunity_verification_write_guards_test.sql");
 
 const importers = [
@@ -66,6 +68,16 @@ for (const [name, path, beforeMarker] of importers) {
     name + " must not self-create, self-enable, or self-mark source health");
 }
 
+assert.match(grantsgov, /\["opportunity_id", "title", "agency", "open_date", "close_date"\]/);
+assert.doesNotMatch(grantsgov, /hit\.(?:oppStatus|alnist|number|docType)/);
+assert.doesNotMatch(grantsgov, /hit\.agencyCode/);
+assert.match(grantsgovDetails, /const DETAIL_SOURCE = "Grants\.gov Opportunity Detail API"/);
+assert.match(grantsgovDetails, /assertScheduledSourceAllowed\(db, ORG_ID, DETAIL_SOURCE, DETAIL_API, \[\.\.\.DETAIL_REQUIRED_FIELDS\]\)/);
+assert.doesNotMatch(grantsgovDetails, /assertScheduledSourceAllowed\(db, ORG_ID, SOURCE, "https:\/\/api\.grants\.gov\/v1\/api\/search2"/);
+assert.match(verifier, /select\("source_url,permitted_fields"\)/);
+assert.match(verifier, /\.eq\("enabled", true\)/);
+assert.match(verifier, /const verificationField = \["title", "notice_title", "notice-title", "tender"\]/);
+assert.doesNotMatch(verifier, /\["title", "source_url"\]/);
 assert.match(verifier, /assertScheduledSourceAllowed/);
 assert.match(verifier, /let sourceRegistryId = ""/);
 assert.match(verifier, /sourceRegistryId = await assertScheduledSourceAllowed/);
