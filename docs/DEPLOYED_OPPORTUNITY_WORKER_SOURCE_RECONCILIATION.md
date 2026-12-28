@@ -17,7 +17,7 @@ Captured from Supabase project `gecptrxvdjwdtlktmmry` on 28 Dec 2026 and restore
 
 ## Current production source-rights blockers
 
-- The Grants.gov search registry row currently permits `opportunity_id,title,agency,description,open_date,close_date,eligibility,funding_instrument,award_ceiling,award_floor,url`; the status reconciler also needs `number`, `oppStatus`, `openDate`, and `closeDate`. It records a blocked preflight and makes no request until the missing fields are approved.
+- The Grants.gov search registry row currently permits `opportunity_id,title,agency,description,open_date,close_date,eligibility,funding_instrument,award_ceiling,award_floor,url`; the status reconciler also needs the unapproved `number` and `oppStatus` fields; its date fields use the registry's normalized `open_date` and `close_date` names. It records a blocked preflight and makes no request until the missing fields are approved.
 - Production has no `Grants.gov Opportunity Detail API` registry row. The eligibility retry therefore records a blocked preflight and makes no detail request.
 - Production's South Africa National Treasury eTenders registry row has an empty `permitted_fields` array. The importer therefore records a blocked preflight and makes no request or registry mutation.
 
