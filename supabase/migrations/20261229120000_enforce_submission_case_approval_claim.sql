@@ -94,7 +94,16 @@ begin
    and j.organization_id in(select organization_id from public.organization_members where user_id=v_user)
    and j.available_at<=now() and j.attempts<j.max_attempts
    and c.status in ('queued','ready_for_review')
-   and j.requires_human_approval is true and j.approved_by=v_user and j.approved_at is not null
+   and j.requires_human_approval is true and j.approved_by is not null and j.approved_at is not null
+   and exists (
+     select 1 from public.organizations o
+     where o.id=j.organization_id
+       and (o.owner_id=j.approved_by or exists (
+         select 1 from public.organization_members approver
+         where approver.organization_id=o.id and approver.user_id=j.approved_by
+           and lower(coalesce(approver.role,'')) in ('owner','admin')
+       ))
+   )
    and j.status='queued' and coalesce(j.output->>'execution_state','') not in ('submitting','submission_unknown')
   order by j.priority desc,j.created_at for update of j skip locked limit v_limit
  ), claimed as (
