@@ -127,7 +127,7 @@ begin
   where a.subject_type=p_subject_type and a.subject_id=p_subject_id
     and a.organization_id=p_organization_id and a.owner_id=p_owner_id
     and lower(a.provider_key)=lower(p_provider_key) and a.exact_url=p_exact_url
-    and a.attestation_type='route' and a.issued_at<=now() and a.expires_at>now()
+    and a.attestation_type='route' and a.issued_at<=statement_timestamp() and a.expires_at>statement_timestamp()
     and not exists(select 1 from public.velora_provider_attestation_revocations r where r.attestation_id=a.id)
   order by a.issued_at desc limit 1 for update;
   if v_route is null then return false; end if;
@@ -141,7 +141,7 @@ begin
   where a.subject_type=p_subject_type and a.subject_id=p_subject_id
     and a.organization_id=p_organization_id and a.owner_id=p_owner_id
     and lower(a.provider_key)=lower(p_provider_key) and a.exact_url=p_exact_url
-    and a.attestation_type='adapter_test' and a.issued_at<=now() and a.expires_at>now()
+    and a.attestation_type='adapter_test' and a.issued_at<=statement_timestamp() and a.expires_at>statement_timestamp()
     and not exists(select 1 from public.velora_provider_attestation_revocations r where r.attestation_id=a.id)
   order by a.issued_at desc limit 1 for update;
   if v_adapter is null then return false; end if;
@@ -154,7 +154,7 @@ begin
     where a.subject_type=p_subject_type and a.subject_id=p_subject_id
       and a.organization_id=p_organization_id and a.owner_id=p_owner_id
       and lower(a.provider_key)=lower(p_provider_key) and a.exact_url=p_exact_url
-      and a.attestation_type='automation_permission' and a.issued_at<=now() and a.expires_at>now()
+      and a.attestation_type='automation_permission' and a.issued_at<=statement_timestamp() and a.expires_at>statement_timestamp()
       and not exists(select 1 from public.velora_provider_attestation_revocations r where r.attestation_id=a.id)
     order by a.issued_at desc limit 1 for update;
     if v_permission is null then return false; end if;
