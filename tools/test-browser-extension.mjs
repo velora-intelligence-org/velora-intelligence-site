@@ -105,6 +105,12 @@ test("browser execution requires a verified official HTTPS route and a prepared 
   assert.doesNotMatch(consolePage, /submission_route_verified\s*:\s*true|verified_submission_url\s*:\s*parsed\.href|portal_provider\s*:\s*provider\.value/);
   assert.match(consolePage, /https:/);
 });
+test("application package refuses to export personal documents to an unverified source URL", () => {
+  assert.match(packageEndpoint, /app\.submission_route_verified !== true/);
+  assert.match(packageEndpoint, /trusted verified official application route is required/);
+  assert.match(packageEndpoint, /new URL\(String\(app\.verified_submission_url\)\)/);
+  assert.doesNotMatch(packageEndpoint, /app\.verified_submission_url \|\| app\.source_url/);
+});
 test("application package includes private user-owned supporting documents", () => {
   assert.match(packageEndpoint, /supporting_document_ids/);
   assert.match(packageEndpoint, /velora-private-applications/);
