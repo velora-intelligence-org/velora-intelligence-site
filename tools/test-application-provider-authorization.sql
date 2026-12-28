@@ -147,6 +147,7 @@ $legacy_guard$;
 -- Deliberately grant broad test-only table privileges to prove the production
 -- triggers, not merely the grants/RLS, enforce issuer-only append semantics.
 grant insert,update,delete on public.velora_provider_attestations to service_role;
+grant select on public.velora_provider_attestations to service_role;
 grant update,delete on public.velora_provider_attestations to velora_provider_attestor;
 grant update,delete on public.velora_provider_attestation_revocations to velora_provider_revoker;
 create policy test_attestor_attestation_mutation
@@ -206,6 +207,26 @@ values
 ('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','route','{"verification":"official_route_review","result":"verified"}','https://boards.greenhouse.io/example/jobs/1','velora_provider_attestor',now()+interval '10 days'),
 ('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','adapter_test','{"test_result":"passed","adapter_version":"test-fixture"}','test-run:provider-attestor-boundary','velora_provider_attestor',now()+interval '10 days'),
 ('job_application',:'browser_app_id',:'organization_id',:'user_id','greenhouse','https://boards.greenhouse.io/example/jobs/1','automation_permission','{"permission":"explicit_provider_authorization","result":"permitted"}','https://www.greenhouse.io/terms','velora_provider_attestor',now()+interval '10 days');
+reset role;
+
+set role service_role;
+do $service_role_cannot_rewrite_append_only_evidence$
+declare v_id uuid;
+begin
+  select id into v_id from public.velora_provider_attestations
+  where subject_id='33333333-3333-4333-8333-333333333333'::uuid and attestation_type='route';
+  begin
+    update public.velora_provider_attestations set exact_url='https://evil.example/forged' where id=v_id;
+    raise exception 'FAIL: service_role rewrote append-only provider evidence';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.velora_provider_attestations where id=v_id;
+    raise exception 'FAIL: service_role deleted append-only provider evidence';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$service_role_cannot_rewrite_append_only_evidence$;
 reset role;
 
 set role authenticated;
