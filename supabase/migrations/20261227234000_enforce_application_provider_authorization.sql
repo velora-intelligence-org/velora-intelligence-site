@@ -470,16 +470,6 @@ BEGIN
   RETURN NEW;
 END;
 $guard$;
-DROP TRIGGER IF EXISTS guard_job_application_provider_attestations ON public.job_applications;
-CREATE TRIGGER guard_job_application_provider_attestations
-BEFORE INSERT OR UPDATE ON public.job_applications
-FOR EACH ROW EXECUTE FUNCTION private.guard_application_provider_attestations();
-
-DROP TRIGGER IF EXISTS guard_submission_case_provider_attestations ON public.velora_submission_cases;
-CREATE TRIGGER guard_submission_case_provider_attestations
-BEFORE INSERT OR UPDATE ON public.velora_submission_cases
-FOR EACH ROW EXECUTE FUNCTION private.guard_application_provider_attestations();
-
 REVOKE ALL ON FUNCTION private.guard_application_provider_attestations() FROM PUBLIC,anon,authenticated;
 
 -- Previously stored JSON attestations have no trusted provenance guarantee.
@@ -501,6 +491,18 @@ SET submission_route_verified=false,
 WHERE submission_route_verified IS TRUE
    OR adapter_verified IS TRUE
    OR coalesce(adapter_verification_evidence,'{}'::jsonb) <> '{}'::jsonb;
+
+-- Install the deny-by-default trigger only after the one-time migration cleanup.
+-- The cleanup above is migration-owner work, not an attestation issuance path.
+DROP TRIGGER IF EXISTS guard_job_application_provider_attestations ON public.job_applications;
+CREATE TRIGGER guard_job_application_provider_attestations
+BEFORE INSERT OR UPDATE ON public.job_applications
+FOR EACH ROW EXECUTE FUNCTION private.guard_application_provider_attestations();
+
+DROP TRIGGER IF EXISTS guard_submission_case_provider_attestations ON public.velora_submission_cases;
+CREATE TRIGGER guard_submission_case_provider_attestations
+BEFORE INSERT OR UPDATE ON public.velora_submission_cases
+FOR EACH ROW EXECUTE FUNCTION private.guard_application_provider_attestations();
 
 -- Legacy JSON evidence was used by the earlier reconciliation above. Once that
 -- evidence is invalidated, move every non-in-flight application task back to a
