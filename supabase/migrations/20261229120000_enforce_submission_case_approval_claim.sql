@@ -44,7 +44,7 @@ begin
      or v_case.submission_route_verified is not true or v_case.verified_submission_url is null then
     raise exception 'Submission case is no longer eligible for approval' using errcode='40001';
   end if;
-  v_case_snapshot_hash:=md5((to_jsonb(v_case)-array['status','execution_job_id','execution_report','execution_error','submitted_at','submission_reference','submission_evidence_url'])::text);
+  v_case_snapshot_hash:=encode(sha256(convert_to((to_jsonb(v_case)-array['status','execution_job_id','execution_report','execution_error','submitted_at','submission_reference','submission_evidence_url'])::text,'UTF8')),'hex');
   end if;
   select o.owner_id,m.role into v_owner_id,v_role
   from public.organizations o
@@ -144,7 +144,7 @@ begin
    and c.status in ('queued','ready_for_review')
    and (select count(*) from jsonb_array_elements(j.input_refs) x where x->>'entity_type'='submission_case')=1
    and j.output->>'approval_case_id'=c.id::text
-   and j.output->>'approval_case_snapshot_hash'=md5((to_jsonb(c)-array['status','execution_job_id','execution_report','execution_error','submitted_at','submission_reference','submission_evidence_url'])::text)
+   and j.output->>'approval_case_snapshot_hash'=encode(sha256(convert_to((to_jsonb(c)-array['status','execution_job_id','execution_report','execution_error','submitted_at','submission_reference','submission_evidence_url'])::text,'UTF8')),'hex')
    and j.requires_human_approval is true and j.approved_by is not null and j.approved_at is not null
    and exists (
      select 1 from public.organizations o
