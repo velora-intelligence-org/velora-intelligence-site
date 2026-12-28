@@ -420,8 +420,8 @@ begin
     raise exception 'Stale adapter test evidence was allowed to create an application task';
   end if;
   if (select count(*) from public.automation_jobs where task_family='submission_execution'
-      and status='running' and approved_at is not null) <> 1 then
-    raise exception 'Owner-approved submission task was not retained as a claimed task';
+      and status='queued' and approved_at is not null and requires_human_approval=true) <> 1 then
+    raise exception 'Owner-approved submission task was not retained as queued behind the provider-evidence gate';
   end if;
 end;
 $provider_mismatch_checks$;
