@@ -49,6 +49,19 @@ Deno.serve(async(req:Request)=>{
       .select("id,organization_id,role_title,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,adapter_verified,adapter_verification_evidence")
       .eq("id",ref.entity_id).eq("created_by",who.user.id).maybeSingle();
     if(appErr||!app) return json({error:"Claimed application is unavailable."},404,origin);
+    const {data:providerEvidenceActive,error:providerEvidenceError}=await db.rpc("velora_check_provider_attestations",{
+      p_subject_type:"job_application",p_subject_id:app.id,p_organization_id:app.organization_id,
+      p_owner_id:who.user.id,p_provider_key:app.portal_provider,p_exact_url:app.verified_submission_url,
+      p_require_permission:true
+    });
+    if(providerEvidenceError||providerEvidenceActive!==true){
+      const {error:blockError}=await db.rpc("velora_report_browser_application_task",{
+        p_job_id:job.id,p_worker_id:workerId,p_outcome:"blocked",
+        p_report:{reason:"Append-only provider attestations are missing, expired, mismatched or revoked. No private documents were released.",stage:"append_only_provider_attestation_revalidation"}
+      });
+      if(blockError)return json({error:"Provider attestation revalidation failed and the lease could not be safely released.",job_id:job.id,lease_released:false},500,origin);
+      return json({error:"Application is blocked: append-only provider attestations are not currently valid.",job_id:job.id,lease_released:true},409,origin);
+    }
     if(app.submission_route_verified!==true || !String(app.verified_submission_url||"").startsWith("https://")){
       await db.rpc("velora_report_browser_application_task",{
         p_job_id:job.id,p_worker_id:workerId,p_outcome:"blocked",
