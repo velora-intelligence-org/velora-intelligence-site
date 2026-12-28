@@ -252,6 +252,8 @@ end;
 $service_role_cannot_rewrite_append_only_evidence$;
 reset role;
 
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+select set_config('request.jwt.claim.role','authenticated',false);
 set role authenticated;
 do $active_attestations$
 begin
@@ -296,6 +298,8 @@ end;
 $active_attestations$;
 reset role;
 
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+select set_config('request.jwt.claim.role','authenticated',false);
 set role authenticated;
 do $append_only_browser_claim_succeeds$
 declare v_count integer;
@@ -363,6 +367,8 @@ end;
 $revocation_immutable$;
 reset role;
 
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+select set_config('request.jwt.claim.role','authenticated',false);
 set role authenticated;
 do $revoked_attestation_fails_closed$
 begin
@@ -450,6 +456,8 @@ update public.automation_jobs j set
 where j.task_family='submission_execution'
   and exists(select 1 from jsonb_array_elements(j.input_refs) x where x->>'entity_type'='submission_case' and x->>'entity_id'='44444444-4444-4444-8444-444444444444');
 
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+select set_config('request.jwt.claim.role','authenticated',false);
 set role authenticated;
 do $submission_case_attestations$
 begin
@@ -464,6 +472,8 @@ end;
 $submission_case_attestations$;
 reset role;
 
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+select set_config('request.jwt.claim.role','authenticated',false);
 set role authenticated;
 do $append_only_submission_case_claim_succeeds$
 declare v_count integer;
