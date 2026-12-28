@@ -37,7 +37,7 @@ assert.match(status, /sourceStatus === "posted" && datesInRange && dateOrderVali
 assert.match(status, /sourceStatus === "forecasted"/);
 assert.match(status, /\.eq\("current_status_verification", "unverified"\)/);
 assert.match(status, /const writeFailures = outcomes\.filter\(\(x\) => x\.outcome === "write_failed"\)\.length/);
-assert.match(status, /ok: writeFailures === 0/);
+assert.match(status, /ok: writeFailures === 0 && requestErrors === 0/);
 assert.match(status, /write_failures: writeFailures/);
 
 assert.match(etenders, /source_verified:\s*false/);
