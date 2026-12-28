@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import { manualReceiptStatus } from "../_shared/velora-revenue-evidence.ts";
+import { isTrustedPaystackReceipt, manualReceiptStatus } from "../_shared/velora-revenue-evidence.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
@@ -49,11 +49,12 @@ Deno.serve(async (req: Request) => {
       admin.from("global_revenue_ledger").select("id,amount,currency_code,payment_reference,evidence_url,verified_at,title,evidence_notes,store_order_id,verified_by").eq("organization_id", ORG_ID).eq("entry_type", "receipt").eq("status", "verified").not("store_order_id", "is", null).is("verified_by", null).like("evidence_notes", "%server_to_server_success%").order("verified_at", { ascending: false }).limit(100),
     ]);
     if (partners.error || prospects.error || deals.error || receipts.error) return reply(500, { error: "Could not load revenue dashboard.", detail: [partners.error, prospects.error, deals.error, receipts.error].find(Boolean)?.message });
+    const trustedReceipts = (receipts.data || []).filter(isTrustedPaystackReceipt);
     return reply(200, {
       ok: true,
       partner_programmes: partners.data || [],
-      totals: { partner_programmes: partners.data?.length || 0, prospects: prospects.count || 0, deals: deals.count || 0, verified_receipts: receipts.data?.length || 0 },
-      verified_receipts: receipts.data || [],
+      totals: { partner_programmes: partners.data?.length || 0, prospects: prospects.count || 0, deals: deals.count || 0, verified_receipts: trustedReceipts.length },
+      verified_receipts: trustedReceipts,
       accounting_rule: "Only verified receipts created by the server-side Paystack order verification path (linked store_order_id, null verified_by, and server_to_server_success evidence marker) are counted as collected revenue. Owner-entered references, URLs and receipt evidence remain reported, not verified.",
     });
   }
