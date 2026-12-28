@@ -42,7 +42,8 @@ insert into public.velora_submission_cases values(
 
 -- The isolated fixture mirrors the read access expected by the authenticated workspace UI.
 grant select,update on public.automation_jobs to authenticated;
-grant select on public.velora_submission_cases, public.automation_job_events to authenticated;
+grant select,update on public.velora_submission_cases to authenticated;
+grant select on public.automation_job_events to authenticated;
 grant select,update on public.automation_jobs to service_role;
 set role authenticated;
 select set_config('request.jwt.claim.role','authenticated',false);
@@ -142,6 +143,20 @@ do $approval$ declare j uuid; d jsonb; begin
  if (select count(*) from public.automation_job_events where job_id=j and event_type='approved')<>1 then
    raise exception 'FAIL: audit event missing'; end if;
 end $approval$;
+
+-- Editing the case after approval invalidates the approved snapshot until the exact
+-- approved case contents are restored or a fresh approval is recorded.
+update public.velora_submission_cases set title='Changed after approval'
+where id='22222222-2222-4222-8222-222222222222';
+do $changed_case$
+declare n integer;
+begin
+ select count(*) into n from public.velora_claim_submission_tasks('worker-changed-case-0001',1);
+ if n<>0 then raise exception 'FAIL: changed case was claimed using stale approval'; end if;
+end
+$changed_case$;
+update public.velora_submission_cases set title='Test case'
+where id='22222222-2222-4222-8222-222222222222';
 
 -- A once-valid approval is not sufficient after the approver loses owner/admin authority.
 reset role;
