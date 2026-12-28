@@ -236,7 +236,7 @@ export default {
     }).eq("id", runId);
     if (runUpdate.error) return Response.json({ ok: false, error: "Source run completion failed: " + runUpdate.error.message, run_id: runId }, { status: 502 });
     return Response.json({
-      ok: writeFailures === 0,
+      ok: writeFailures === 0 && requestErrors === 0,
       reconciler: "Grants.gov status reconciler",
       dry_run: dryRun,
       batch_size: batchSize,
@@ -245,6 +245,7 @@ export default {
       verified_not_open: outcomes.filter((x) => x.outcome === "verified_not_open").length,
       unverified: outcomes.filter((x) => x.outcome === "unverified").length,
       write_failures: writeFailures,
+      request_errors: requestErrors,
       started_at: startedAt,
       run_id: runId,
       outcomes
