@@ -192,6 +192,22 @@ RESET ROLE;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+DO $owner_can_create_generic_submission_draft$
+BEGIN
+  INSERT INTO public.velora_submission_cases(
+    id,organization_id,created_by,application_type,title,status,portal_provider,
+    submission_route_verified,adapter_verified,adapter_verification_evidence
+  ) VALUES (
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '22222222-2222-4222-8222-222222222222',
+    '11111111-1111-4111-8111-111111111111',
+    'job','Unverified draft','draft','generic',false,false,'{}'::jsonb
+  );
+EXCEPTION WHEN insufficient_privilege THEN
+  RAISE EXCEPTION 'Owner could not create a draft with the neutral generic provider placeholder';
+END;
+$owner_can_create_generic_submission_draft$;
+
 UPDATE public.job_applications SET tailored_cv_draft='Owner-updated truthful tailored draft'
 WHERE id='33333333-3333-4333-8333-333333333333';
 
