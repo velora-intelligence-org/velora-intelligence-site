@@ -108,8 +108,7 @@ Deno.serve(async (req: Request) => {
     const title = clean(body.title, 180);
     const paymentRef = clean(body.payment_reference, 180);
     const evidenceUrl = clean(body.evidence_url, 1000);
-    const isReceipt = type === "receipt";
-    if (isReceipt) {
+    if (type === "receipt") {
       return reply(409, {
         error: "Receipt creation is disabled until an independent Paystack verification record is available.",
         counted_as_collected: false
@@ -120,16 +119,16 @@ Deno.serve(async (req: Request) => {
       return reply(400, { error: "Valid revenue type, positive amount, ISO currency and title are required." });
     }
     if (isReceipt && (!paymentRef || !validUrl(evidenceUrl))) return reply(409, { error: "Collected revenue requires a payment reference and HTTPS payment evidence." });
-    const status = isReceipt ? "verified" : type === "invoice" ? "issued" : type === "commission_agreement" ? "agreed" : "forecast";
+    const status = type === "invoice" ? "issued" : type === "commission_agreement" ? "agreed" : "forecast";
     const { data, error } = await admin.from("global_revenue_ledger").insert({
       organization_id: ORG_ID, created_by: actor.id, entry_type: type, title,
       counterparty_name: clean(body.counterparty_name, 180) || null, amount, currency_code: currency,
       commission_rate: body.commission_rate == null ? null : Number(body.commission_rate),
       status, event_date: clean(body.event_date, 10) || new Date().toISOString().slice(0, 10),
       due_date: clean(body.due_date, 10) || null, invoice_reference: clean(body.invoice_reference, 180) || null,
-      payment_reference: isReceipt ? paymentRef : null, evidence_url: isReceipt ? evidenceUrl : null,
+      payment_reference: null, evidence_url: null,
       evidence_notes: clean(body.evidence_notes, 2000) || null, notes: clean(body.notes, 2000) || null,
-      verified_at: isReceipt ? new Date().toISOString() : null, verified_by: isReceipt ? actor.id : null,
+      verified_at: null, verified_by: null,
     }).select("id,entry_type,title,amount,currency_code,status,payment_reference,evidence_url,verified_at").single();
     if (error) return reply(400, { error: "Revenue event was not saved.", detail: error.message });
     return reply(201, { ok: true, revenue_event: data, counted_as_collected: isReceipt });
