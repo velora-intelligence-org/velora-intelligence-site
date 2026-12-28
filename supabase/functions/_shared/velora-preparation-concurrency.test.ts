@@ -33,3 +33,21 @@ Deno.test("bounded preparation mapper preserves result order and never exceeds c
   if (peak > 3 || peak < 2) throw new Error("Mapper did not respect the concurrency bound");
   if (results.join(",") !== "0,2,4,6,8,10,12") throw new Error("Mapper must preserve input order");
 });
+
+
+Deno.test("bounded mapper waits for every claimed item before surfacing a worker error", async () => {
+  const completed: number[] = [];
+  let caught = false;
+  try {
+    await mapWithConcurrency([0, 1, 2, 3], 2, async (item) => {
+      await Promise.resolve();
+      completed.push(item);
+      if (item === 1) throw new Error("expected test failure");
+      return item;
+    });
+  } catch (error) {
+    caught = String(error).includes("expected test failure");
+  }
+  if (!caught) throw new Error("Mapper must surface the worker error");
+  if (completed.length !== 4) throw new Error("Mapper must await all claimed work before rejecting");
+});
