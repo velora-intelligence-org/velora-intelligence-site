@@ -1191,4 +1191,45 @@ end;
 $submission_case_claim_guard$;
 
 
+-- Expired route, adapter and permission attestations must not remain claimable.
+-- Revoke every prior active record for this exact subject before inserting
+-- short-lived replacements, so the test cannot pass by falling back to stale evidence.
+set role velora_provider_revoker;
+insert into public.velora_provider_attestation_revocations(attestation_id,revoked_by,reason)
+select a.id,'velora_provider_revoker','Rotate to short-lived expiry regression fixture'
+from public.velora_provider_attestations a
+where a.subject_type='job_application'
+  and a.subject_id='33333333-3333-4333-8333-333333333333'::uuid
+  and a.attestation_type in ('route','adapter_test','automation_permission')
+  and not exists (
+    select 1 from public.velora_provider_attestation_revocations r
+    where r.attestation_id=a.id
+  );
+reset role;
+
+set role velora_provider_attestor;
+insert into public.velora_provider_attestations
+(subject_type,subject_id,organization_id,owner_id,provider_key,exact_url,attestation_type,evidence,evidence_reference,issuer_principal,expires_at)
+values
+('job_application','33333333-3333-4333-8333-333333333333','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','greenhouse','https://boards.greenhouse.io/example/jobs/1','route','{"verification":"expiry_test","result":"verified"}','https://boards.greenhouse.io/example/jobs/1','velora_provider_attestor',now()+interval '1 second'),
+('job_application','33333333-3333-4333-8333-333333333333','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','greenhouse','https://boards.greenhouse.io/example/jobs/1','adapter_test','{"test_result":"passed","adapter_version":"expiry-test"}','test-run:expiry-test','velora_provider_attestor',now()+interval '1 second'),
+('job_application','33333333-3333-4333-8333-333333333333','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','greenhouse','https://boards.greenhouse.io/example/jobs/1','automation_permission','{"permission":"temporary_test_permission","result":"permitted"}','https://www.greenhouse.io/terms','velora_provider_attestor',now()+interval '1 second');
+reset role;
+select pg_sleep(1.1);
+set role authenticated;
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+select set_config('request.jwt.claim.role','authenticated',false);
+do $expired_attestations_fail_closed$
+begin
+  if public.velora_check_provider_attestations(
+    'job_application','33333333-3333-4333-8333-333333333333'::uuid,
+    '22222222-2222-4222-8222-222222222222'::uuid,'11111111-1111-4111-8111-111111111111'::uuid,
+    'greenhouse','https://boards.greenhouse.io/example/jobs/1',true
+  ) is distinct from false then
+    raise exception 'FAIL: expired provider attestations remained active';
+  end if;
+end;
+$expired_attestations_fail_closed$;
+reset role;
+
 rollback;
