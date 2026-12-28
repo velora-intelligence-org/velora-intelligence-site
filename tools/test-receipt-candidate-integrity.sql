@@ -23,8 +23,10 @@ CREATE TABLE public.job_applications(
 );
 CREATE TABLE public.velora_submission_cases(
  id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
- application_type text NOT NULL,execution_job_id uuid,execution_report jsonb,execution_error text,
+ application_type text NOT NULL,source_table text NOT NULL,source_record_id uuid NOT NULL,title text NOT NULL,
+ execution_job_id uuid,execution_report jsonb,execution_error text,
  submission_reference text,submission_evidence_url text,submitted_at timestamptz,updated_at timestamptz,
+ CONSTRAINT velora_submission_cases_source_key UNIQUE(organization_id,application_type,source_table,source_record_id),
  CONSTRAINT velora_submission_cases_status_check CHECK(status IN
  ('draft','ready_for_review','queued','claimed','filled_waiting_review','human_checkpoint',
   'submission_unknown','receipt_detected','submitted','withdrawn'))
