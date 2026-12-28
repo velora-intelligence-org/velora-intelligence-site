@@ -503,11 +503,46 @@ BEGIN
 END;
 $audit$;
 DO $claim_after_approval$
-DECLARE v_count integer;
+DECLARE
+  v_claimed jsonb;
+  v_case_before jsonb;
+  v_case_after jsonb;
+  v_jobs_before jsonb;
+  v_jobs_after jsonb;
+  v_count integer;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
-  SELECT count(*) INTO v_count FROM public.velora_claim_submission_tasks('test-worker-0003',1);
-  IF v_count <> 0 THEN RAISE EXCEPTION 'Owner approval bypassed missing trusted provider provenance'; END IF;
+  SELECT to_jsonb(c) INTO v_case_before
+  FROM public.velora_submission_cases c
+  WHERE c.id='44444444-4444-4444-8444-444444444444';
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'id',j.id,'status',j.status,'requires_human_approval',j.requires_human_approval,
+    'approved_by',j.approved_by,'approved_at',j.approved_at,'output',j.output,'input_refs',j.input_refs
+  )),'[]'::jsonb) INTO v_jobs_before
+  FROM public.automation_jobs j WHERE j.task_family='submission_execution';
+  RAISE NOTICE 'Post-approval pre-claim case=% jobs=%',v_case_before,v_jobs_before;
+
+  SELECT coalesce(jsonb_agg(to_jsonb(claimed)),'[]'::jsonb)
+  INTO v_claimed
+  FROM public.velora_claim_submission_tasks('test-worker-0003',1) AS claimed;
+  v_count := jsonb_array_length(v_claimed);
+
+  SELECT to_jsonb(c) INTO v_case_after
+  FROM public.velora_submission_cases c
+  WHERE c.id='44444444-4444-4444-8444-444444444444';
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'id',j.id,'status',j.status,'requires_human_approval',j.requires_human_approval,
+    'approved_by',j.approved_by,'approved_at',j.approved_at,'output',j.output,'input_refs',j.input_refs
+  )),'[]'::jsonb) INTO v_jobs_after
+  FROM public.automation_jobs j WHERE j.task_family='submission_execution';
+
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Owner approval bypassed missing trusted provider provenance'
+      USING DETAIL=jsonb_build_object(
+        'case_before',v_case_before,'jobs_before',v_jobs_before,
+        'claimed_rows',v_claimed,'case_after',v_case_after,'jobs_after',v_jobs_after
+      )::text;
+  END IF;
 END;
 $claim_after_approval$;
 
