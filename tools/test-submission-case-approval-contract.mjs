@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 const migration=readFileSync("supabase/migrations/20261229120000_enforce_submission_case_approval_claim.sql","utf8");
 const endpoint=readFileSync("supabase/functions/velora-automation-approval/index.ts","utf8");
 test("submission-case jobs wait for approval and claim only with matching owner stamps",()=>{
- assert.match(migration,/j\.approved_by=v_user/);
+ assert.match(migration,/j\.approved_by is not null/);
+ assert.match(migration,/approver\.user_id=j\.approved_by/);
+ assert.match(migration,/lower\(coalesce\(approver\.role,''\)\) in \('owner','admin'\)/);
  assert.match(migration,/j\.approved_at is not null/);
  assert.match(migration,/j\.created_by=v_user/);
  assert.match(migration,/'submission_allowed',false/);
