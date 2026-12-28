@@ -801,3 +801,11 @@ Fresh GitHub checks confirm the following pull requests remain open and unmerged
 - PR #153 head `741eeb1874aa2a7ac341848c5474cb74fe4b8216`: source validation `52280993530` passed. The shared service_role payment-verification trust boundary remains unresolved.
 
 The workflow job endpoint was inspected for the latest #176, #187, #192 and #194 runs; each listed source-validation run has all five jobs completed successfully. PR metadata reports all six PRs open, unmerged and mergeable at this check; mergeability is not security approval. No PR was merged. No production migration, Edge Function deployment, source ingestion, schedule change, payment, email, application submission, paid upgrade or external outreach was performed. Vercel's daily deployment quota continues to block preview deployment. Overall production decision remains **NOT READY**.
+
+
+## Completion-ledger validation and dependency-head reconciliation — 29 December 2026, 00:20 WAT
+
+- The ledger update commit `8b04bc6157a8ec9697d4d99a8aee58719b58df90` completed exact-head source validation run `52406230817`; all five jobs passed: source, PostgreSQL migration, Shopify migration, Vault runtime and OAuth E2E. PR #145 remains open, unmerged and mergeable at this check.
+- Rechecked source dependency branches. PR #176's base branch #170 has advanced from `4eaf7c370d00ef8223d38ebab2a2278b4c3f482f` to `7ffb26876248d4150542e73f9ca310a288a2755c` by one commit affecting only `.github/workflows/site-validation.yml`. PR #176 head validation remains green, but its base is now one commit behind the dependency branch. Do not treat it as fully current with #170; reconcile/retest before merge.
+- Source-rights branches remain deliberately unreconciled: #156 is eight commits ahead of #119's rights-preflight branch and contains the same atomic-reservation migration blob as #149, while #154/#155 are stacked downstream of #149. Do not merge both #149 and #156 or replay the same migration twice. Independent review should select one consolidated path after comparing concurrency tests and dependent source changes.
+- No merge, rebase, migration, deployment, production source run, schedule change, payment, email, application submission or paid upgrade was performed. Vercel preview quota and independent review remain outstanding. Production remains **NOT READY**.
