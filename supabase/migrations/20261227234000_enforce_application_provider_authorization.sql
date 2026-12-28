@@ -479,6 +479,7 @@ BEGIN
       RAISE insufficient_privilege USING MESSAGE='Verified provider routes and adapter evidence must be issued by the dedicated provider-attestor role';
     END IF;
   ELSIF v_is_provider_attestor THEN
+    RAISE NOTICE 'attestor trigger table=% caller=% old_role_title=% new_role_title=% old_title=% new_title=%', TG_TABLE_NAME,current_user,to_jsonb(OLD)->>'role_title',to_jsonb(NEW)->>'role_title',to_jsonb(OLD)->>'title',to_jsonb(NEW)->>'title';
     -- A broader future grant still cannot let the issuer change applicant data.
     IF TG_TABLE_NAME='job_applications' THEN
       IF NEW.id IS DISTINCT FROM OLD.id
