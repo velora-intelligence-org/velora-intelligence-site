@@ -155,6 +155,70 @@ CREATE TRIGGER trg_guard_automation_job_approval_stamp
 BEFORE INSERT OR UPDATE OF approved_by,approved_at ON public.automation_jobs
 FOR EACH ROW EXECUTE FUNCTION public.guard_automation_job_approval_stamp();
 
+-- Preserve the provider-aware claim function from PR #148 while adding the
+-- case-snapshot and current-approver checks from the approval workflow. This
+-- trigger supplements (does not replace) the provider-attestation claim guard.
+CREATE OR REPLACE FUNCTION private.guard_submission_case_approval_snapshot_claim()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
+AS $guard$
+DECLARE
+  v_case_id uuid;
+  v_case public.velora_submission_cases%ROWTYPE;
+  v_snapshot_hash text;
+  v_owner_id uuid;
+  v_approver_role text;
+BEGIN
+  IF NEW.task_family IS DISTINCT FROM 'submission_execution'
+     OR NEW.status IS DISTINCT FROM 'running'
+     OR NEW.output->>'execution_state' IS DISTINCT FROM 'claimed' THEN
+    RETURN NEW;
+  END IF;
+  IF (SELECT count(*) FROM jsonb_array_elements(coalesce(NEW.input_refs,'[]'::jsonb)) x
+      WHERE x->>'entity_type'='submission_case') <> 1 THEN
+    RAISE insufficient_privilege USING MESSAGE='Submission claim requires exactly one case reference';
+  END IF;
+  SELECT (x->>'entity_id')::uuid INTO v_case_id
+  FROM jsonb_array_elements(NEW.input_refs) x
+  WHERE x->>'entity_type'='submission_case' LIMIT 1;
+  SELECT * INTO v_case
+  FROM public.velora_submission_cases c
+  WHERE c.id=v_case_id AND c.organization_id=NEW.organization_id
+    AND c.created_by=NEW.created_by
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE insufficient_privilege USING MESSAGE='Submission claim case is missing or outside its owner/workspace';
+  END IF;
+  v_snapshot_hash := encode(
+    pg_catalog.sha256(convert_to(
+      (to_jsonb(v_case)-ARRAY['status','execution_job_id','execution_report','execution_error',
+        'submitted_at','submission_reference','submission_evidence_url'])::text,'UTF8'
+    )),'hex'
+  );
+  IF NEW.approved_by IS NULL OR NEW.approved_at IS NULL
+     OR NEW.output->>'approval_case_id' IS DISTINCT FROM v_case_id::text
+     OR NEW.output->>'approval_case_snapshot_hash' IS DISTINCT FROM v_snapshot_hash THEN
+    RAISE insufficient_privilege USING MESSAGE='Submission claim requires a current approval for the exact case snapshot';
+  END IF;
+  SELECT o.owner_id,m.role INTO v_owner_id,v_approver_role
+  FROM public.organizations o
+  LEFT JOIN public.organization_members m
+    ON m.organization_id=o.id AND m.user_id=NEW.approved_by
+  WHERE o.id=NEW.organization_id;
+  IF NOT FOUND OR (v_owner_id IS DISTINCT FROM NEW.approved_by
+      AND lower(coalesce(v_approver_role,'')) NOT IN ('owner','admin')) THEN
+    RAISE insufficient_privilege USING MESSAGE='Submission approval is no longer held by a workspace owner or administrator';
+  END IF;
+  RETURN NEW;
+END;
+$guard$;
+REVOKE ALL ON FUNCTION private.guard_submission_case_approval_snapshot_claim()
+  FROM PUBLIC,anon,authenticated,service_role;
+DROP TRIGGER IF EXISTS automation_jobs_submission_approval_snapshot_guard ON public.automation_jobs;
+CREATE TRIGGER automation_jobs_submission_approval_snapshot_guard
+BEFORE UPDATE OF status,output ON public.automation_jobs
+FOR EACH ROW EXECUTE FUNCTION private.guard_submission_case_approval_snapshot_claim();
+
 -- Transfer ownership only after all required privileges exist. The executor
 -- cannot log in, create objects, or be assumed by API roles.
 ALTER FUNCTION public.velora_decide_automation_job_approval(uuid,boolean,text)
