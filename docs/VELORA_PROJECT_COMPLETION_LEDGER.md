@@ -453,3 +453,44 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - This is an additional release-blocking security design gap even though exact-head GitHub Actions source validation and browser-worker validation pass. Independent security review remains absent.
 - PR #145 previous head `9a865c2814413abbb7f86e8b32c911d5947c66dc` passed all five source-validation jobs in run `52271998404`; the new ledger update requires its own exact-head CI verification.
 - No PR was merged; no production migration, deployment, live submission, external email, payment or paid upgrade occurred. Production remains **NOT READY**.
+
+
+## Live continuation addendum — 28 December 2026, 11:15 WAT
+
+This addendum supersedes conflicting older snapshot statements above where the repository state has since advanced. It is an evidence update, not a production-readiness declaration.
+
+### Current repository and pull-request inventory
+
+- Repository: `velora-intelligence-org/velora-intelligence-site`; audited `main` SHA remains `033a7a1aa02f474b555f5ce4ab7731b62be5668a` in the latest available PR metadata.
+- A fresh GitHub search returned **54 open PRs** (not 53 or 45). This is a live search result, not a complete disposition review. The previous ledger's claim that the full 53-PR inventory had been recorded is stale; the 54-PR inventory and per-PR disposition still need reconciliation.
+- No PR was merged or closed during this continuation.
+
+### Exact-head CI refresh
+
+| PR / work | Exact commit | Evidence | Current interpretation |
+|---|---|---|---|
+| #145 completion ledger | `6c265224c1ba7aac6284f45d97ca125f08472248` | Run `52272844501`; all five jobs completed successfully: validate-source, postgres-migration-test, validate-shopify-migration, validate-shopify-oauth-e2e, validate-shopify-vault-runtime | Documentation candidate CI passed. Both Vercel status checks still fail at the account Hobby build-rate limit; no preview is established. |
+| #148 provider authorization | `3a2ec74d9307bd21674c386fcc8bdfa236444459` | Source run `52272746347` and browser-worker run `52272746255`, both completed successfully | Exact-head CI passed. PR is open and non-draft, mergeable according to GitHub metadata. Requested team `velora-security-reviewers`; review submission list and inline review-thread list are both empty. Vercel preview remains blocked by Hobby build-rate limit. |
+| #153 revenue receipt integrity | `7768a7e726c84a3fa333b9bd9ec7955653003240` | Previously recorded run `52260682807` | All five jobs passed per prior exact-head record; no production revenue is proven and ledger remains zero rows. |
+
+### Provider authorization: corrected and remaining trust-boundary findings
+
+PR #148's current revision corrects the earlier direct-forgery gap: the protected-field trigger rejects `anon`, `authenticated`, and `service_role` writes, including service-role BYPASSRLS attempts. The isolated role-boundary test grants broad service-role table privileges and verifies that forged protected writes fail. This supersedes the earlier statement that ordinary service-role direct writes were still possible.
+
+The production design is **still not complete**:
+
+- The current migration grants the dedicated NOLOGIN attestor scoped column UPDATE access to the attestation fields on `job_applications` and `velora_submission_cases`; it does not add a production append-only attestation/event ledger.
+- The append-only issuance proof is performed on a separate isolated test table, not on the production application/case schema. Therefore it does not prove immutable production issuance, revocation history, or resistance to replacing/clearing previously issued evidence.
+- The migration's claim predicates continue to consume mutable JSON evidence on the application/case rows. A distinct issuer runtime, official provider evidence retrieval/validation, isolated credential custody, staging provisioning, exact attestation identity, immutable issuance and separate revocation event are not implemented.
+- The new `docs/PROVIDER_ATTESTATION_TRUST_BOUNDARY.md` accurately records this as a design proposal and release blocker. Do not describe the append-only production ledger as implemented.
+- Keep the queue fail-closed. Do not provision production credentials, grant shared service-role membership in the attestor role, weaken the trigger, or enable application claims. Independent security review remains absent.
+
+### Release posture
+
+Production remains **NOT READY**. No production migration, Edge Function deployment, queue activation/requeue, live application submission, external outreach, payment mutation, email activation, Vercel promotion, paid upgrade, or merge was performed. The Hobby build-rate limit is an external account-plan blocker; it is not a reason to bypass review or purchase an upgrade.
+
+### Immediate safe follow-through
+
+1. Treat #148's exact-head CI as passed, but keep it blocked on the production append-only attestation design, real provider issuer/credential isolation, staging validation, and independent security review.
+2. Reconcile the 54 open PRs into one dependency-aware inventory; do not merge overlapping reservation chains (#149/#154/#155 versus #156) together.
+3. Continue per-PR exact-head CI, source-rights and migration provenance review without applying changes to production.
