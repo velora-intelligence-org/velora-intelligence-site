@@ -1,8 +1,10 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed, recordScheduledSourcePreflightFailure } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE = "Grants.gov Applicant Search API";
 const API = "https://api.grants.gov/v1/api/search2";
+const REQUIRED_FIELDS = ["opportunity_id", "number", "title", "oppStatus", "openDate", "closeDate"];
 const MAX_BATCH = 10;
 
 function text(v: unknown): string {
@@ -77,8 +79,27 @@ export default {
       .order("created_at", { ascending: true })
       .limit(batchSize);
     if (readError) return Response.json({ ok: false, error: readError.message }, { status: 500 });
+    if (!records?.length) return Response.json({ ok: true, reconciler: "Grants.gov status reconciler", selected: 0, no_op: true });
+
+    let registryId: string;
+    try {
+      registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, API, REQUIRED_FIELDS);
+    } catch (error) {
+      const message = errText(error);
+      await recordScheduledSourcePreflightFailure(db, ORG_ID, SOURCE, "grantsgov_status_reconciler", API, REQUIRED_FIELDS, error);
+      return Response.json({ ok: false, blocked: true, error: "Grants.gov status reconciliation is blocked by source permissions; no external request was made.", detail: message }, { status: 403 });
+    }
+
+    const { data: sourceRun, error: sourceRunError } = await db.from("sector_source_runs").insert({
+      organization_id: ORG_ID, source_registry_id: registryId, source_name: SOURCE,
+      importer_key: "grantsgov_status_reconciler", trigger_type: "scheduled", status: "running",
+      idempotency_key: crypto.randomUUID(), attempt_number: 1, started_at: startedAt, created_by: null
+    }).select("id").single();
+    if (sourceRunError) return Response.json({ ok: false, error: "Source run could not be recorded: " + sourceRunError.message }, { status: 502 });
+    const runId = sourceRun.id;
 
     const outcomes: Record<string, unknown>[] = [];
+    let requestErrors = 0;
     const processRecord = async (record: any) => {
       const checkedAt = new Date().toISOString();
       const opportunityId = text(record.source_record_id);
@@ -149,6 +170,7 @@ export default {
           };
         }
       } catch (e) {
+        requestErrors++;
         reason = errText(e).slice(0, 1000);
         evidence = { ...evidence, outcome: "unverified", error: reason };
       }
@@ -197,6 +219,22 @@ export default {
     }
 
     const writeFailures = outcomes.filter((x) => x.outcome === "write_failed").length;
+    const completedAt = new Date().toISOString();
+    const runUpdate = await db.from("sector_source_runs").update({
+      status: writeFailures === 0 && requestErrors === 0 ? "succeeded" : "failed",
+      fetched_count: outcomes.length,
+      candidate_count: records.length,
+      inserted_count: 0,
+      duplicate_count: 0,
+      rejected_count: 0,
+      error_count: writeFailures + requestErrors,
+      error_summary: writeFailures + requestErrors > 0 ? "One or more status checks or evidence writes failed." : null,
+      completed_at: completedAt,
+      result_summary: { dry_run: dryRun, selected: records.length, verified_open: outcomes.filter((x) => x.outcome === "verified_open").length,
+        verified_not_open: outcomes.filter((x) => x.outcome === "verified_not_open").length,
+        unverified: outcomes.filter((x) => x.outcome === "unverified").length, write_failures: writeFailures, request_errors: requestErrors }
+    }).eq("id", runId);
+    if (runUpdate.error) return Response.json({ ok: false, error: "Source run completion failed: " + runUpdate.error.message, run_id: runId }, { status: 502 });
     return Response.json({
       ok: writeFailures === 0,
       reconciler: "Grants.gov status reconciler",
@@ -208,6 +246,7 @@ export default {
       unverified: outcomes.filter((x) => x.outcome === "unverified").length,
       write_failures: writeFailures,
       started_at: startedAt,
+      run_id: runId,
       outcomes
     });
   })
