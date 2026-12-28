@@ -75,7 +75,9 @@ begin
         'approval_case_id',case when p_approve then v_case_id else null end,
         'approval_case_snapshot_hash',case when p_approve then v_case_snapshot_hash else null end),
       updated_at=v_now
-  where id=p_job_id and status='waiting_human' and requires_human_approval is true;
+  where id=p_job_id and requires_human_approval is true
+    and (status='waiting_human' or (status='queued' and p_approve
+      and output->>'approval_case_snapshot_hash' is distinct from v_case_snapshot_hash));
   if not found then raise exception 'Task approval lost a concurrent state transition' using errcode='40001'; end if;
   perform set_config('velora.approval_rpc','',true);
   insert into public.automation_job_events(organization_id,job_id,actor_id,event_type,message,details)
