@@ -130,6 +130,19 @@ insert into public.automation_jobs(
 
 \ir ../supabase/migrations/20261227234000_enforce_application_provider_authorization.sql
 
+-- Trigger identity must remain the invoking database role, never its owner.
+DO $provider_guard_invoker_context$
+BEGIN
+  IF (SELECT p.prosecdef
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid=p.pronamespace
+      WHERE n.nspname='private'
+        AND p.proname='guard_application_provider_attestations') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Provider attestation guard must execute as SECURITY INVOKER';
+  END IF;
+END;
+$provider_guard_invoker_context$;
+
 -- The migration must not leave a legacy-evidence job looking executable after
 -- it invalidates the application's route and provider attestations.
 DO $legacy_queue_fail_closed$
