@@ -3,6 +3,7 @@ const normalizeWorkflowLabel = (value: unknown) => String(value ?? "").normalize
 const CV_APPLICATION_CATEGORIES = new Set([
   "employment",
   "remote_job",
+  "remote_contract",
   "freelance_contract",
   "ai_evaluation",
   "ai_language_evaluation",
