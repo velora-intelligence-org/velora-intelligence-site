@@ -329,3 +329,11 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - The current #148 migration at `889fa9f58a257377758937e6d8f8a7e0bf23a093` replaces table-specific field references and diagnostic NOTICE output with a generic full-row JSONB comparison after removing only the five allowlisted attestation keys. This protects all remaining columns, including future columns, without referencing fields absent from either trigger table.
 - Exact-head workflows have now started: source validation run `52265852595` is queued and browser-worker validation run `52265852621` is in progress. No result is yet available for the current head; do not treat this correction as verified until PostgreSQL integration and all required jobs pass on the same SHA.
 - PR #148 remains draft/open/unmerged. No production migration, verifier credential, issuer runtime, deployment or live submission has been performed. Provider-specific independent evidence intake, source-of-permission proof, append-only revocation/audit, staging credential custody and independent security review remain outstanding. Production remains **NOT READY**.
+
+
+## Provider-attestor test fixture correction — 28 December 2026
+
+- The PostgreSQL integration test on #148 head `889fa9f58a257377758937e6d8f8a7e0bf23a093` failed at the applicant-content mutation assertion because the test UPDATE used a mismatched UUID (`...-3333-...`) rather than the fixture's actual application UUID (`...-8333-...`). The statement affected zero rows, causing the test's explicit FAIL exception; this result did not demonstrate that the issuer bypassed the trigger.
+- Corrected the fixture ID in commit `9479471762a5fa595914198c9f267a28680b51d3`. Also updated the Node source-contract test to assert the generic full-row JSONB comparison after removing only the attestation allowlist.
+- Exact-head workflows for `9479471762a5fa595914198c9f267a28680b51d3` are queued: source validation `52266069273` and browser-worker validation `52266069264`. The PostgreSQL test has not yet passed on this exact head; keep the result pending until all jobs complete.
+- The earlier intermediate trigger field-reference error on `bb638e78...` was addressed separately by the table-agnostic comparison. No production migration or credential was applied; PR #148 remains draft/open. Production remains **NOT READY**.
