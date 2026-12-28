@@ -225,3 +225,14 @@ test("queue refuses to open an application without a verified official HTTPS sub
   assert.match(queueEndpoint, /verified official HTTPS submission route/);
   assert.match(queueEndpoint, /lease_released:true/);
 });
+
+test("browser queue revalidates exact provider permission and fresh adapter evidence after claim", () => {
+  assert.match(queueEndpoint, /freshEvidence\(permission\.checked_at\)/);
+  assert.match(queueEndpoint, /freshEvidence\(evidence\.adapter_tested_at\)/);
+  assert.match(queueEndpoint, /permission\.provider_key[^\n]*providerKey/);
+  assert.match(queueEndpoint, /evidence\.provider_key[^\n]*providerKey/);
+  assert.match(queueEndpoint, /permission\.verified_submission_url[^\n]*app\.verified_submission_url/);
+  assert.match(queueEndpoint, /evidence\.tested_submission_url[^\n]*app\.verified_submission_url/);
+  assert.match(queueEndpoint, /provider_authorization_revalidation/);
+  assert.match(queueEndpoint, /No portal interaction was started/);
+});
