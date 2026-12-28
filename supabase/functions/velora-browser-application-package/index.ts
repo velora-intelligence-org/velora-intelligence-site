@@ -116,6 +116,21 @@ Deno.serve(async (req: Request) => {
   if (app.submission_route_verified !== true || !String(app.verified_submission_url || "").trim()) {
     return reply({ error: "A trusted verified official application route is required before exporting personal application documents." }, 409, origin);
   }
+
+  // Re-check append-only route, adapter and provider-permission evidence immediately
+  // before releasing private documents. A revocation after queue claim must stop release.
+  const { data: providerEvidenceActive, error: providerEvidenceError } = await db.rpc("velora_check_provider_attestations", {
+    p_subject_type: "job_application",
+    p_subject_id: app.id,
+    p_organization_id: app.organization_id,
+    p_owner_id: app.created_by,
+    p_provider_key: app.portal_provider,
+    p_exact_url: app.verified_submission_url,
+    p_require_permission: true
+  });
+  if (providerEvidenceError || providerEvidenceActive !== true) {
+    return reply({ error: "Private document release is blocked: current append-only provider attestations are missing, expired, mismatched or revoked." }, 409, origin);
+  }
   let target: URL;
   try { target = new URL(String(app.verified_submission_url)); } catch { return reply({ error: "The verified official application URL is missing or invalid." }, 422, origin); }
   if (target.protocol !== "https:" || target.username || target.password) return reply({ error: "Only credential-free HTTPS verified application URLs are accepted." }, 422, origin);
