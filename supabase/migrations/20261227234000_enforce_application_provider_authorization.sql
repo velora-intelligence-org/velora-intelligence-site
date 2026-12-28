@@ -440,7 +440,7 @@ BEGIN
       IF NEW.submission_route_verified IS TRUE
          OR NEW.adapter_verified IS TRUE
          OR nullif(btrim(coalesce(NEW.verified_submission_url,'')),'') IS NOT NULL
-         OR nullif(btrim(coalesce(NEW.portal_provider,'')),'') IS NOT NULL
+         OR (nullif(btrim(coalesce(NEW.portal_provider,'')),'') IS NOT NULL AND lower(btrim(NEW.portal_provider)) <> 'generic')
          OR coalesce(NEW.adapter_verification_evidence,'{}'::jsonb) <> '{}'::jsonb THEN
         RAISE insufficient_privilege USING MESSAGE='Verified provider routes and adapter evidence must be issued by a trusted server-side verifier';
       END IF;
