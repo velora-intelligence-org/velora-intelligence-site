@@ -79,6 +79,19 @@ Deno.serve(async(req:Request)=>{
    portalProvider:c.portal_provider||"generic",portalAdapterVersion:c.portal_adapter_version||"",adapterVerified:c.adapter_verified===true,
    autoSubmitAllowed:false,routeMode:"fill_and_review",note:"Normalized application package. No submission has been made."
   };
+  const {data:releaseStillAuthorized,error:releaseCheckError}=await db.rpc("velora_check_provider_attestations",{
+   p_subject_type:"submission_case",p_subject_id:c.id,p_organization_id:c.organization_id,
+   p_owner_id:who.user.id,p_provider_key:c.portal_provider,p_exact_url:c.verified_submission_url,
+   p_require_permission:false
+  });
+  if(releaseCheckError||releaseStillAuthorized!==true){
+   const {error:blockError}=await db.rpc("velora_report_submission_task",{
+    p_job_id:job.id,p_worker_id:worker,p_outcome:"blocked",
+    p_report:{reason:"Provider route or adapter attestation was revoked or expired during document preparation; no package was released.",stage:"final_document_release_revalidation"}
+   });
+   if(blockError)return reply({error:"Final provider attestation check failed and the task lease could not be safely released.",job_id:job.id,lease_released:false},500,origin);
+   return reply({error:"Submission document release was cancelled because provider attestations changed during package preparation.",job_id:job.id,lease_released:true},409,origin);
+  }
   return reply({ok:true,claimed:true,job_id:job.id,worker_id:worker,package:pkg},200,origin);
  }
  if(action==="heartbeat"){
