@@ -106,8 +106,6 @@ Deno.serve(async (req: Request) => {
     const amount = Number(body.amount);
     const currency = clean(body.currency_code, 3).toUpperCase();
     const title = clean(body.title, 180);
-    const paymentRef = clean(body.payment_reference, 180);
-    const evidenceUrl = clean(body.evidence_url, 1000);
     if (type === "receipt") {
       return reply(409, {
         error: "Receipt creation is disabled until an independent Paystack verification record is available.",
@@ -118,7 +116,6 @@ Deno.serve(async (req: Request) => {
     if (!allowedTypes.includes(type) || !Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency) || title.length < 2) {
       return reply(400, { error: "Valid revenue type, positive amount, ISO currency and title are required." });
     }
-    if (isReceipt && (!paymentRef || !validUrl(evidenceUrl))) return reply(409, { error: "Collected revenue requires a payment reference and HTTPS payment evidence." });
     const status = type === "invoice" ? "issued" : type === "commission_agreement" ? "agreed" : "forecast";
     const { data, error } = await admin.from("global_revenue_ledger").insert({
       organization_id: ORG_ID, created_by: actor.id, entry_type: type, title,
@@ -131,7 +128,7 @@ Deno.serve(async (req: Request) => {
       verified_at: null, verified_by: null,
     }).select("id,entry_type,title,amount,currency_code,status,payment_reference,evidence_url,verified_at").single();
     if (error) return reply(400, { error: "Revenue event was not saved.", detail: error.message });
-    return reply(201, { ok: true, revenue_event: data, counted_as_collected: isReceipt });
+    return reply(201, { ok: true, revenue_event: data, counted_as_collected: false });
   }
 
   return reply(400, { error: "Unsupported action. Use dashboard, create_prospect, update_prospect or record_revenue." });
