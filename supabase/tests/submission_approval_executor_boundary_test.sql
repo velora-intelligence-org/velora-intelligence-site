@@ -8,6 +8,7 @@ BEGIN
 END;
 $roles$;
 CREATE SCHEMA auth;
+CREATE SCHEMA private;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
 AS $uid$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $uid$;
 CREATE TABLE public.organizations(id uuid PRIMARY KEY,owner_id uuid NOT NULL);
@@ -150,5 +151,51 @@ BEGIN
   ) THEN RAISE EXCEPTION 'FAIL: approval audit event missing'; END IF;
 END;
 $approved$;
+RESET ROLE;
+
+-- Editing the approved case invalidates its snapshot. The provider-aware
+-- claim path remains in PR #148; this additional trigger rejects stale approval
+-- before that existing provider-attestation guard can permit a claim.
+UPDATE public.velora_submission_cases
+SET title='Changed after approval'
+WHERE id='22222222-2222-4222-8222-222222222222';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+SELECT set_config('request.jwt.claim.role','authenticated',false);
+DO $stale_snapshot_rejected$
+BEGIN
+  BEGIN
+    UPDATE public.automation_jobs
+    SET status='running',
+        output=coalesce(output,'{}'::jsonb)||jsonb_build_object('execution_state','claimed')
+    WHERE id='33333333-3333-4333-8333-333333333333';
+    RAISE EXCEPTION 'FAIL: claim accepted after case content changed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$stale_snapshot_rejected$;
+DO $fresh_approval$
+DECLARE result jsonb;
+BEGIN
+  result:=public.velora_decide_automation_job_approval(
+    '33333333-3333-4333-8333-333333333333',true,'Re-approve updated case snapshot'
+  );
+  IF result->>'status'<>'queued' THEN RAISE EXCEPTION 'FAIL: changed case could not be re-approved'; END IF;
+END;
+$fresh_approval$;
+UPDATE public.automation_jobs
+SET status='running',
+    output=coalesce(output,'{}'::jsonb)||jsonb_build_object('execution_state','claimed')
+WHERE id='33333333-3333-4333-8333-333333333333';
+DO $fresh_snapshot_claimed$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.automation_jobs
+    WHERE id='33333333-3333-4333-8333-333333333333'
+      AND status='running' AND output->>'execution_state'='claimed'
+      AND output->>'submission_allowed'='false'
+  ) THEN RAISE EXCEPTION 'FAIL: freshly approved snapshot was not claimable fail-closed'; END IF;
+END;
+$fresh_snapshot_claimed$;
 RESET ROLE;
 ROLLBACK;
