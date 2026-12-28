@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-const allowedOrigins=new Set(["https://odorhenry002.github.io","https://velora-intelligence-site.netlify.app"]);
+const allowedOrigins=new Set(["https://odorhenry002.github.io","https://velora-intelligence-site.netlify.app","https://velora-intelligence-site.vercel.app"]);
 const cors=(origin:string)=>({"Access-Control-Allow-Origin":allowedOrigins.has(origin)?origin:"https://odorhenry002.github.io","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Vary":"Origin"});
 const reply=(data:unknown,status=200,origin="")=>new Response(JSON.stringify(data),{status,headers:cors(origin)});
 const env=(key:string)=>Deno.env.get(key)||"";
