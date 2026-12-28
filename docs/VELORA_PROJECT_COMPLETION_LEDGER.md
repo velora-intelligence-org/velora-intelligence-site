@@ -589,3 +589,9 @@ This addendum is part of the documentation-only ledger branch. Its new commit mu
 - PR #153 current head is `322ab8f01b3984b5e5a5e346a62972d533418fdb`. Exact-head workflow `52275737288` has four jobs completed successfully while `postgres-migration-test` remains in progress at this snapshot. No all-jobs pass is claimed. Its production rollout remains gated; the last read-only revenue ledger audit showed zero rows and no paid settlement is established.
 - A fresh repository-scoped search returned 54 open PRs. This remains an inventory count, not a completed per-PR security disposition.
 - No PR was merged; no production migration, Edge Function deployment, scheduler/queue mutation, live application submission, external outreach, payment mutation, email activation, Vercel promotion, paid upgrade, or FuelLinkAI-Project action was performed. Production remains **NOT READY**.
+
+
+## Revenue exact-head completion — 28 December 2026
+
+- PR #153 head `322ab8f01b3984b5e5a5e346a62972d533418fdb` workflow `52275737288` subsequently completed successfully with all five jobs passed: source validation, PostgreSQL migration tests, Shopify migration, Shopify Vault runtime, and Shopify OAuth E2E.
+- This does not establish a live Paystack settlement or collected revenue. The last production revenue-ledger read-only audit returned zero rows. No migration, function deployment, payment request, order mutation, or revenue write was performed.
