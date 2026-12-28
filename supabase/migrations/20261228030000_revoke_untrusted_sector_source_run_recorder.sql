@@ -3,7 +3,7 @@
 -- importers write run rows through their server-side service-role clients.
 revoke all on function public.record_sector_source_run(
   uuid,text,text,text,text,text,integer,integer,integer,integer,integer,integer,text,jsonb,timestamptz,timestamptz
-) from public, anon, authenticated;
+) from public, anon, authenticated, service_role;
 
 comment on function public.record_sector_source_run(
   uuid,text,text,text,text,text,integer,integer,integer,integer,integer,integer,text,jsonb,timestamptz,timestamptz
