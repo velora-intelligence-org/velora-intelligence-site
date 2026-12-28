@@ -26,7 +26,7 @@ create table if not exists public.velora_provider_attestations (
   exact_url text not null check (exact_url ~* '^https://'),
   attestation_type text not null check (attestation_type in ('route','adapter_test','automation_permission')),
   evidence jsonb not null check (jsonb_typeof(evidence)='object' and evidence <> '{}'::jsonb),
-  evidence_reference text,
+  evidence_reference text not null check (length(btrim(evidence_reference)) >= 6),
   issuer_principal text not null,
   issued_at timestamptz not null default now(),
   expires_at timestamptz not null,
