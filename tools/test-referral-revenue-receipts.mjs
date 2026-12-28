@@ -49,6 +49,10 @@ test("only server-to-server verified live Paystack orders create verified receip
 test("workspace review cannot convert a reported receipt into collected revenue", () => {
   assert.ok(ledgerPage.includes("Only a verified payment provider can confirm settlement"));
   assert.ok(ledgerPage.includes("Awaiting provider-confirmed settlement"));
+  assert.ok(ledgerPage.includes("provider-verified receipts"));
+  assert.ok(ledgerPage.includes("Provider-verified receipts"));
+  assert.ok(!ledgerPage.includes("admin-verified receipts"));
+  assert.ok(!ledgerPage.includes("Admin-verified receipts"));
   assert.ok(migration.includes("provider-confirmed settlement is required"));
 });
 
