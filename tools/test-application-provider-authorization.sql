@@ -444,6 +444,7 @@ RESET ROLE;
 -- provider attestations. Clear those synthetic attestations before the separate
 -- queue-authorization assertions: owner approval alone must not make a task
 -- claimable without trusted provider evidence.
+SET ROLE velora_provider_attestor;
 UPDATE public.job_applications
 SET submission_route_verified=false,
     adapter_verified=false,
@@ -458,6 +459,7 @@ SET submission_route_verified=false,
     portal_provider='generic',
     adapter_verification_evidence='{}'::jsonb
 WHERE id='44444444-4444-4444-8444-444444444444';
+RESET ROLE;
 
 
 do $
