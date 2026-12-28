@@ -73,8 +73,33 @@ begin
 end
 $test$;
 
+-- A policy increase must extend the effective interval from the original reservation,
+-- even when the old stored expiry has elapsed and no source-run row was written.
+update public.sector_source_registry
+set refresh_interval_minutes = 120
+where id = '10000000-0000-0000-0000-000000000001';
 update public.sector_source_ingestion_reservations
 set reserved_until = now() - interval '1 second';
+
+do $policy_increase$
+begin
+  begin
+    perform public.velora_reserve_source_ingestion(
+      'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
+      'Test public source', 'https://example.gov/feed', array['title']
+    );
+    raise exception 'FAIL: increased current refresh interval was bypassed by old reservation expiry';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%already reserved%' then raise; end if;
+  end;
+end
+$policy_increase$;
+
+-- Age the reservation past the new interval so the independent run-history
+-- guard can be exercised separately.
+update public.sector_source_ingestion_reservations
+set created_at = now() - interval '121 minutes';
+
 insert into public.sector_source_runs(organization_id, source_registry_id, started_at)
 values (
   'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
