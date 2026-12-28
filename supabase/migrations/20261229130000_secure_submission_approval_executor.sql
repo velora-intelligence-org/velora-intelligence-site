@@ -6,8 +6,7 @@
 DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='velora_submission_approval_executor') THEN
-    CREATE ROLE velora_submission_approval_executor
-      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
+    EXECUTE 'CREATE ROLE velora_submission_approval_executor NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS';
   END IF;
 END;
 $roles$;
