@@ -1,6 +1,7 @@
 -- Disposable PostgreSQL 17 proof of the provider-attestor role boundary.
 -- Run only in an isolated test database as a role allowed to CREATE ROLE/SCHEMA.
 -- This is a contract test, NOT a production migration or credential provisioner.
+-- Trigger checks the effective invoker identity even when BYPASSRLS and broad table grants are present.
 \set ON_ERROR_STOP on
 begin;
 
