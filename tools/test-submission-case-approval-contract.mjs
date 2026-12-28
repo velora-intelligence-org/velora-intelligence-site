@@ -15,6 +15,8 @@ test("submission-case jobs wait for approval and claim only with matching owner 
  assert.match(migration,/approval_case_snapshot_hash/);
  assert.match(migration,/sha256\(convert_to/);
  assert.match(migration,/exactly one case/);
+ assert.match(migration,/task_family is distinct from 'submission_execution'/);
+ assert.match(migration,/from public,anon,service_role/);
 });
 test("approval RPC derives actor from auth.uid and excludes service-role callers",()=>{
  assert.match(migration,/v_actor uuid:=auth\.uid\(\)/);
