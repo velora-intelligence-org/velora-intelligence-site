@@ -15,6 +15,7 @@ test("user-submitted referral payment evidence is never self-verified", () => {
   assert.match(engine, /verified_at: null, verified_by: null/);
   assert.match(engine, /counted_as_collected: false/);
   assert.match(engine, /pending_independent_verification/);
+  assert.ok(engine.includes('"https://velora-intelligence-org.github.io"'));
   assert.ok(engine.includes('"https://velora-intelligence-site.vercel.app"'));
   assert.ok(engine.includes("ALLOWED_ORIGINS.has(origin)"));
   assert.ok(!engine.includes('"Access-Control-Allow-Origin": "*"'));
