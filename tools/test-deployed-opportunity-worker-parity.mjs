@@ -9,18 +9,27 @@ const config = read("supabase/config.toml");
 for (const [name, source] of [["eligibility retry", eligibility], ["status reconciler", status], ["South Africa eTenders", etenders]]) {
   assert.match(source, /auth:\s*"secret:velora_scheduler"/, name + " must authenticate using the scheduler secret");
   assert.match(source, /req\.method !== "POST"/, name + " must reject non-POST requests");
+  assert.match(source, /assertScheduledSourceAllowed/, name + " must enforce exact source registry rights before fetching");
+  assert.match(source, /recordScheduledSourcePreflightFailure/, name + " must record blocked source-rights attempts");
 }
 assert.match(config, /\[functions\.velora-grantsgov-eligibility-retry\]\s*verify_jwt = false/);
 assert.match(config, /\[functions\.velora-grantsgov-status-reconciler\]\s*verify_jwt = false/);
 assert.match(config, /\[functions\.velora-south-africa-etenders-discovery\]\s*verify_jwt = false/);
 
 assert.match(eligibility, /const dryRun = body\.dry_run !== false/);
+assert.match(eligibility, /const DETAIL_SOURCE = "Grants\.gov Opportunity Detail API"/);
+assert.match(eligibility, /DETAIL_REQUIRED_FIELDS/);
+assert.ok(eligibility.indexOf("assertScheduledSourceAllowed") < eligibility.indexOf("fetchDetail(id)"), "detail source permission must be checked before the provider request");
+assert.match(eligibility, /source_registry_id: registryId/);
 assert.match(eligibility, /officialId === id && officialNumber\.toLowerCase\(\) === expectedNumber\.toLowerCase\(\) && norm\(officialTitle\) === norm\(expectedTitle\)/);
 assert.match(eligibility, /eligibility_status:\s*"unassessed"/);
 assert.match(eligibility, /Foreign applicant eligibility and all conditions remain unverified/);
 assert.doesNotMatch(eligibility, /current_status_verification\s*:/);
 
 assert.match(status, /const dryRun = body\.dry_run !== false/);
+assert.match(status, /REQUIRED_FIELDS = \["opportunity_id", "number", "title", "oppStatus", "openDate", "closeDate"\]/);
+assert.ok(status.indexOf("assertScheduledSourceAllowed") < status.indexOf("searchByNumber(opportunityNumber)"), "status source permission must be checked before search2 request");
+assert.match(status, /source_registry_id: registryId/);
 assert.match(status, /text\(hit\.id\) === opportunityId/);
 assert.match(status, /normalize\(hit\.number\) === normalize\(opportunityNumber\)/);
 assert.match(status, /normalize\(matched\.title\) === normalize\(record\.title\)/);
@@ -38,7 +47,10 @@ assert.match(etenders, /review_required:\s*true/);
 assert.match(etenders, /ignoreDuplicates:\s*true/);
 assert.match(etenders, /coverage_scope:\s*"single_country"/);
 assert.match(etenders, /fetchOcdsJson\(url\)/);
+assert.match(etenders, /REQUIRED_FIELDS/);
+assert.ok(etenders.indexOf("assertScheduledSourceAllowed") < etenders.indexOf("fetchOcdsJson(url)"), "eTenders source permission must be checked before any page request");
+assert.match(etenders, /source_registry_id: registryId/);
+assert.doesNotMatch(etenders, /sector_source_registry/ , "importer must not create or self-certify source registry entries");
 assert.match(etenders, /completionError/);
 assert.match(etenders, /failureRecordError/);
-assert.match(etenders, /registryError/);
 console.log("Deployed opportunity worker parity contracts passed.");
