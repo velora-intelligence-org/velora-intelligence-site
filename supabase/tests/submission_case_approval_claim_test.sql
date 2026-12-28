@@ -6,8 +6,8 @@ do $roles$ begin
  if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
 end $roles$;
 create schema auth;
-create function auth.uid() returns uuid language sql stable as $ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $;
-create function auth.role() returns text language sql stable as $ select nullif(current_setting('request.jwt.claim.role',true),'') $;
+create function auth.uid() returns uuid language sql stable as $auth_uid$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $auth_uid$;
+create function auth.role() returns text language sql stable as $auth_role$ select nullif(current_setting('request.jwt.claim.role',true),'') $auth_role$;
 create table public.organizations(id uuid primary key,owner_id uuid not null);
 create table public.organization_members(organization_id uuid not null,user_id uuid not null,role text not null);
 create table public.application_profiles(user_id uuid primary key,automation_enabled boolean not null,run_when_online boolean not null);
