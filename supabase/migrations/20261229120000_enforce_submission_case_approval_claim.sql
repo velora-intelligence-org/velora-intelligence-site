@@ -156,7 +156,7 @@ begin
        ))
    )
    and j.status='queued' and coalesce(j.output->>'execution_state','') not in ('submitting','submission_unknown')
-  order by j.priority desc,j.created_at for update of j skip locked limit v_limit
+  order by j.priority desc,j.created_at for update of j,c skip locked limit v_limit
  ), claimed as (
   update public.automation_jobs j set status='running',attempts=j.attempts+1,locked_at=now(),locked_by=p_worker_id,
    started_at=coalesce(j.started_at,now()),updated_at=now(),
