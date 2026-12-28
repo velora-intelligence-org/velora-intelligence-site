@@ -11,7 +11,9 @@ Send an authenticated POST to `/functions/v1/velora-agent`:
   "organization_id": "<workspace UUID>",
   "stage": "discover",
   "task": "Describe the opportunity type, target geography, sectors and evidence available.",
-  "web_search": false
+  "web_search": false,
+  "opportunity_id": "<optional opportunity UUID>",
+  "include_capability_evidence": false
 }
 ```
 
@@ -19,7 +21,7 @@ Supported stages: `discover`, `verify`, `qualify`, `prepare`, `execute`, `reconc
 
 The `stage` field is optional for backward compatibility. If omitted, the existing general-agent mode is used. An unknown stage is rejected with HTTP 400. Existing authentication, workspace membership checks, provider routing and run-history persistence remain in place.
 
-## Stage responsibilities and required evidence
+## Optional workspace context integration\n\nWhen `opportunity_id` is supplied, the Edge Function reads that opportunity using the caller's authenticated Supabase client and RLS. It does not use a service-role key or bypass workspace policies. When `include_capability_evidence` is true, it reads at most five recent `commercial_experience_portfolio` records for the same workspace. The UI explicitly tells the user that selected records are sent to the configured AI provider. The provider receives the recorded source, open-status, eligibility and deadline fields as separate facts; it must not change their states. The existing `agent_runs.task` field stores the task together with the selected context for audit/history. This increment does not fetch private Storage objects, write to opportunities, generate or persist proposals, create delivery tasks, or reconcile financial records.\n\n## Stage responsibilities and required evidence
 
 | Stage | AI responsibility | Evidence required before a positive conclusion | Prohibited inference/action |
 |---|---|---|---|
@@ -46,7 +48,7 @@ Every stage uses a shared system contract requiring the model to:
 - The existing authenticated user and workspace membership checks are retained.
 - Stage selection is available in `agent.html`.
 - AI output remains an advisory/draft response saved to the existing `agent_runs` history. It is not a verified database state transition.
-- No new database table, migration, scheduler, external connector, automatic submission or payment verification path is introduced by this change.
+- The optional opportunity and capability context is read-only and RLS-scoped. No new database table, migration, scheduler, external connector, automatic submission or payment verification path is introduced by this change.
 - Existing opportunity ingestion, verification, application preparation and revenue systems must continue to enforce their own independent evidence and authorization rules. An AI answer cannot override those controls.
 
 ## Acceptance checks
@@ -58,4 +60,4 @@ Every stage uses a shared system contract requiring the model to:
 5. Qualification is based on company capability evidence, not founder CV matching.
 6. Execution planning cannot claim or perform external actions.
 7. Reconciliation requires trusted provider/bank/contract evidence before revenue is treated as verified.
-8. Existing auth, workspace membership, provider fallback and run-history behavior remain intact.
+8. Existing auth, workspace membership, provider fallback and run-history behavior remain intact.\n9. A selected opportunity must belong to the active workspace and be readable through RLS.\n10. Capability records are included only after explicit opt-in and remain labelled as recorded evidence, not independently verified capability.
