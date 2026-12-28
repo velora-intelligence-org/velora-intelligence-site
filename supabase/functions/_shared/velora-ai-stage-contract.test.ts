@@ -3,6 +3,7 @@ import {
   normalizeVeloraAiStage,
   VELORA_AI_STAGES,
   isSafeVeloraTaskArtifactPath,
+  canSaveVeloraProposalDraft,
 } from "./velora-ai-stage-contract.ts";
 
 Deno.test("all seven lifecycle stages have distinct operating instructions", () => {
@@ -78,4 +79,12 @@ Deno.test("task-artifact path validation is workspace-scoped and rejects travers
   if (isSafeVeloraTaskArtifactPath(org, "other-org/proposal.md")) throw new Error("Cross-workspace path must be rejected");
   if (isSafeVeloraTaskArtifactPath(org, org + "/../private.txt")) throw new Error("Path traversal must be rejected");
   if (isSafeVeloraTaskArtifactPath(org, org + "/scan.pdf")) throw new Error("Binary/PDF artifacts are not supported in this increment");
+});
+
+Deno.test("proposal draft persistence is opt-in and requires Prepare plus a selected opportunity", () => {
+  const opportunityId = "4a2d9d85-6f0c-4e5e-9b67-8d55c4b1a201";
+  if (!canSaveVeloraProposalDraft("prepare", false, "")) throw new Error("Draft persistence must remain optional");
+  if (!canSaveVeloraProposalDraft("prepare", true, opportunityId)) throw new Error("Explicit Prepare draft request should be allowed");
+  if (canSaveVeloraProposalDraft("execute", true, opportunityId)) throw new Error("Non-Prepare stages must not save proposals");
+  if (canSaveVeloraProposalDraft("prepare", true, "")) throw new Error("A proposal draft requires a selected opportunity");
 });
