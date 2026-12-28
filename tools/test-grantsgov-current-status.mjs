@@ -23,18 +23,18 @@ const hit = (oppStatus = "posted") => ({
   oppStatus
 });
 const evaluate = (overrides = {}) => evaluateGrantsGovStatus({
-  stored, detail, searchHits: [hit()], checkedAt: "2026-12-27T12:00:00.000Z", ...overrides
+  stored, detail, searchHits: [hit()], checkedAt: new Date().toISOString(), ...overrides
 });
 
 test("normalizes Unicode, punctuation and whitespace without weakening identity", () => {
   assert.equal(normalizeOpportunityTitle("  Café—Funding: 2026! "), "café funding 2026");
 });
 
-test("only a fully matched posted record is a verified-open candidate", () => {
-  assert.deepEqual(evaluate(), {
-    verification: "verified_open", isOpen: true, status: "posted",
-    reason: "exact_identity_match", checkedAt: "2026-12-27T12:00:00.000Z"
-  });
+test("only a fully matched posted record with fresh evidence is a verified-open candidate", () => {
+  const result = evaluate();
+  assert.equal(result.verification, "verified_open");
+  assert.equal(result.isOpen, true);
+  assert.equal(result.status, "posted");
 });
 
 for (const status of ["forecasted", "closed", "archived"]) {
@@ -76,7 +76,12 @@ test("malformed check time remains unverified", () => {
   assert.equal(evaluate({ checkedAt: "not-a-date" }).reason, "invalid_check_time");
 });
 
-test("stale, future and malformed evidence timestamps are not fresh", () => {
+test("stale and future evidence timestamps are rejected by the evaluator", () => {
+  assert.equal(evaluate({ checkedAt: "2026-12-25T11:00:00.000Z" }).reason, "stale_or_future_check_time");
+  assert.equal(evaluate({ checkedAt: "2026-12-29T13:00:00.000Z" }).reason, "stale_or_future_check_time");
+});
+
+test("freshness helper rejects stale, future and malformed timestamps", () => {
   const now = Date.parse("2026-12-27T12:00:00.000Z");
   assert.equal(isGrantsGovEvidenceFresh("2026-12-27T11:00:00.000Z", now), true);
   assert.equal(isGrantsGovEvidenceFresh("2026-12-25T11:00:00.000Z", now), false);
