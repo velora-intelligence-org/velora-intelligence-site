@@ -661,3 +661,14 @@ This supersedes the earlier spot-check statement that only two deployed slugs la
 - PR #153 current head remains `741eeb1874aa2a7ac341848c5474cb74fe4b8216`; exact-head source workflow `52280993530` passed all five jobs. A further review comment records that a generic `service_role` identity plus caller-supplied JSON and a paid `store_orders` row does not prove that the caller is the trusted Paystack verifier or protect the paid-order transition from other service-role writers. The production catalog audit had no user-defined `store_orders` trigger and `service_role` held UPDATE privilege. A narrowly scoped verifier boundary and immutable server-side verification evidence remain required. Do not count these candidate receipts as proof of live collected revenue.
 - Current repository-scoped open PR inventory remains 54. Critical PRs #145, #148, #153, #146, #149, #150, #154, #155 and #156 remain open and unmerged. Requested security reviews are not submitted reviews; #148 and #153 still return zero review submissions and zero inline review threads.
 - No PR was merged. No production migration, Edge Function deployment, schedule/queue change, Vercel promotion, live payment, email/outreach, application submission, paid upgrade or FuelLinkAI-Project action was performed. Production remains **NOT READY**.
+
+
+
+## Verification of latest ledger commit and live schema — 28 December 2026
+
+- Ledger commit `0022273e2fe699e2bf0ed92d57ccfc7a2ae1ddec` exact-head workflow `52369788310` completed successfully. All five jobs passed: `validate-source`, `postgres-migration-test`, `validate-shopify-vault-runtime`, `validate-shopify-migration`, and `validate-shopify-oauth-e2e`.
+- A fresh repository-scoped open-PR search still returns **54 open PRs**. PRs #145, #148, #153, #146, #149, #150, #154, #155, #156 and #119 remain open/unmerged; mergeability metadata is not approval or security validation.
+- Fresh submitted-review queries returned **zero submitted reviews** on each of the nine critical PRs above. PR #148 and #153 also have zero inline review threads. Team reviewer requests remain outstanding, not completed reviews.
+- Supabase project `gecptrxvdjwdtlktmmry` is `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.002. Fresh read-only schema query returned 154 applied migrations, latest `20261225002058`, and confirmed the source-reservation table, provider-attestation table, provider-revocation table and `velora_check_provider_attestations` RPC are all absent. `global_revenue_ledger` exists; no fresh row count was obtained in this query.
+- Supabase function inventory continues to show the deployed functions as ACTIVE. This status is not a source-parity or authorization audit. The 22 path gaps and three repository-only paths recorded above remain the last complete path-reconciliation evidence; no production function was changed.
+- No production changes or paid actions were performed. Production remains **NOT READY**.
