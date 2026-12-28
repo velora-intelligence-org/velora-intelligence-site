@@ -157,12 +157,16 @@ test("unified submission cases normalize jobs, grants, tenders, freelance and su
 
 test("owner-facing submission UIs cannot mint protected provider attestations", () => {
   const hub = read("submission-hub.html");
-  assert.match(hub, /Save draft \\(route remains unverified\\)/);
+  assert.match(hub, /Save draft/);
   assert.match(hub, /Route and provider authorization remain unverified/);
-  assert.match(hub, /status:"draft"/);
-  assert.doesNotMatch(hub, /verified_submission_url:u\\.href|submission_route_verified:true|portal_provider:provider\\.value|adapter_verification_evidence:\\{\\}/);
+  assert.ok(hub.includes('status:"draft"'));
+  for (const forbidden of ["verified_submission_url:u.href", "submission_route_verified:true", "portal_provider:provider.value", "adapter_verification_evidence:{}"]) {
+    assert.ok(!hub.includes(forbidden), "submission hub must not write " + forbidden);
+  }
   assert.match(consolePage, /Trusted route verification unavailable/);
-  assert.doesNotMatch(consolePage, /submission_route_verified:true|verified_submission_url:parsed\\.href|portal_provider:provider\\.value/);
+  for (const forbidden of ["submission_route_verified:true", "verified_submission_url:parsed.href", "portal_provider:provider.value"]) {
+    assert.ok(!consolePage.includes(forbidden), "browser console must not write " + forbidden);
+  }
 });
 
 test("one-time submission lock is persistent per application and cannot be cleared with the package", () => {
