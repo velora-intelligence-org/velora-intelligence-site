@@ -80,3 +80,11 @@ export function buildVeloraAiSystemPrompt(stage: VeloraAiStage): string {
     STAGE_INSTRUCTIONS[stage],
   ].join("\n\n");
 }
+
+export function isSafeVeloraTaskArtifactPath(organizationId: string, artifactPath: string): boolean {
+  if (!/^[0-9a-f-]{36}$/i.test(organizationId)) return false;
+  if (!artifactPath.startsWith(organizationId + "/")) return false;
+  const parts = artifactPath.split("/");
+  if (parts.some((part) => !part || part === "." || part === "..")) return false;
+  return /\.(md|txt|csv)$/i.test(artifactPath);
+}
