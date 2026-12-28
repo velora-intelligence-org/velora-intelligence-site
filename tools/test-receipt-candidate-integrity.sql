@@ -47,7 +47,7 @@ VALUES
 -- Mirror the source sync's untargeted ON CONFLICT behavior for member B.
 INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
 VALUES ('40000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member B refreshed title','claimed')
-ON CONFLICT DO UPDATE SET title=EXCLUDED.title;
+ON CONFLICT (organization_id,created_by,application_type,source_table,source_record_id) DO UPDATE SET title=EXCLUDED.title;
 DO $owner_scope$
 BEGIN
  IF (SELECT count(*) FROM public.velora_submission_cases WHERE source_record_id='90000000-0000-0000-0000-000000000001') <> 2 THEN
