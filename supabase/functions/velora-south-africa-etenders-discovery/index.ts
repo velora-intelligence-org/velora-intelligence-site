@@ -1,3 +1,4 @@
+import { fetchOcdsJson } from "../_shared/ocds-fetch.ts";
 import { withSupabase } from "npm:@supabase/server@1";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
@@ -64,14 +65,7 @@ export default {
       let pagesFetched = 0;
       for (let page = 1; page <= maxPages; page++) {
         const url = API + "?PageNumber=" + page + "&PageSize=" + pageSize + "&dateFrom=" + date + "&dateTo=" + date;
-        const response = await fetch(url, {
-          method: "GET",
-          headers: { "Accept": "application/json" },
-          signal: AbortSignal.timeout(30000)
-        });
-        const raw = await response.text();
-        if (!response.ok) throw new Error("South Africa eTenders API HTTP " + response.status + " page " + page + ": " + raw.slice(0, 500));
-        const payload = JSON.parse(raw) as Record<string, unknown>;
+        const payload = await fetchOcdsJson(url);
         const pageReleases = Array.isArray(payload.releases) ? payload.releases as Record<string, unknown>[] : [];
         pagesFetched++;
         releases.push(...pageReleases);
@@ -172,12 +166,13 @@ export default {
       }, { onConflict: "organization_id,source_name,source_url" });
       if (registryError) throw registryError;
 
-      await db.from("sector_source_runs").update({
+      const { error: completionError } = await db.from("sector_source_runs").update({
         status: "succeeded", fetched_count: releases.length, candidate_count: rows.length,
         inserted_count: inserted, duplicate_count: Math.max(0, rows.length - inserted),
         rejected_count: rejected, completed_at: new Date().toISOString(),
         result_summary: { date, page_size: pageSize, pages_fetched: pagesFetched, releases_fetched: releases.length, future_tender_candidates: rows.length, rejected_non_tender_or_expired: rejected }
       }).eq("id", runId);
+      if (completionError) throw new Error("Source run completion could not be recorded: " + completionError.message);
 
       return Response.json({
         ok: true, importer: "south_africa_etenders", run_id: runId,
@@ -188,15 +183,19 @@ export default {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "South Africa eTenders import failed.";
-      if (runId) await db.from("sector_source_runs").update({
-        status: "failed", error_count: 1, error_summary: message.slice(0, 1000),
-        completed_at: new Date().toISOString(),
-        next_retry_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString()
-      }).eq("id", runId);
-      await db.from("sector_source_registry").update({
+      if (runId) {
+        const { error: failureRecordError } = await db.from("sector_source_runs").update({
+          status: "failed", error_count: 1, error_summary: message.slice(0, 1000),
+          completed_at: new Date().toISOString(),
+          next_retry_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString()
+        }).eq("id", runId);
+        if (failureRecordError) console.error("Could not persist failed source-run status:", failureRecordError.message);
+      }
+      const { error: registryError } = await db.from("sector_source_registry").update({
         enabled: false, health_status: "degraded", last_checked_at: now,
         last_error: message.slice(0, 1000)
       }).eq("organization_id", ORG_ID).eq("source_name", SOURCE).eq("source_url", SOURCE_URL);
+      if (registryError) console.error("Could not persist degraded source-registry status:", registryError.message);
       return Response.json({ ok: false, importer: "south_africa_etenders", error: message }, { status: 502 });
     }
   })
