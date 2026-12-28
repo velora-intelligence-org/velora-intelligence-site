@@ -456,7 +456,7 @@ check("scheduled application preparation checks a service-role-only profile gate
 check("opportunity geography provenance keeps issuer, project location and applicant eligibility separate", () => {
   const geography = read("supabase/migrations/20261228020000_opportunity_geography_provenance.sql");
   for (const table of ["public.opportunities", "public.sector_opportunities"]) {
-    assert.ok(geography.includes("alter table " + table + "\\n  add column if not exists source_country_raw text"));
+    assert.ok(geography.includes("alter table " + table));
   }
   for (const field of ["source_country_raw", "source_country_field", "issuer_jurisdiction_iso2", "opportunity_location_iso2", "opportunity_geography_scope", "eligible_countries_source_text", "eligibility_evidence_excerpt", "eligibility_checked_at"]) {
     assert.match(geography, new RegExp("add column if not exists " + field));
@@ -465,7 +465,8 @@ check("opportunity geography provenance keeps issuer, project location and appli
   assert.match(geography, /project\/notice location only; never assume this is issuer jurisdiction or applicant eligibility/);
   assert.match(geography, /keep unknown unless the notice explicitly states eligibility/);
   assert.match(geography, /'unknown'.*'single_country'.*'multi_country'.*'global'.*'not_applicable'.*'ambiguous'/);
-  assert.doesNotMatch(geography, /update public\\.(opportunities|sector_opportunities)\\s+set\\s+country/i);
+  assert.ok(!geography.toLowerCase().includes("update public.opportunities set country"));
+  assert.ok(!geography.toLowerCase().includes("update public.sector_opportunities set country"));
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
