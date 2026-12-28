@@ -37,7 +37,7 @@ insert into public.velora_submission_cases values(
  '22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111',
  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','tender','Test case','ready_for_review',true,'https://official.example/apply',null,now()
 );
-\ir supabase/migrations/20261229120000_enforce_submission_case_approval_claim.sql
+\ir ../migrations/20261229120000_enforce_submission_case_approval_claim.sql
 set role authenticated;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 do $preapproval$ declare n integer; begin
