@@ -58,3 +58,17 @@ Deno.test("normalizes French open and closed publisher status labels",()=>{
  const result=reconcileExistingRecords(existing,records,Date.parse("2026-12-23T00:00:00Z"));
  assertEquals(result.matches.map(x=>x.is_open),[true,false]);
 });
+
+Deno.test("rejects misleading or non-HTTPS notice URL authorities",()=>{
+ const cases=[
+  ["http://canadabuys.canada.ca/notice",null],
+  ["https://canadabuys.canada.ca.evil.example/notice",null],
+  ["https://evil.example@canadabuys.canada.ca/notice",null],
+  ["https://canadabuys.canada.ca.evil/notice",null],
+  ["https://evil.example/notice",null]
+ ];
+ for(const [url,expected] of cases){
+  const csv=['"title","referenceNumber","tenderStatus","noticeURL"', '"Notice","REF-1","Open","'+url+'"'].join("\\n");
+  assertEquals(parseCanadaBuysCsv(csv).records[0].url,expected,url);
+ }
+});
