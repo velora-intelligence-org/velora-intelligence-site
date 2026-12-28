@@ -4,7 +4,7 @@ import { assertScheduledSourceAllowed, recordScheduledSourcePreflightFailure } f
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE = "Grants.gov Applicant Search API";
 const API = "https://api.grants.gov/v1/api/search2";
-const REQUIRED_FIELDS = ["opportunity_id", "number", "title", "oppStatus", "openDate", "closeDate"];
+const REQUIRED_FIELDS = ["opportunity_id", "number", "title", "oppStatus", "open_date", "close_date"];
 const MAX_BATCH = 10;
 
 function text(v: unknown): string {
