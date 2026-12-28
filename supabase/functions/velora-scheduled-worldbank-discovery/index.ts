@@ -109,7 +109,9 @@ export default {
     if(!title||!id||!sourceUrl)continue;
     const deadline=dateIso(pick(n,["submission_deadline_date","deadline_date","submission_deadline","bid_deadline"]));
     const published=dateIso(pick(n,["noticedate","publication_date","published_date","notice_date"]));
-    const country=str(pick(n,["project_ctry_name","country_name","country"]))||null;
+    const countryField=["project_ctry_name","country_name","country"].find((key)=>n[key]!==undefined&&n[key]!==null&&n[key]!=="")||null;
+    const countryRaw=countryField?n[countryField]:null;
+    const country=str(countryRaw)||null;
     const project=str(pick(n,["project_id","project_number"]))||null;
     const buyer=str(pick(n,["contact_organization","implementing_agency","buyer_name","agency"]))||null;
     const category=str(pick(n,["procurement_group","procurement_category","procurement_type"]));
@@ -132,6 +134,10 @@ export default {
      organization_id:ORG_ID,created_by:null,sector:c.sector,
      opportunity_type:"World Bank-financed procurement notice",
      title:title.slice(0,240),buyer_or_counterparty:buyer,country,
+     source_country_raw:countryRaw==null?null:JSON.stringify(countryRaw),
+     source_country_field:countryField,
+     opportunity_location_name:country,
+     opportunity_geography_scope:"unknown",
      description:evidence,published_at:published,deadline_at:deadline,
      source_name:SOURCE,source_url:sourceUrl,evidence_excerpt:evidence,evidence_captured_at:now,
      source_record_id:id,status:deadline && deadline < now ? "expired" : "new",eligibility_status:"unknown",match_score:0,
