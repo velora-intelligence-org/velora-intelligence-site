@@ -362,6 +362,17 @@ insert into public.velora_submission_cases(
 );
 
 SELECT set_config('request.jwt.claim.role','authenticated',false);
+DO $provider_claim_diagnostics$
+DECLARE v_jobs jsonb; v_apps jsonb;
+BEGIN
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',j.id,'status',j.status,'locked_at',j.locked_at,'locked_by',j.locked_by,'execution_state',j.output->>'execution_state','entity_id',x->>'entity_id')),'[]'::jsonb)
+    INTO v_jobs FROM public.automation_jobs j LEFT JOIN LATERAL jsonb_array_elements(j.input_refs) x ON true
+    WHERE j.task_family='application_submission';
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',a.id,'provider',a.portal_provider,'evidence_provider',a.adapter_verification_evidence->>'provider_key','execution_state',a.execution_state,'adapter_tested_at',a.adapter_verification_evidence->>'adapter_tested_at','permission_checked_at',a.adapter_verification_evidence #>> '{automation_permission,checked_at}')),'[]'::jsonb)
+    INTO v_apps FROM public.job_applications a WHERE a.organization_id=:'organization_id';
+  RAISE NOTICE 'Provider claim diagnostic jobs=% apps=%',v_jobs,v_apps;
+END;
+$provider_claim_diagnostics$;
 do $provider_mismatch_checks$
 declare v_count integer;
 begin
