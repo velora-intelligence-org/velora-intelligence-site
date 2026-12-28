@@ -615,3 +615,39 @@ This addendum is part of the documentation-only ledger branch. Its new commit mu
 - A fresh 24-hour `cron.job_run_details` aggregate returned 3,489 runs: 2,593 succeeded across 22 jobs, 896 failed across 21 jobs. Of the failures, 889 are explicitly `job startup timeout`; the remaining seven are statement-timeout failures. Startup timeouts are clustered through approximately 16:56 UTC on 28 December; subsequent successes were observed, including a latest success at 19:25 UTC. The largest timeout groups include `velora-uk-procurement-process-2m` (177), `velora-global-work-application-queue-5m` (92), `velora-requeue-verified-application-preparation-5m` (72), `velora-reconcile-stale-email-sends-5m` (72), `velora-grantsgov-detail-enrichment-5m` (64), and `velora-route-finder-6m` (58). This confirms an operational reliability incident; the later success does not establish root-cause resolution. No cron schedule, timeout, worker or queue was changed.
 - Repository-scoped open PR inventory remains 54. Critical PRs #119, #146, #148, #149, #150, #153, #154, #155 and #156 remain open. PR #149/#154/#155 stack and #156 is the divergent duplicate-migration alternative described above. No independent reviews were returned for the checked critical PRs; team review requests remain requests only.
 - No merge, production migration, Edge Function deployment, scheduler mutation, Vercel promotion, live email/outreach, live application submission, payment mutation, paid upgrade or FuelLinkAI-Project action occurred. Production remains **NOT READY**.
+
+
+## Full deployed Edge Function source-path reconciliation — 28 December 2026
+
+A recursive GitHub `main` tree (`448` entries, not truncated) was compared with the live Supabase Edge Function inventory (`72` deployed functions). This is a path/name existence comparison, not a source-content/hash parity test.
+
+- Deployed functions with an exact matching `supabase/functions/<slug>/index.ts` path: **50**.
+- Deployed functions with no matching source path on `main`: **22**.
+- Repository function source paths with no corresponding deployed slug: **3** (`commerce-connection-callback`, `velora-business-outreach-enqueue`, `velora-email-reconciliation-review`).
+- Of the 22 deployed-but-untracked slugs, **13** have `verify_jwt=false` and **9** have `verify_jwt=true`. This classification is not proof of exploitable access; all 22 require source recovery and endpoint-specific auth review.
+
+Missing deployed source paths and current deployed version:
+- `velora-platform-connection` v2 (JWT disabled)
+- `velora-canadabuys-csv-connector` v5 (JWT disabled)
+- `velora-grantsgov-eligibility-retry` v1 (JWT disabled)
+- `velora-agent-` v13 (JWT enabled)
+- `velora-grantsgov-status-reconciler` v6 (JWT disabled)
+- `commerce-operations` v7 (JWT enabled)
+- `velora-nocopo-ocds-import` v7 (JWT enabled)
+- `velora-taraba-ocds-import` v7 (JWT enabled)
+- `velora-nigeria-open-contracting-discovery` v12 (JWT disabled)
+- `velora-uk-procurement-discovery` v2 (JWT disabled)
+- `velora-source-shape-inspector` v9 (JWT enabled)
+- `velora-shopify-sync` v3 (JWT enabled)
+- `velora-route-finder` v2 (JWT disabled)
+- `velora-south-africa-etenders-discovery` v2 (JWT disabled)
+- `velora-portal-handoff` v4 (JWT enabled)
+- `velora-proposal-generator` v4 (JWT disabled)
+- `velora-referral-revenue-engine` v2 (JWT disabled)
+- `paystack-verify-` v9 (JWT enabled)
+- `velora-scheduled-freetender-discovery` v6 (JWT disabled)
+- `velora-capture-portal-questions` v3 (JWT enabled)
+- `velora-global-source-connector-engine` v5 (JWT disabled)
+- `scheduled-opportunity-discovery` v11 (JWT disabled)
+
+This supersedes the earlier spot-check statement that only two deployed slugs lacked source files. The wider check proves 22 path gaps. Do not deactivate or overwrite these live functions based on name/path evidence alone: first recover exact deployed source, inspect schedules/invocations/consumers and secrets, compare hashes and runtime settings, then produce reviewed reproducible replacements. Until reconciled, these are unmanaged production drift and a release blocker. No deployed function was modified or disabled.
