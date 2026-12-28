@@ -256,7 +256,7 @@ test("unified submission queue loads the authenticated profile before building i
 
 
 test("submission case source identity is creator-scoped to prevent cross-member SECURITY DEFINER upserts", () => {
-  assert.match(ownerIsolationMigration, /UNIQUE \\(organization_id, created_by, application_type, source_table, source_record_id\\)/);
+  assert.match(ownerIsolationMigration, /UNIQUE \(organization_id, created_by, application_type, source_table, source_record_id\)/);
   assert.match(ownerIsolationMigration, /DROP CONSTRAINT/);
   assert.match(ownerIsolationMigration, /SECURITY DEFINER syncs cannot overwrite another workspace member case/);
   assert.match(read("tools/test-receipt-candidate-integrity.sql"), /Member A private title/);
@@ -267,7 +267,7 @@ test("submission case source identity is creator-scoped to prevent cross-member 
 
 test("authenticated submission report RPCs require ownership of the running automation task", () => {
   assert.match(reportOwnerMigration, /AND created_by=v_user/);
-  assert.match(reportOwnerMigration, /AND j\\.created_by=v_user/);
+  assert.match(reportOwnerMigration, /AND j\.created_by=v_user/);
   const sql = read("tools/test-receipt-candidate-integrity.sql");
   assert.match(sql, /non-creator reported against a task linked to their own application/);
   assert.match(sql, /non-creator reported against a task linked to their own case/);
