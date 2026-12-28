@@ -95,6 +95,8 @@ do $wrong_user$ declare j uuid; begin
 end $wrong_user$;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 
+-- Trigger DDL is performed as the fixture owner, not the simulated API role.
+reset role;
 -- An audit-write failure must roll back the approval stamps and job transition.
 create function public.fail_approval_audit() returns trigger
 language plpgsql set search_path=''
@@ -106,6 +108,9 @@ end;
 $fail$;
 create trigger fail_approval_audit before insert on public.automation_job_events
 for each row execute function public.fail_approval_audit();
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 do $audit_rollback$
 declare j uuid; failed boolean:=false;
 begin
@@ -121,8 +126,12 @@ begin
  end if;
 end
 $audit_rollback$;
+reset role;
 drop trigger fail_approval_audit on public.automation_job_events;
 drop function public.fail_approval_audit();
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 
 do $approval$ declare j uuid; d jsonb; begin
  select id into j from public.automation_jobs where task_family='submission_execution';
