@@ -223,6 +223,8 @@ BEGIN
 END;
 $issuer_membership_boundary$;
 GRANT USAGE ON SCHEMA public TO velora_provider_attestor;
+GRANT USAGE ON SCHEMA auth TO velora_provider_attestor;
+GRANT EXECUTE ON FUNCTION auth.role() TO velora_provider_attestor;
 GRANT SELECT (id) ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
 GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url,portal_provider,adapter_verification_evidence)
   ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
