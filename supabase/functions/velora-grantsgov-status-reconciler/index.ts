@@ -196,8 +196,9 @@ export default {
       await Promise.all(batch.slice(offset, offset + 5).map(processRecord));
     }
 
+    const writeFailures = outcomes.filter((x) => x.outcome === "write_failed").length;
     return Response.json({
-      ok: true,
+      ok: writeFailures === 0,
       reconciler: "Grants.gov status reconciler",
       dry_run: dryRun,
       batch_size: batchSize,
@@ -205,7 +206,7 @@ export default {
       verified_open: outcomes.filter((x) => x.outcome === "verified_open").length,
       verified_not_open: outcomes.filter((x) => x.outcome === "verified_not_open").length,
       unverified: outcomes.filter((x) => x.outcome === "unverified").length,
-      write_failures: outcomes.filter((x) => x.outcome === "write_failed").length,
+      write_failures: writeFailures,
       started_at: startedAt,
       outcomes
     });
