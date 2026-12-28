@@ -95,7 +95,7 @@ Deno.serve(async(req)=>{
     organization_id:membership.organization_id,created_by:userData.user.id,sector:c.sector,
     opportunity_type:"World Bank-financed procurement notice",title:title.slice(0,240),
     buyer_or_counterparty:buyer,country,
-    source_country_raw:countryRaw==null?null:JSON.stringify(countryRaw),
+    source_country_raw:countryRaw==null?null:typeof countryRaw === "string" ? countryRaw : JSON.stringify(countryRaw),
     source_country_field:countryRaw==null?null:"country_name",
     opportunity_location_name:country,
     opportunity_geography_scope:"unknown",
