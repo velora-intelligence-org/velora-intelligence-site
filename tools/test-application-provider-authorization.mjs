@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 const migration = readFileSync("supabase/migrations/20261227234000_enforce_application_provider_authorization.sql", "utf8");
 const edge = readFileSync("supabase/functions/velora-automation-approval/index.ts", "utf8");
+const preparer = readFileSync("supabase/functions/velora-application-preparer/index.ts", "utf8");
 
 assert.match(migration, /p\.auto_submit_enabled=true/);
 assert.match(migration, /p\.require_approval_for_portal=false/);
@@ -34,5 +35,14 @@ assert.match(edge, /admin\.rpc\("velora_decide_automation_job_approval"/);
 assert.match(edge, /authData\.user\.id/);
 assert.match(edge, /Workspace owner or administrator permission required/);
 assert.doesNotMatch(edge, /admin\.from\("automation_jobs"\)\s*\.update/);
+
+// Authenticated preparation must not mutate the server-controlled route
+// classification; verified email actions retain their evidence and approval gate.
+assert.doesNotMatch(preparer, /\.update\(\{\s*application_route\s*:/);
+assert.match(preparer, /const idempotencyKey = "job-application-email-v1:" \+ id/);
+assert.match(preparer, /supabase\.from\("velora_action_requests"\)\.upsert/);
+assert.match(preparer, /requires_human_approval: true/);
+assert.match(preparer, /official_email_route_verified: true/);
+assert.ok(preparer.indexOf('supabase.from("velora_action_requests").upsert') > preparer.indexOf("const officialEmailRouteVerified ="), "email action must remain behind the official-route evidence gate");
 
 console.log("Application provider authorization and atomic owner-approval contracts passed.");
