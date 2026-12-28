@@ -202,12 +202,23 @@ RESET ROLE;
 -- Production role/credential provisioning is deliberately outside this migration.
 DO $issuer_membership_boundary$
 BEGIN
-  IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname='velora_provider_attestor') THEN
-    RAISE EXCEPTION 'Provider attestor must remain NOLOGIN, NOSUPERUSER and NOBYPASSRLS';
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname IN ('velora_provider_attestor','velora_provider_attestor_login')
+      AND (rolsuper OR rolbypassrls OR rolcanlogin)
+  ) THEN
+    RAISE EXCEPTION 'Attestor and login identities must remain NOLOGIN, NOSUPERUSER and NOBYPASSRLS until separately provisioned';
+  END IF;
+  IF NOT pg_has_role('velora_provider_attestor_login','velora_provider_attestor','MEMBER')
+     OR pg_has_role('velora_provider_attestor_login','velora_provider_attestor','USAGE')
+     OR NOT pg_has_role('velora_provider_attestor_login','velora_provider_attestor','SET') THEN
+    RAISE EXCEPTION 'Login identity must have SET-only membership, not inherited attestor privileges';
   END IF;
   IF pg_has_role('service_role','velora_provider_attestor','MEMBER')
-     OR pg_has_role('authenticator','velora_provider_attestor','MEMBER') THEN
-    RAISE EXCEPTION 'Generic API principals must not be able to assume the provider-attestor role';
+     OR pg_has_role('authenticator','velora_provider_attestor','MEMBER')
+     OR pg_has_role('service_role','velora_provider_attestor_login','MEMBER')
+     OR pg_has_role('authenticator','velora_provider_attestor_login','MEMBER') THEN
+    RAISE EXCEPTION 'Generic API principals must not be able to assume either verifier identity';
   END IF;
 END;
 $issuer_membership_boundary$;
@@ -217,6 +228,17 @@ GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url
   ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
 -- Simulate an accidental future grant: the trigger must still protect applicant content.
 GRANT UPDATE (role_title) ON public.job_applications TO velora_provider_attestor;
+SET ROLE velora_provider_attestor_login;
+DO $login_must_explicitly_assume_attestor$
+BEGIN
+  BEGIN
+    UPDATE public.job_applications SET submission_route_verified=false
+    WHERE id='33333333-3333-4333-8333-333333333333';
+    RAISE EXCEPTION 'FAIL: login identity inherited attestor privileges without SET ROLE';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$login_must_explicitly_assume_attestor$;
 SET ROLE velora_provider_attestor;
 UPDATE public.job_applications
 SET submission_route_verified=true,
