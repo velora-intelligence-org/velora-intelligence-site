@@ -173,3 +173,31 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - PR #151 still has no pull-request workflow run associated with its exact head `ed99a811a518c9ff1de54c2a7e5aa25dc19ec7d6` in this refresh. PR #149 run `52236463939` and PR #152 run `52234977924` remain successful on their recorded heads, but their dependent branch ancestry still requires explicit reconciliation before merge.
 - PR #150 remains on head `066b6938b3b83fea843f808ffd4bded7f8ecaa5f`, with prior five-job success `52167581623`; its documented public-DNS/public-egress validation and independent security review remain outstanding.
 - No PR was merged; no production migration, deployment, live queue mutation, application submission, email, payment, paid upgrade or other production action was performed. Release decision remains **NOT READY**.
+
+
+## Exact-head continuation and live operations refresh — 28 December 2026 (06:31 UTC)
+
+### Source-rights branch synchronization
+- PR #119 remains open on head `fc2fb4c7b31c89ac1c7475ccbd3f3348c28a62b7`; all seven exact-head checks passed. It is mergeable and still requires the requested independent security review.
+- PR #149 remains open on head `53e8d9bbea4e8556c7fedfa642309a4a748f118d`; all six reported checks passed, including the PostgreSQL 17 atomic-reservation/concurrency test. It is mergeable and remains dependent on #119. Its two-commit history divergence from #119 consists of workflow-filter changes with no net file difference in the compared tree; preserve dependency order.
+- The old PR #151 was closed as superseded after preserving its four source-scope files in replacement PR #154. PR #154 is based directly on the latest #149 head, exactly four commits ahead and zero behind, and passed all five CI jobs in run `52239880344`. It is open for independent review; its exact head is `6f9178cef0d7a9ac215eae4b2b500ba1f9a289f9`.
+- PR #152 remains a read-only evaluator prototype stacked on the now-closed #151 branch. Replacement PR #155 was created on top of #154 with the same pure evaluator and tests; its exact head `effc152d15f50b5204e049690887061226156726` had a queued workflow run at this snapshot. Keep both prototypes draft/unmerged until #155 exact-head CI and review complete; close #152 only after that evidence is confirmed.
+
+### Application and revenue security
+- PR #146 exact head `8d6042db1423d1ed3c499e61b72ed212ab46c4c9`: all six current check runs passed, including PostgreSQL receipt-candidate integrity and browser extension/queue validation. It remains unmerged pending independent security review.
+- PR #148 exact head `1df41143908d35af80eb3832736cea47274eb31e`: all five jobs passed in run `52239577029`. Added upper bounds so future-dated source-open, adapter-test and provider-permission timestamps are rejected in both job and generic submission claim paths; PostgreSQL regression fixtures cover each future-dated evidence case. It remains draft because no production-capable trusted provider-attestation issuer is included and the migration invalidates legacy route/adapter attestations.
+- PR #153 exact head `7b6797289d6094c0c7e35331bd77db149eb22d2b`: all six check runs passed. Owner-submitted payment evidence remains reported; verified receipts require trusted Paystack live-transaction evidence bound to a matching paid order. It remains unmerged pending independent review and staged rollout.
+
+### Read-only production metrics
+- `job_applications`: 3,272 total; 275 Ready for review; 2 route-verified; 0 adapter-verified; 0 marked Submitted; 0 with submitted_at; 0 in-flight or uncertain attempts.
+- `application_preparation_jobs`: 2,107 queued and 252 ready. One profile has automation enabled/online, but 0 profiles have auto-submit enabled. No jobs were requeued or worker schedules enabled.
+- `sector_opportunities` current-status buckets: 63,535 unverified; 932 verified_open; 79 verified_not_open; 1 verified (non-open state). No status was promoted by this audit.
+- `velora_submission_cases`: one human_checkpoint case. `global_revenue_ledger`: zero rows. The source reservation table and `velora_reserve_source_ingestion` RPC are still absent from production; PR #149 has not been applied.
+
+### Cron reliability observation
+- The rolling 24-hour `cron.job_run_details` aggregate returned 3,489 runs: 2,890 succeeded and 599 failed; 588 failures were `job startup timeout`, with the observed failure window from 2026-12-27 11:16 UTC through 16:57 UTC. The remaining 11 failures were not startup timeouts.
+- The latest sampled scheduled invocations on 2026-12-28 around 06:30–06:31 UTC were succeeding. This is evidence of a historical clustered startup-timeout incident with apparent recovery, not proof of root cause. Do not increase statement/request timeouts or alter cron schedules solely on this observation; correlate with Supabase platform/runtime logs and inspect worker/process pressure in a controlled environment first.
+
+### Deployment and release boundary
+- Vercel primary project `velora-intelligence-site` still reports `live:false`; its latest deployment is `CANCELED`. SSO protection remains enabled for non-custom domains. No new deployment or promotion was attempted.
+- No production migration, Edge Function deployment, cron change, queue mutation, live submission, external email, payment request, paid upgrade or PR merge was performed. Release remains **NOT READY** pending independent review, branch dependency sequence, trusted provider verification, staged migration/rollback evidence and a successful exact-SHA production deployment.
