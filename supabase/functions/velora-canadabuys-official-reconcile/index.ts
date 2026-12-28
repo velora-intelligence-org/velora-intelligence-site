@@ -55,7 +55,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
    title_mismatches:reconciliation.titleMismatches,sample_matches:reconciliation.matches.slice(0,10),
    note:"Dry run only. No records were changed; matching requires a source reference plus a normalized title match."
   });
-  let updated=0;let verifiedOpen=0;let verifiedNotOpen=0;
+  let updated=0;let verifiedOpen=0;let verifiedNotOpen=0;let inconclusive=0;
   for(let offset=0;offset<reconciliation.matches.length;offset+=BATCH_SIZE){
    const batch=reconciliation.matches.slice(offset,offset+BATCH_SIZE);
    const {data,error}=await db.rpc("velora_reconcile_canadabuys_records",{p_rows:batch,p_http_status:dataset.status,p_content_type:dataset.contentType});
@@ -75,7 +75,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
   if(logError)throw new Error("Records were reconciled but run audit logging failed: "+logError.message);
   return json({ok:true,mode:"official_dataset_reconciliation",dry_run:false,http_status:dataset.status,rows_parsed:parsed.records.length,
    existing_records:existing.length,matched_records:reconciliation.matches.length,updated_records:updated,
-   verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
+   verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,inconclusive,unmatched_records:reconciliation.unmatched,
    title_mismatches:reconciliation.titleMismatches,
    note:"Only existing opportunities with matching CanadaBuys reference and title were updated. Source verification does not verify bidder eligibility or authorize bid submission."});
  }catch(error){
