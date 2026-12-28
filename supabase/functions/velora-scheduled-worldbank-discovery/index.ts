@@ -134,7 +134,7 @@ export default {
      organization_id:ORG_ID,created_by:null,sector:c.sector,
      opportunity_type:"World Bank-financed procurement notice",
      title:title.slice(0,240),buyer_or_counterparty:buyer,country,
-     source_country_raw:countryRaw==null?null:JSON.stringify(countryRaw),
+     source_country_raw:countryRaw==null?null:typeof countryRaw === "string" ? countryRaw : JSON.stringify(countryRaw),
      source_country_field:countryField,
      opportunity_location_name:country,
      opportunity_geography_scope:"unknown",
