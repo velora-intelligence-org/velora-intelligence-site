@@ -179,7 +179,7 @@ as $function$
 declare v_ok boolean:=false;
 begin
   if auth.uid() is null or auth.uid() is distinct from p_owner_id then
-    raise insufficient_privilege using message='Only the subject owner may check provider attestations';
+    return false;
   end if;
   if p_subject_type='job_application' then
     select private.provider_attestations_active(p_subject_type,a.id,a.organization_id,a.created_by,
