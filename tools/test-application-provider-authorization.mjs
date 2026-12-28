@@ -23,6 +23,8 @@ assert.match(sqlTest, /legacy mutable JSON was treated as append-only provider p
 assert.match(sqlTest, /cross-subject attestation replay was accepted/);
 assert.match(sqlTest, /revoked provider permission remained active/);
 assert.match(sqlTest, /claim trigger/);
+assert.match(sqlTest, /submission-case claim did not pass with active route and adapter attestations/);
+assert.match(sqlTest, /fresh append-only evidence did not permit the guarded claim/);
 assert.match(browserQueue, /velora_check_provider_attestations/);
 assert.match(browserQueue, /append-only provider attestations are not currently valid/);
 assert.match(packageFunction, /velora_check_provider_attestations/);
