@@ -337,3 +337,14 @@ For every subsequent work session, update this ledger on a reviewable branch wit
 - Corrected the fixture ID in commit `9479471762a5fa595914198c9f267a28680b51d3`. Also updated the Node source-contract test to assert the generic full-row JSONB comparison after removing only the attestation allowlist.
 - Exact-head workflows for `9479471762a5fa595914198c9f267a28680b51d3` are queued: source validation `52266069273` and browser-worker validation `52266069264`. The PostgreSQL test has not yet passed on this exact head; keep the result pending until all jobs complete.
 - The earlier intermediate trigger field-reference error on `bb638e78...` was addressed separately by the table-agnostic comparison. No production migration or credential was applied; PR #148 remains draft/open. Production remains **NOT READY**.
+
+
+
+## Latest attestor test-fixture correction — 28 December 2026 (09:31 UTC)
+
+- PR #148 current head is `9abd1e7bc44d50f7194370ec806d8a3f26b4c28c`. The previous head `a5f94f54c6e73152f343ca97ab01fb7ddd926f73` passed source validation and the other completed checks but failed PostgreSQL at the unrelated-custom-role negative test. The failure was another RLS fixture false-negative: the test role had column grants but no SELECT/UPDATE RLS policy, so the UPDATE could affect zero rows and the test raised its own failure instead of reaching the guard.
+- Commit `9abd1e7bc44d50f7194370ec806d8a3f26b4c28c` adds test-only SELECT and UPDATE policies for the unrelated custom role, dropped immediately after the negative test. The production migration and production RLS policies are unchanged. This makes the test exercise the actual fail-closed trigger with a visible row. PR comment `8145825132` records the diagnosis and asks for exact-head verification.
+- Exact-head workflow run `52266692220` is queued/in progress; the PostgreSQL migration test has not yet completed. Do not mark #148 green until all five jobs pass on this SHA. The dedicated issuer still has no independent provider-specific evidence intake, isolated credential/runtime, revocation ledger or independent security approval.
+- PR #145 ledger head `4c2553279357110de1115ffd4c11b04e642ded03` completed all five jobs successfully in run `52266117335`. This appended ledger update creates a new head and must receive its own exact-head CI.
+- PR #156 remains a separate, divergent source-reservation candidate: compared with #149 it is 8 commits ahead and 16 behind from merge base `239b89a2f6ccc65093b0585fb34f5c69a017d4d8`. Do not merge both implementations or treat them as interchangeable without reconciliation.
+- No PR merged; no production migration, role/credential creation, function deployment, cron/queue mutation, source activation, live submission, external email, payment, paid upgrade or FuelLinkAI-Project work occurred. Production remains **NOT READY**.
