@@ -156,6 +156,19 @@ create policy test_revoker_revocation_mutation
   on public.velora_provider_attestation_revocations for all to velora_provider_revoker
   using (true) with check (true);
 
+do $provider_principal_hardening$
+begin
+  if exists(select 1 from pg_roles where rolname in ('velora_provider_attestor','velora_provider_revoker')
+      and (rolcanlogin or rolsuper or rolcreaterole or rolcreatedb or rolbypassrls)) then
+    raise exception 'FAIL: provider issuer/revoker role is not hardened NOLOGIN/NOSUPERUSER/NOBYPASSRLS';
+  end if;
+  if pg_has_role('service_role','velora_provider_attestor','MEMBER')
+     or pg_has_role('service_role','velora_provider_revoker','MEMBER') then
+    raise exception 'FAIL: service_role can assume a provider issuer or revoker identity';
+  end if;
+end;
+$provider_principal_hardening$;
+
 set role service_role;
 do $service_role_cannot_mint_append_only_evidence$
 begin
