@@ -1,5 +1,5 @@
 name: Velora source validation
-# Re-run exact-head CI after submission-case fixture corrections
+# Re-run exact-head CI after submission-case fixture and approval-stamp guard corrections
 on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
