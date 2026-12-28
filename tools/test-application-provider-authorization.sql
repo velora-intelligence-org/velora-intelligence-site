@@ -328,19 +328,25 @@ SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.sub','99999999-9999-4999-8999-999999999999',false);
 DO $member_document_guard$
+DECLARE v_rows bigint;
 BEGIN
   UPDATE public.job_applications SET cv_document_id='99999999-9999-4999-8999-999999999999'
   WHERE id='33333333-3333-4333-8333-333333333333';
-  RAISE EXCEPTION 'Workspace member changed another user CV link';
-EXCEPTION WHEN insufficient_privilege THEN NULL;
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+  IF v_rows <> 0 THEN
+    RAISE EXCEPTION 'Workspace member changed another user CV link (% rows)', v_rows;
+  END IF;
 END;
 $member_document_guard$;
 DO $member_case_guard$
+DECLARE v_rows bigint;
 BEGIN
   UPDATE public.velora_submission_cases SET verified_submission_url='https://attacker.invalid/'
   WHERE id='44444444-4444-4444-8444-444444444444';
-  RAISE EXCEPTION 'Workspace member changed another user submission case';
-EXCEPTION WHEN insufficient_privilege THEN NULL;
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+  IF v_rows <> 0 THEN
+    RAISE EXCEPTION 'Workspace member changed another user submission case (% rows)', v_rows;
+  END IF;
 END;
 $member_case_guard$;
 RESET ROLE;
