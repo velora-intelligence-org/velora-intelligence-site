@@ -230,6 +230,7 @@ GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url
   ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
 -- Simulate an accidental future grant: the trigger must still protect applicant content.
 GRANT UPDATE (role_title) ON public.job_applications TO velora_provider_attestor;
+GRANT UPDATE (title) ON public.velora_submission_cases TO velora_provider_attestor;
 -- Clear the simulated Auth JWT before switching to the direct DB verifier identity.
 SELECT set_config('request.jwt.claim.role','',false);
 SELECT set_config('request.jwt.claim.sub','',false);
@@ -252,7 +253,6 @@ SET submission_route_verified=true,
     portal_provider='greenhouse',
     adapter_verification_evidence='{"provider_key":"greenhouse","tested_submission_url":"https://boards.greenhouse.io/example/jobs/1","adapter_test_result":"passed","adapter_tested_at":"2026-12-26T00:00:00Z","automation_permission":{"provider_key":"greenhouse","verified_submission_url":"https://boards.greenhouse.io/example/jobs/1","status":"permitted","terms_url":"https://www.greenhouse.io/terms","checked_at":"2026-12-26T00:00:00Z","permission_basis":"Verified by the dedicated issuer test fixture.","terms_clause":"Provider terms permit the tested integration."}}'::jsonb
 WHERE id='33333333-3333-4333-8333-333333333333';
-GRANT UPDATE (title) ON public.velora_submission_cases TO velora_provider_attestor;
 UPDATE public.velora_submission_cases
 SET submission_route_verified=true,
     verified_submission_url='https://boards.greenhouse.io/example/jobs/1',
