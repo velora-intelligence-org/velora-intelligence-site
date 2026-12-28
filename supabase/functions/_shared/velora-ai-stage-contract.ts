@@ -29,7 +29,8 @@ const STAGE_INSTRUCTIONS: Record<VeloraAiStage, string> = {
 - Flag stale checks, conflicting sources, missing issuer evidence, expired deadlines and suspicious or redirected routes.
 - Never turn source_verified into verified_open or eligibility_verified by inference.`,
   qualify: `QUALIFY — assess commercial and delivery fit for Velora as a business, not personal CV fit.
-- Map buyer requirements to evidenced Velora capabilities, named delivery partners, available capacity, licences, certifications and references.
+- Map buyer requirements to recorded Velora capability evidence, named delivery partners, available capacity, licences, certifications and references.
+- Treat planned or in-progress portfolio entries as plans/work in progress, not completed past performance; an evidence URL alone does not prove the claim.
 - Distinguish AI-executable, AI-assisted and human/partner-dependent work; identify missing capabilities and realistic subcontract/consortium options.
 - Provide an explainable score only when the supplied scoring rubric and evidence support it; unknown is not a pass.
 - Never invent company credentials, past performance, staff, facilities, licences, turnover, references or partnerships.`,
