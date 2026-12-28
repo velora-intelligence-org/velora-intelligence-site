@@ -250,3 +250,9 @@ test("submission agent queue allows the canonical production Vercel origin", () 
  assert.ok(endpoint.includes('"https://velora-intelligence-site.vercel.app"'));
  assert.ok(endpoint.includes("if(origin&&!allowedOrigins.has(origin))"));
 });
+
+
+test("browser queue allows only the registered Velora extension origin", () => {
+ assert.ok(queueEndpoint.includes('"chrome-extension://ddpfghmbngclefjkmgfbpbogjmoipceg"'));
+ assert.ok(queueEndpoint.includes("if(origin&&!origins.has(origin))"));
+});
