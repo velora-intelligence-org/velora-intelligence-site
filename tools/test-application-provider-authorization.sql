@@ -228,6 +228,9 @@ GRANT UPDATE (submission_route_verified,adapter_verified,verified_submission_url
   ON public.job_applications,public.velora_submission_cases TO velora_provider_attestor;
 -- Simulate an accidental future grant: the trigger must still protect applicant content.
 GRANT UPDATE (role_title) ON public.job_applications TO velora_provider_attestor;
+-- Clear the simulated Auth JWT before switching to the direct DB verifier identity.
+SELECT set_config('request.jwt.claim.role','',false);
+SELECT set_config('request.jwt.claim.sub','',false);
 SET ROLE velora_provider_attestor_login;
 DO $login_must_explicitly_assume_attestor$
 BEGIN
