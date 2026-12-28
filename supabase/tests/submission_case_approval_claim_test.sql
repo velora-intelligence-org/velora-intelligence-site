@@ -6,7 +6,7 @@ do $roles$ begin
  if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
 end $roles$;
 create schema auth;
-create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+create function auth.uid() returns uuid language sql stable as $ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $;\ncreate function auth.role() returns text language sql stable as $ select nullif(current_setting('request.jwt.claim.role',true),'') $;
 create table public.organizations(id uuid primary key,owner_id uuid not null);
 create table public.organization_members(organization_id uuid not null,user_id uuid not null,role text not null);
 create table public.application_profiles(user_id uuid primary key,automation_enabled boolean not null,run_when_online boolean not null);
@@ -40,7 +40,7 @@ insert into public.velora_submission_cases values(
 \ir ../migrations/20261229120000_enforce_submission_case_approval_claim.sql
 
 -- The isolated fixture mirrors the read access expected by the authenticated workspace UI.
-grant select on public.automation_jobs, public.velora_submission_cases, public.automation_job_events to authenticated;
+grant select,update on public.automation_jobs to authenticated;\ngrant select on public.velora_submission_cases, public.automation_job_events to authenticated;\ngrant update on public.automation_jobs to service_role;
 set role authenticated;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 do $preapproval$ declare n integer; begin
@@ -51,6 +51,37 @@ do $preapproval$ declare n integer; begin
    raise exception 'FAIL: new task did not wait for approval';
  end if;
 end $preapproval$;
+-- Neither a signed-in owner directly updating the table nor a generic service-role
+-- caller can mint approval stamps outside the authenticated approval RPC.
+do $direct_forgery$
+declare j uuid;
+begin
+ select id into j from public.automation_jobs where task_family='submission_execution';
+ begin
+   update public.automation_jobs set approved_by='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',approved_at=now() where id=j;
+   raise exception 'FAIL: direct authenticated approval-stamp update succeeded';
+ exception when insufficient_privilege then null;
+ end;
+end
+$direct_forgery$;
+reset role;
+set role service_role;
+select set_config('request.jwt.claim.role','service_role',false);
+do $service_forgery$
+declare j uuid;
+begin
+ select id into j from public.automation_jobs where task_family='submission_execution';
+ begin
+   update public.automation_jobs set approved_by='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',approved_at=now() where id=j;
+   raise exception 'FAIL: service-role approval-stamp update succeeded';
+ exception when insufficient_privilege then null;
+ end;
+end
+$service_forgery$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 select set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 do $wrong_user$ declare j uuid; begin
  select id into j from public.automation_jobs where task_family='submission_execution';
