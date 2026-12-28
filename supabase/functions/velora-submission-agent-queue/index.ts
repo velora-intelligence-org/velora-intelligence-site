@@ -51,6 +51,8 @@ Deno.serve(async(req:Request)=>{
    if(blockError)return reply({error:"Provider attestation revalidation failed and the lease could not be safely released.",job_id:job.id,lease_released:false},500,origin);
    return reply({error:"Submission case is blocked: append-only route and adapter attestations are not currently valid.",job_id:job.id,lease_released:true},409,origin);
   }
+  const {data:profile}=await db.from("application_profiles")
+   .select("full_name,email,phone,location").eq("user_id",who.user.id).maybeSingle();
   const ids=[...(c.cv_document_id?[c.cv_document_id]:[]),...(c.supporting_document_ids||[])].filter((x:string,i:number,a:string[])=>a.indexOf(x)===i).slice(0,5);
   let docs:any[]=[];
   if(ids.length){
