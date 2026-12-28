@@ -18,7 +18,7 @@ grant execute on function public.record_sector_source_run(
   uuid,text,text,text,text,text,integer,integer,integer,integer,integer,integer,text,jsonb,timestamptz,timestamptz
 ) to public, anon, authenticated, service_role;
 
-\ir ../supabase/migrations/20261228030000_revoke_untrusted_sector_source_run_recorder.sql
+\ir ../migrations/20261228030000_revoke_untrusted_sector_source_run_recorder.sql
 
 do $$
 begin
