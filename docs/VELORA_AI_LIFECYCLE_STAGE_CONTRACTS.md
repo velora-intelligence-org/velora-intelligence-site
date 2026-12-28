@@ -21,7 +21,11 @@ Supported stages: `discover`, `verify`, `qualify`, `prepare`, `execute`, `reconc
 
 The `stage` field is optional for backward compatibility. If omitted, the existing general-agent mode is used. An unknown stage is rejected with HTTP 400. Existing authentication, workspace membership checks, provider routing and run-history persistence remain in place.
 
-## Optional workspace context integration\n\nWhen `opportunity_id` is supplied, the Edge Function reads that opportunity using the caller's authenticated Supabase client and RLS. It does not use a service-role key or bypass workspace policies. When `include_capability_evidence` is true, it reads at most five recent `commercial_experience_portfolio` records for the same workspace. The UI explicitly tells the user that selected records are sent to the configured AI provider. The provider receives the recorded source, open-status, eligibility and deadline fields as separate facts; it must not change their states. The existing `agent_runs.task` field stores the task together with the selected context for audit/history. This increment does not fetch private Storage objects, write to opportunities, generate or persist proposals, create delivery tasks, or reconcile financial records.\n\n## Stage responsibilities and required evidence
+## Optional workspace context integration
+
+When `opportunity_id` is supplied, the Edge Function reads that opportunity using the caller's authenticated Supabase client and RLS. It does not use a service-role key or bypass workspace policies. When `include_capability_evidence` is true, it reads at most five recent `commercial_experience_portfolio` records for the same workspace. The UI explicitly tells the user that selected records are sent to the configured AI provider. The provider receives the recorded source, open-status, eligibility and deadline fields as separate facts; it must not change their states. The existing `agent_runs.task` field stores the task together with the selected context for audit/history. This increment does not fetch private Storage objects, write to opportunities, generate or persist proposals, create delivery tasks, or reconcile financial records.
+
+## Stage responsibilities and required evidence
 
 | Stage | AI responsibility | Evidence required before a positive conclusion | Prohibited inference/action |
 |---|---|---|---|
