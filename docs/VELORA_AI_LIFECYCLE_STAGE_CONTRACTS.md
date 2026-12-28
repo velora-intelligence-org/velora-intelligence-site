@@ -94,3 +94,10 @@ The corrected source is tracked at `supabase/functions/velora-referral-revenue-e
 - A Deno unit test guards the reported-only classification.
 
 This is a source-code correction only. The Edge Function has **not** been deployed. Previously created manual receipts with `status=verified` are not automatically downgraded by this change; they need a separate read-only audit, owner reconciliation and reviewed remediation migration before they can be trusted. Do not bulk-update historical ledger records based solely on this code change.
+
+
+## Trusted Paystack receipt context for Reconcile
+
+When the user explicitly opts into financial context, the AI Agent now makes a separate workspace-RLS query for receipts that satisfy all of the following: `entry_type=receipt`, `status=verified`, non-null `store_order_id`, null `verified_by`, and an `evidence_notes` marker of `server_to_server_success`. Returned rows are also passed through the shared `isTrustedPaystackReceipt` classifier before being exposed to the Reconcile specialist.
+
+This is a read of persisted records written by the existing server-side `paystack-verify` / webhook paths; it is **not** a fresh Paystack API call. The model receives trusted receipts in a separate field with a provenance label. All other contracts, project payment entries and ledger rows remain reported-only. The user must still reconcile refunds, reversals, chargebacks, fees and accounting treatment separately.
