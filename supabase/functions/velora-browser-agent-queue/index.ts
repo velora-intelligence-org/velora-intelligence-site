@@ -97,10 +97,11 @@ Deno.serve(async(req:Request)=>{
       exactProvider&&exactRoute&&freshEvidence(evidence.adapter_tested_at);
     const authorizationStillValid=permissionIsExplicit&&adapterPassed;
     if(!authorizationStillValid){
-      await db.rpc("velora_report_browser_application_task",{
+      const {error:blockError}=await db.rpc("velora_report_browser_application_task",{
         p_job_id:job.id,p_worker_id:workerId,p_outcome:"blocked",
         p_report:{reason:"Provider authorization or adapter evidence failed the post-claim revalidation. No portal interaction was started.",stage:"provider_authorization_revalidation"}
       });
+      if(blockError)return json({error:"Provider authorization failed revalidation and the task lease could not be released safely.",job_id:job.id,lease_released:false,detail:blockError.message},500,origin);
       return json({error:"Provider authorization is no longer valid. The task was blocked before portal interaction.",job_id:job.id,lease_released:true},409,origin);
     }
     applicationPackage.autoSubmitAllowed=Boolean(profile?.auto_submit_enabled===true&&
