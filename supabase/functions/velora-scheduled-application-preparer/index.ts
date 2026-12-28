@@ -2,6 +2,7 @@ import { withSupabase } from "npm:@supabase/server@1";
 import { extractCvText } from "./pdf-extraction.ts";
 import { shouldUseGeminiCvFallback } from "./provider-routing.ts";
 import { clampPreparationBatchSize, clampPreparationConcurrency, mapWithConcurrency } from "../_shared/velora-preparation-concurrency.ts";
+import { isCvApplicationWorkflow } from "../_shared/velora-application-workflow.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
@@ -59,9 +60,12 @@ export default {
         if ((doc.mime_type || "application/pdf") !== "application/pdf") throw new Error("Only PDF CVs are supported.");
         if (doc.file_size_bytes && doc.file_size_bytes > 8 * 1024 * 1024) throw new Error("CV exceeds 8 MB.");
         const { data: opp, error: oppErr } = await db.from("sector_opportunities")
-          .select("id,title,buyer_or_counterparty,country,region,city,description,eligibility_summary,deadline_at,published_at,source_name,source_url,evidence_excerpt,source_verified,eligibility_status,submission_route,submission_url,current_status_verification,current_status_checked_at,eligible_countries")
+          .select("id,title,buyer_or_counterparty,country,region,city,description,eligibility_summary,deadline_at,published_at,source_name,source_url,evidence_excerpt,source_verified,eligibility_status,submission_route,submission_url,current_status_verification,current_status_checked_at,eligible_countries,opportunity_category,opportunity_type,engagement_type")
           .eq("id", sourceId).eq("organization_id", ORG_ID).maybeSingle();
         if (oppErr || !opp) throw new Error("Linked source listing is unavailable.");
+        if (!isCvApplicationWorkflow(opp)) {
+          throw new Error("WORKFLOW_MISMATCH: this listing is not explicitly classified as employment, remote work, freelance work, or AI evaluation. Route it to the commercial proposal or partner workflow instead of CV application preparation.");
+        }
         const checkedAt = opp.current_status_checked_at ? Date.parse(opp.current_status_checked_at) : NaN;
         const listingIsCurrentAndOpen = opp.source_verified === true
           && opp.current_status_verification === "verified_open"
