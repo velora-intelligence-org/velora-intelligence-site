@@ -14,7 +14,8 @@ Send an authenticated POST to `/functions/v1/velora-agent`:
   "web_search": false,
   "opportunity_id": "<optional opportunity UUID>",
   "include_capability_evidence": false,
-  "artifact_path": "<optional active-workspace text artifact path>"
+  "artifact_path": "<optional active-workspace text artifact path>",
+  "save_proposal_draft": false
 }
 ```
 
@@ -24,7 +25,7 @@ The `stage` field is optional for backward compatibility. If omitted, the existi
 
 ## Optional workspace context integration
 
-When `opportunity_id` is supplied, the Edge Function reads that opportunity using the caller's authenticated Supabase client and RLS. It does not use a service-role key or bypass workspace policies. When `include_capability_evidence` is true, it reads at most five recent `commercial_experience_portfolio` records for the same workspace. When `artifact_path` is supplied, it downloads exactly one selected Markdown, text or CSV object from the private `velora-task-artifacts` bucket, only when the path is inside the active workspace folder and the caller passes Storage RLS. The artifact is limited to 1 MB and 8,000 characters in the AI context. PDF/image supplier evidence and private application/CV documents are deliberately excluded pending a dedicated extraction and privacy review. The UI explicitly tells the user that selected records and text content are sent to the configured AI provider. The provider receives the recorded source, open-status, eligibility and deadline fields as separate facts; it must not change their states. The existing `agent_runs.task` field stores the task together with the selected context for audit/history. This increment reads only the explicitly selected private text artifact; it does not mutate Storage, write to opportunities, generate or persist proposals, create delivery tasks, or reconcile financial records.
+When `opportunity_id` is supplied, the Edge Function reads that opportunity using the caller's authenticated Supabase client and RLS. It does not use a service-role key or bypass workspace policies. When `include_capability_evidence` is true, it reads at most five recent `commercial_experience_portfolio` records for the same workspace. When `artifact_path` is supplied, it downloads exactly one selected Markdown, text or CSV object from the private `velora-task-artifacts` bucket, only when the path is inside the active workspace folder and the caller passes Storage RLS. The artifact is limited to 1 MB and 8,000 characters in the AI context. PDF/image supplier evidence and private application/CV documents are deliberately excluded pending a dedicated extraction and privacy review. The UI explicitly tells the user that selected records and text content are sent to the configured AI provider. The provider receives the recorded source, open-status, eligibility and deadline fields as separate facts; it must not change their states. The existing `agent_runs.task` field stores the task together with the selected context for audit/history. The optional `save_proposal_draft` flag is accepted only for the `prepare` stage with a selected opportunity. When explicitly checked, the authenticated user client inserts a `commercial_proposals` row with status `draft`, the AI output, the selected buyer/title/source URL and an owner-input warning when the buyer name is missing. The draft is non-binding; no proposal is sent or externally submitted. The feature does not mutate opportunities or Storage, create delivery tasks, or reconcile financial records.
 
 ## Stage responsibilities and required evidence
 
