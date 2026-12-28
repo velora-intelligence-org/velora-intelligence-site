@@ -713,3 +713,12 @@ GitHub's Vercel status contexts reported `success` for the latest PR #145 and #1
 - PR #153 commit `741eeb1874aa2a7ac341848c5474cb74fe4b8216`: neither linked project returned a deployment for that commit; GitHub Vercel status contexts remain failed with the Hobby build-rate-limit destination.
 
 Therefore, treat Vercel GitHub status `success` as a status-context result only, not proof of a READY preview. The current-main/PR preview deployment gate remains unmet. No build-step configuration, project setting, quota, or deployment was changed.
+
+
+## Continuation verification — 28 December 2026, approximately 21:05 WAT
+
+- PR #145 current head `b08f07a164e68c12b1ab48e0f2cd3b0f9d81f592` has exact-head workflow `52373017952` completed successfully. All five jobs passed: source validation, PostgreSQL migration tests, Shopify migration validation, Shopify Vault runtime validation and Shopify OAuth E2E. Both Vercel GitHub status contexts report success; this is not, by itself, proof that either preview deployment reached READY. PR remains open and unmerged.
+- PR #156 current head `80a995bbf7ee780b66c96dc819928ba30ea80a49` has exact-head workflow `52372669906` completed successfully. All five jobs passed, including scheduled source-rights checks, atomic reservation PostgreSQL tests, Shopify migration/Vault checks and OAuth E2E. PR remains a draft, open and unmerged, based on #119. It is an alternative to the #149 reservation migration path; do not merge both or apply duplicate migration blobs.
+- Fresh read-only production counts returned 0 global revenue ledger rows, 0 verified receipts, 0 reported receipts, 0 paid store orders and 10 pending store orders. No collected revenue is evidenced by these records.
+- Fresh review-submission and inline-thread checks for PRs #119, #145, #148, #153 and #156 returned zero submitted reviews and zero inline threads on each. Requested team reviews are not independent approvals.
+- No production migration, Edge Function deployment, scheduler/queue mutation, Vercel promotion, live payment, outreach, application submission, paid upgrade or FuelLinkAI-Project action occurred. Production remains **NOT READY**.
