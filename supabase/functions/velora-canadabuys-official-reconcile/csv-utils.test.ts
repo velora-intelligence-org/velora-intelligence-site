@@ -72,3 +72,8 @@ Deno.test("rejects misleading or non-HTTPS notice URL authorities",()=>{
   assertEquals(parseCanadaBuysCsv(csv).records[0].url,expected,url);
  }
 });
+Deno.test("parses the French CanadaBuys notice URL column",()=>{
+ const csv=['"title-titre-fra","referenceNumber-numeroReference","tenderStatus-appelOffresStatut-fra","noticeURL-avisURL-fra"','"Entretien","REF-FR-1","Ouvert","https://canadabuys.canada.ca/fr/tender-opportunities/tender-notice/REF-FR-1"'].join("\\n");
+ const parsed=parseCanadaBuysCsv(csv);
+ assertEquals(parsed.records[0].url,"https://canadabuys.canada.ca/fr/tender-opportunities/tender-notice/REF-FR-1");
+});
