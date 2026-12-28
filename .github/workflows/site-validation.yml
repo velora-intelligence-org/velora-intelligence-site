@@ -3,7 +3,12 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - fix/velora-application-workflow-boundary
+      - fix/velora-canadabuys-status-tristate
+      - feat/velora-tender-readiness-screen
+      - fix/velora-tender-supplier-evidence-gate
   workflow_dispatch:
 permissions:
   contents: read
