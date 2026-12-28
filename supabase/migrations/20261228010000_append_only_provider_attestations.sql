@@ -13,6 +13,9 @@ begin
 end;
 $roles$;
 
+alter role velora_provider_attestor nologin nosuperuser nocreaterole nocreatedb nobypassrls;
+alter role velora_provider_revoker nologin nosuperuser nocreaterole nocreatedb nobypassrls;
+
 create table if not exists public.velora_provider_attestations (
   id uuid primary key default gen_random_uuid(),
   subject_type text not null check (subject_type in ('job_application','submission_case')),
