@@ -442,8 +442,8 @@ BEGIN
   END IF;
 END;
 $provider_attestor_roles$;
-ALTER ROLE velora_provider_attestor NOLOGIN NOSUPERUSER NOBYPASSRLS;
-ALTER ROLE velora_provider_attestor_login NOLOGIN NOSUPERUSER NOBYPASSRLS;
+ALTER ROLE velora_provider_attestor NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
+ALTER ROLE velora_provider_attestor_login NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
 GRANT velora_provider_attestor TO velora_provider_attestor_login WITH INHERIT FALSE;
 COMMENT ON ROLE velora_provider_attestor IS
   'Non-login least-privilege role for provider attestation writes; only the isolated verifier login may SET ROLE to it.';
