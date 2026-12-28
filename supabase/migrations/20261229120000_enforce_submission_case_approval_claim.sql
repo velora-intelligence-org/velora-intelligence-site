@@ -173,7 +173,7 @@ begin
  ) select * from claimed;
 end;
 $function$;
-revoke all on function public.velora_claim_submission_tasks(text,integer) from public,anon;
+revoke all on function public.velora_claim_submission_tasks(text,integer) from public,anon,service_role;
 grant execute on function public.velora_claim_submission_tasks(text,integer) to authenticated;
 comment on function public.velora_decide_automation_job_approval(uuid,boolean,text) is
  'Atomic authenticated owner/admin approval and audit event. Uses auth.uid() rather than caller-supplied approver identity; service_role cannot execute.';
