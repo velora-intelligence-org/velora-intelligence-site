@@ -94,6 +94,36 @@ do $wrong_user$ declare j uuid; begin
  exception when insufficient_privilege then null; end;
 end $wrong_user$;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+
+-- An audit-write failure must roll back the approval stamps and job transition.
+create function public.fail_approval_audit() returns trigger
+language plpgsql set search_path=''
+as $fail$
+begin
+ if new.event_type='approved' then raise exception 'forced audit failure'; end if;
+ return new;
+end;
+$fail$;
+create trigger fail_approval_audit before insert on public.automation_job_events
+for each row execute function public.fail_approval_audit();
+do $audit_rollback$
+declare j uuid; failed boolean:=false;
+begin
+ select id into j from public.automation_jobs where task_family='submission_execution';
+ begin
+  perform public.velora_decide_automation_job_approval(j,true,'must roll back');
+ exception when others then failed:=true;
+ end;
+ if not failed then raise exception 'FAIL: approval succeeded despite audit failure'; end if;
+ if not exists(select 1 from public.automation_jobs where id=j and status='waiting_human'
+   and approved_by is null and approved_at is null) then
+  raise exception 'FAIL: approval stamps were not rolled back with audit failure';
+ end if;
+end
+$audit_rollback$;
+drop trigger fail_approval_audit on public.automation_job_events;
+drop function public.fail_approval_audit();
+
 do $approval$ declare j uuid; d jsonb; begin
  select id into j from public.automation_jobs where task_family='submission_execution';
  d:=public.velora_decide_automation_job_approval(j,true,'Owner-approved controlled processing');
@@ -103,6 +133,34 @@ do $approval$ declare j uuid; d jsonb; begin
  if (select count(*) from public.automation_job_events where job_id=j and event_type='approved')<>1 then
    raise exception 'FAIL: audit event missing'; end if;
 end $approval$;
+
+-- A once-valid approval is not sufficient after the approver loses owner/admin authority.
+reset role;
+update public.organizations set owner_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+ where id='11111111-1111-4111-8111-111111111111';
+update public.organization_members set role='member'
+ where organization_id='11111111-1111-4111-8111-111111111111'
+   and user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+do $revoked_approver$
+declare n integer;
+begin
+ select count(*) into n from public.velora_claim_submission_tasks('worker-revoked-0001',1);
+ if n<>0 then raise exception 'FAIL: task claimed after approver authority was revoked'; end if;
+end
+$revoked_approver$;
+reset role;
+update public.organizations set owner_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+ where id='11111111-1111-4111-8111-111111111111';
+update public.organization_members set role='owner'
+ where organization_id='11111111-1111-4111-8111-111111111111'
+   and user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+
 do $claim$ declare n integer; j uuid; begin
  select count(*) into n from public.velora_claim_submission_tasks('worker-test-0002',1);
  if n<>1 then raise exception 'FAIL: approved task not claimable'; end if;
