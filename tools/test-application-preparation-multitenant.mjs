@@ -11,6 +11,8 @@ assert.match(migration, /om\.user_id = ja\.created_by/);
 assert.match(migration, /so\.source_verified IS TRUE/);
 assert.match(migration, /so\.current_status_verification = 'verified_open'/);
 assert.match(migration, /so\.current_status_checked_at >= now\(\) - interval '7 days'/);
+assert.equal((migration.match(/so\.current_status_checked_at <= now\(\)/g) || []).length, 3, "all preparation SQL paths must reject future-dated source checks");
+assert.match(worker, /checkedAt <= Date\.now\(\)/, "scheduled preparation must reject future-dated source checks");
 assert.match(migration, /FOR UPDATE OF j SKIP LOCKED/);
 assert.doesNotMatch(migration, /fe577b61-ce5a-4a47-9663-32cf9a19b2d7|b07f388c-71a4-42d4-9656-71167f21a8fc/);
 
