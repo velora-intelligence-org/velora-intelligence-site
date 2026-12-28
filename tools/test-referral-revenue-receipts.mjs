@@ -57,6 +57,16 @@ test("workspace review cannot convert a reported receipt into collected revenue"
   assert.ok(migration.includes("provider-confirmed settlement is required"));
 });
 
+
+test("revenue dashboards cannot manually verify reported receipts", () => {
+  const reconciliation = read("global-revenue-intelligence-commission-reconciliation-engine.html");
+  const pipeline = read("commercial-sales-pipeline.html");
+  assert.match(reconciliation, /entry\?\.entry_type==='receipt'.*trusted Paystack server-to-server verifier/);
+  assert.match(reconciliation, /\.neq\('entry_type','receipt'\)/);
+  assert.doesNotMatch(pipeline, /data-verify-receipt|async function verifyReceipt/);
+  assert.match(pipeline, /Awaiting provider-confirmed settlement/);
+});
+
 test("referral UI explains that submitted payment evidence is pending verification", () => {
   assert.match(page, /Payment evidence submitted for independent verification/);
   assert.ok(page.includes("User-submitted referral receipts remain reported."));
