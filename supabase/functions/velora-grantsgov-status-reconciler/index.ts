@@ -115,16 +115,18 @@ export default {
           officialCloseDate = parseUsDate(matched.closeDate);
           const today = new Date().toISOString().slice(0, 10);
           const storedDeadline = record.deadline_at ? new Date(record.deadline_at as string).toISOString().slice(0, 10) : null;
-          const datesComparable = !!officialOpenDate && !!officialCloseDate;
-          const datesInRange = datesComparable && officialOpenDate <= today && officialCloseDate >= today;
-          const dateOrderValid = datesComparable && officialOpenDate <= officialCloseDate;
+          const datesComparable = officialOpenDate !== null && officialCloseDate !== null;
+          const datesInRange = officialOpenDate !== null && officialCloseDate !== null
+            && officialOpenDate <= today && officialCloseDate >= today;
+          const dateOrderValid = officialOpenDate !== null && officialCloseDate !== null
+            && officialOpenDate <= officialCloseDate;
 
           if (!titleMatches) reason = "Exact ID and number found, but title mismatch.";
           else if (sourceStatus === "forecasted") reason = "Official status is forecasted; forecasts remain unverified.";
           else if (sourceStatus === "posted" && datesInRange && dateOrderValid) verification = "verified_open";
           else if ((sourceStatus === "closed" || sourceStatus === "archived") && titleMatches) verification = "verified_not_open";
-          else if (sourceStatus === "posted" && datesComparable && dateOrderValid && officialCloseDate < today) verification = "verified_not_open";
-          else if (sourceStatus === "posted" && datesComparable && dateOrderValid && officialOpenDate > today) reason = "Official posting is not yet within its opening window; retained as unverified.";
+          else if (sourceStatus === "posted" && officialOpenDate !== null && officialCloseDate !== null && dateOrderValid && officialCloseDate < today) verification = "verified_not_open";
+          else if (sourceStatus === "posted" && officialOpenDate !== null && officialCloseDate !== null && dateOrderValid && officialOpenDate > today) reason = "Official posting is not yet within its opening window; retained as unverified.";
           else reason = "Status or official date evidence is incomplete or ambiguous.";
 
           evidence = {
