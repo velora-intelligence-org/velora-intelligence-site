@@ -130,3 +130,23 @@ Until separately approved, do not merge PRs, apply production migrations, deploy
 ## Update protocol
 
 For every subsequent work session, update this ledger on a reviewable branch with: exact commit SHA, exact-head workflow run IDs and results, PR/base/head dependencies, test evidence, owner, acceptance criterion, status, blocker and next action. Never mark a production action complete from a pushed commit alone.
+
+
+## Continuation update — 28 December 2026
+
+### Exact-head PR refresh
+- PR #145 ledger branch head: `b3bfd503121223b96ebd9444b82119672cd4b595`; exact-head source validation run `52237491912` passed. The file content on this branch was refreshed in a later commit; this entry records the state observed during this continuation.
+- PR #146 head `8d6042db1423d1ed3c499e61b72ed212ab46c4c9`: workflow `52167139662` and browser-worker validation `52167139676` passed.
+- PR #153 head `7b6797289d6094c0c7e35331bd77db149eb22d2b`: workflow `52237189497` passed. The tests now enforce provider-confirmed settlement; user-supplied references/admin review cannot promote revenue receipts.
+- PR #148 head `7a7477cf0c4d32235f7e5b24d13eb1ebd28835f7`: workflow `52237440601` failed only in the PostgreSQL provider-authorization integration test. The failure was `permission denied for table automation_jobs` while the test's isolated `service_role` fixture released its synthetic queue row after trusted attestation. Source validation, Shopify OAuth E2E, Vault runtime and Shopify migration jobs passed.
+- Corrected the isolated test fixture by granting its synthetic `service_role` SELECT/UPDATE on `public.automation_jobs`; commit `049dc266eadb21114fd542b9b3e553014cd7b10d` on the existing PR #148 branch. This does not change production grants or apply a production migration. Exact-head CI for this repair had not yet appeared at the time of this ledger update; do not treat it as verified until a workflow run completes.
+- PR #119 head `fc2fb4c7b31c89ac1c7475ccbd3f3348c28a62b7`: workflow `52168466803` passed.
+- PR #149 head `53e8d9bbea4e8556c7fedfa642309a4a748f118d`: workflow `52236463939` passed, but source-rights stack ancestry is divergent and needs explicit reconciliation.
+- PR #151 head `ed99a811a518c9ff1de54c2a7e5aa25dc19ec7d6`: no exact-head workflow run was found in this refresh.
+- PR #152 head `5ae9222dcdf64c3e1948c77645436a350886994a`: workflow `52234977924` passed, but it remains stacked on #151 and must not be merged ahead of an unverified base.
+
+### Open blockers and release boundary
+- PR #148 is draft and requires independent security review. Its trusted provider verifier/attestation issuer is not yet proven to exist as a production-capable service; the UI route entry points have intentionally been changed to avoid self-attestation.
+- PR #119 → #149 → #151 → #152 remains a dependent source-rights stack. Do not merge the child PRs until ancestry, exact-head CI, and review are reconciled.
+- PR #153 and #146 have passing CI but remain unmerged pending independent review.
+- No production migration, deployment, function activation, live application, email, payment, paid upgrade, or PR merge was performed. Production remains **NOT READY**.
