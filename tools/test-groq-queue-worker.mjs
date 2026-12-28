@@ -28,7 +28,8 @@ test("worker routes to Groq first and Gemini only as fallback",()=>{
 });
 test("worker uses bounded text extraction, capped batch/concurrency and records provider telemetry",()=>{
  assert.match(source,/extractCvText\(blob\)/);
- assert.match(source,/clampPreparationBatchSize\(body\.batch_size \?\? Deno\.env\.get\("VELORA_APPLICATION_PREPARATION_BATCH_SIZE"\)\)/);
+ assert.match(source,/const requestedBatch = body && typeof body === "object"/);
+ assert.match(source,/clampPreparationBatchSize\(requestedBatch \?\? Deno\.env\.get\("VELORA_APPLICATION_PREPARATION_BATCH_SIZE"\)\)/);
  assert.match(source,/clampPreparationConcurrency\(Deno\.env\.get\("VELORA_APPLICATION_PREPARATION_CONCURRENCY"\)\)/);
  assert.match(source,/mapWithConcurrency\(claimed, concurrency, processJob\)/);
  assert.match(source,/batch_size: batch, concurrency/);
