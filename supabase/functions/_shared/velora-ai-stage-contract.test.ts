@@ -88,3 +88,10 @@ Deno.test("proposal draft persistence is opt-in and requires Prepare plus a sele
   if (canSaveVeloraProposalDraft("execute", true, opportunityId)) throw new Error("Non-Prepare stages must not save proposals");
   if (canSaveVeloraProposalDraft("prepare", true, "")) throw new Error("A proposal draft requires a selected opportunity");
 });
+
+Deno.test("execution specialist respects accepted-scope and milestone evidence", () => {
+  const execute = buildVeloraAiSystemPrompt("execute");
+  if (!execute.includes("Treat draft/proposed scope as unapproved")) throw new Error("Draft scope must not be treated as approved");
+  if (!execute.includes("milestone acceptance requires recorded acceptance evidence and accepted_at")) throw new Error("Milestone acceptance must require evidence");
+  if (!execute.includes("Never update project, task, scope or milestone records")) throw new Error("AI must not mutate delivery records");
+});
