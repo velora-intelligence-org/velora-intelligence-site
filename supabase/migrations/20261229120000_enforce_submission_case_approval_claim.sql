@@ -1,4 +1,3 @@
-begin;
 update public.automation_jobs
 set status='waiting_human', locked_at=null, locked_by=null,
     approval_reason=coalesce(approval_reason,'Explicit workspace approval is required before this submission case can be claimed.'),
@@ -179,4 +178,3 @@ comment on function public.velora_decide_automation_job_approval(uuid,boolean,te
  'Atomic authenticated owner/admin approval and audit event. Uses auth.uid() rather than caller-supplied approver identity; service_role cannot execute.';
 comment on function public.velora_claim_submission_tasks(text,integer) is
  'Claims only submission_execution jobs with a matching owner/admin approval stamp. New jobs wait_human, and submission_allowed remains false.';
-commit;
