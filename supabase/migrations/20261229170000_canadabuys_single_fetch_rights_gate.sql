@@ -6,11 +6,23 @@ DO $preflight$
 DECLARE
   v_intake public.velora_global_source_intake%ROWTYPE;
   v_registry public.sector_source_registry%ROWTYPE;
+  v_intake_count integer;
+  v_registry_count integer;
 BEGIN
+  SELECT count(*) INTO v_intake_count
+  FROM public.velora_global_source_intake
+  WHERE organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    AND source_name = 'CanadaBuys — Open Tender Notices CSV'
+    AND source_url = 'https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv';
+  IF v_intake_count <> 1 THEN
+    RAISE EXCEPTION 'Expected exactly one CanadaBuys source-intake row; no permissions were changed.';
+  END IF;
+
   SELECT * INTO v_intake
   FROM public.velora_global_source_intake
-  WHERE id = '74766e20-30b4-48e5-9360-f59a970c10c3'::uuid
-    AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+  WHERE organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    AND source_name = 'CanadaBuys — Open Tender Notices CSV'
+    AND source_url = 'https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv'
   FOR UPDATE;
 
   IF NOT FOUND
@@ -25,11 +37,20 @@ BEGIN
     RAISE EXCEPTION 'CanadaBuys source-intake rights precondition failed; no permissions were changed.';
   END IF;
 
+  SELECT count(*) INTO v_registry_count
+  FROM public.sector_source_registry
+  WHERE organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    AND source_name = 'CanadaBuys federal tender opportunities'
+    AND source_url = 'https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv';
+  IF v_registry_count <> 1 THEN
+    RAISE EXCEPTION 'Expected exactly one CanadaBuys field-scope registry row; no permissions were changed.';
+  END IF;
+
   SELECT * INTO v_registry
   FROM public.sector_source_registry
-  WHERE id = '75a7b4ff-53bd-4820-972e-5887099f6e3b'::uuid
-    AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+  WHERE organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
     AND source_name = 'CanadaBuys federal tender opportunities'
+    AND source_url = 'https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv'
   FOR UPDATE;
 
   IF NOT FOUND
@@ -52,8 +73,9 @@ SET permitted_actions = ARRAY(
     refresh_interval_minutes = 1440,
     updated_at = now(),
     review_notes = 'Official CanadaBuys Open Tender Notices CSV is published under the Open Government Licence – Canada (https://open.canada.ca/en/open-government-licence-canada/). The licence permits commercial reuse subject to attribution and excludes personal information and third-party rights. This adapter uses public notice reference/solicitation numbers, title, buyer, publication/closing dates, tender status, procurement category and official notice URL only; free-text descriptions and personal contact details are not ingested. One daily fetch performs both import and current-status reconciliation. Attribution: Contains information licensed under the Open Government Licence – Canada. Supplier eligibility and bid-submission permission are not verified.'
-WHERE id = '74766e20-30b4-48e5-9360-f59a970c10c3'::uuid
-  AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid;
+WHERE organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+  AND source_name = 'CanadaBuys — Open Tender Notices CSV'
+  AND source_url = 'https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv';
 
 UPDATE public.sector_source_registry
 SET permitted_fields = ARRAY(
@@ -69,8 +91,8 @@ SET permitted_fields = ARRAY(
     refresh_interval_minutes = 1440,
     updated_at = now(),
     notes = coalesce(notes,'') || E'\n\nCanadaBuys CSV field scope: reference_number, solicitation_number, tender_status and procurement_category are included for official notice matching and current-status reconciliation under the Open Government Licence – Canada. Only public notice metadata is stored; free-text tender descriptions and personal contact details are excluded. One daily CSV fetch performs import and reconciliation; the separate reconciliation fetch remains disabled.'
-WHERE id = '75a7b4ff-53bd-4820-972e-5887099f6e3b'::uuid
-  AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
-  AND source_name = 'CanadaBuys federal tender opportunities';
+WHERE organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+  AND source_name = 'CanadaBuys federal tender opportunities'
+  AND source_url = 'https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv';
 
 COMMIT;
