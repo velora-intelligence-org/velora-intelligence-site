@@ -250,6 +250,28 @@ begin
 end
 $invalid_signature$;
 
+-- A valid HMAC outside the timestamp window is still rejected.
+select (:'webhook_timestamp'::bigint - 600)::text as stale_timestamp \gset
+select encode(extensions.hmac(
+  convert_to(:'stale_timestamp' || '.' || :'webhook_body','UTF8'),
+  convert_to(('whsec_' || 'test_secret_value_1234567890'),'UTF8'),
+  'sha512'
+),'hex') as stale_sig \gset
+select 't=' || :'stale_timestamp' || ',v1=whk_testkey123:' || :'stale_sig' as stale_header \gset
+do $stale_signature$
+begin
+  begin
+    perform public.velora_process_paystack_webhook(
+      :'webhook_body',
+      :'stale_header'
+    );
+    raise exception 'FAIL: stale Paystack signature was accepted';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Invalid or expired Paystack webhook signature%' then raise; end if;
+  end;
+end
+$stale_signature$;
+
 -- A generic service_role caller cannot set an order paid directly.
 do $negative_order$
 begin
