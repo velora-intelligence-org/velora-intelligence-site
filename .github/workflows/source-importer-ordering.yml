@@ -1,6 +1,14 @@
 name: Source importer ordering tests
 
 on:
+  push:
+    branches:
+      - feature/global-country-sector-platform-channel-coverage
+    paths:
+      - "supabase/functions/velora-scheduled-ted-discovery/index.ts"
+      - "supabase/functions/velora-scheduled-worldbank-discovery/index.ts"
+      - "supabase/tests/source_importer_ordering_test.ts"
+      - ".github/workflows/source-importer-ordering.yml"
   pull_request:
     branches:
       - main
