@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
-const ORIGIN = "https://odorhenry002.github.io";
+const ORIGIN = "https://velora-intelligence-site.vercel.app";
 const cors = {
   "Access-Control-Allow-Origin": ORIGIN,
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
