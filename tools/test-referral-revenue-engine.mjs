@@ -9,7 +9,8 @@ test("revenue engine cannot create collected receipts", () => {
   assert.doesNotMatch(source, /"expected_commission", "commission_agreement", "invoice", "receipt"/);
   assert.match(source, /payment_reference: null, evidence_url: null/);
   assert.match(source, /verified_at: null, verified_by: null/);
-  assert.match(source, /counted_as_collected: isReceipt/);
+  assert.match(source, /counted_as_collected: false/);
+  assert.doesNotMatch(source, /const status = .*"verified"/);
 });
 
 test("payment references and receipt evidence are rejected on manual revenue entries", () => {
