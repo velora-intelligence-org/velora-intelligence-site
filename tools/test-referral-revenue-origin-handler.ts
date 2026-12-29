@@ -56,7 +56,15 @@ Deno.test("missing, untrusted and spoofed origins are rejected for OPTIONS and P
 });
 
 
+let mockedSupabaseQueue: Promise<void> = Promise.resolve();
+
 async function withMockedSupabase(userId: string, workspaceOwner: string, run: () => Promise<void>) {
+  // The test runner may execute cases concurrently. Serialize process-global fetch/env overrides.
+  let release!: () => void;
+  const previousQueue = mockedSupabaseQueue;
+  mockedSupabaseQueue = new Promise<void>((resolve) => { release = resolve; });
+  await previousQueue;
+  const originalFetch = globalThis.fetch;
   const originalFetch = globalThis.fetch;
   const envKeys = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"] as const;
   const previous = envKeys.map((key) => Deno.env.get(key));
@@ -82,6 +90,7 @@ async function withMockedSupabase(userId: string, workspaceOwner: string, run: (
       if (value === undefined) Deno.env.delete(key);
       else Deno.env.set(key, value);
     });
+    release();
   }
 }
 
