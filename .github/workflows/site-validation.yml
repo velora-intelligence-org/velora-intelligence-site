@@ -105,7 +105,7 @@ jobs:
       - name: Check referral revenue receipt fail-closed contract
         run: node tools/test-referral-revenue-receipt-guard.mjs
       - name: Exercise referral revenue CORS and authentication handler
-        run: deno test --no-check --allow-net tools/test-referral-revenue-origin-handler.ts
+        run: deno test --no-check --allow-net --allow-env tools/test-referral-revenue-origin-handler.ts
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
