@@ -62,3 +62,5 @@ values
 \ir source_run_attestation_writer_test.sql
 \ir ../migrations/20261227010000_atomic_attested_importer_finalization.sql
 \ir source_run_attested_finalizer_test.sql
+\ir ../migrations/20261227030000_bind_attestation_to_finalizer_run.sql
+\ir source_run_attested_finalizer_run_binding_test.sql

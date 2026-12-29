@@ -281,8 +281,23 @@ set search_path = ''
 as $function$
 declare
   v_evidence public.sector_source_verification_evidence%rowtype;
+  v_requires_attestation boolean := false;
 begin
-  if new.status = 'succeeded' and old.status is distinct from 'succeeded' then
+  if tg_op = 'UPDATE' and old.status = 'succeeded' then
+    if new is distinct from old then
+      raise exception 'successful source runs are immutable'
+        using errcode = '55000';
+    end if;
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    v_requires_attestation := true;
+  elsif tg_op = 'UPDATE' then
+    v_requires_attestation := old.status is distinct from 'succeeded';
+  end if;
+
+  if new.status = 'succeeded' and v_requires_attestation then
     if new.source_registry_id is null or new.error_count <> 0 then
       raise exception 'successful source run requires a registry identity and zero errors'
         using errcode = '23514';
@@ -319,10 +334,9 @@ begin
 end;
 $function$;
 
-revoke all on function public.require_attested_source_run_success() from public, anon, authenticated, service_role;
 drop trigger if exists sector_source_run_attestation_success_guard on public.sector_source_runs;
 create trigger sector_source_run_attestation_success_guard
-before update of status on public.sector_source_runs
+before insert or update on public.sector_source_runs
 for each row execute function public.require_attested_source_run_success();
 
 comment on function public.record_source_run_attestation(text[],text) is
