@@ -99,6 +99,9 @@ test("owner settings page registers and retires Vault secrets without browser pe
   assert.match(settingsPage, /document\.getElementById\('secret'\)\.value=''/);
   assert.doesNotMatch(settingsPage, /localStorage|sessionStorage|console\.log/);
   assert.match(revenuePage, /paystack-webhook-settings\.html/);
+  assert.match(revenuePage, /Receipt settlement can only be verified by the trusted Paystack server-to-server verifier/);
+  assert.match(revenuePage, /Receipt settlement cannot be verified by a workspace user/);
+  assert.match(revenuePage, /Awaiting provider-confirmed settlement/);
 });
 
 test("other Paystack API verification paths cannot bypass signed webhook reconciliation", () => {
