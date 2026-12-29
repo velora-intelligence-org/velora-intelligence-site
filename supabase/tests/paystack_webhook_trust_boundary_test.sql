@@ -88,7 +88,7 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON public.global_revenue_ledger TO service_rol
 SELECT 1 / (NOT has_schema_privilege('service_role','vault','USAGE'))::int;
 SELECT 1 / (NOT has_table_privilege('service_role','vault.decrypted_secrets','SELECT'))::int;
 SELECT 1 / (NOT pg_has_role('service_role','velora_paystack_verifier','MEMBER'))::int;
-SELECT 1 / ((SELECT NOT rolcanlogin AND rolbypassrls FROM pg_roles WHERE rolname='velora_paystack_verifier')::int);
+SELECT 1 / ((SELECT NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND NOT rolcanlogin AND rolbypassrls FROM pg_roles WHERE rolname='velora_paystack_verifier')::int);
 SELECT 1 / (NOT has_function_privilege('service_role','private.velora_process_paystack_webhook_core(text,text)','EXECUTE'))::int;
 SELECT 1 / has_function_privilege('service_role','public.velora_process_paystack_webhook(text,text)','EXECUTE')::int;
 
