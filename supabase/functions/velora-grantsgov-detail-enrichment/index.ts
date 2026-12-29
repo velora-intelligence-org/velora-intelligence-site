@@ -3,7 +3,25 @@ import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE = "Grants.gov Applicant Search API";
+const DETAIL_SOURCE = "Grants.gov Opportunity Detail API";
 const DETAIL_API = "https://api.grants.gov/v1/api/fetchOpportunity";
+const DETAIL_REQUIRED_FIELDS = [
+  "opportunityNumber", "opportunityTitle", "owningAgencyCode", "alns",
+  "synopsis.applicantTypes", "synopsis.applicantEligibilityDesc",
+  "synopsis.additionalInformationOnEligibility", "synopsis.fundingInstruments",
+  "synopsis.fundingActivityCategories", "synopsis.awardFloor", "synopsis.awardCeiling",
+  "synopsis.estimatedFunding", "synopsis.estimatedTotalProgramFunding", "synopsis.responseDate",
+  "synopsis.estApplicationResponseDate", "synopsis.estimatedSynopsisCloseDate",
+  "synopsis.synopsisDesc", "synopsis.description", "synopsis.estimatedSynopsisCloseDateExplanation",
+  "synopsis.agencyName",
+  "forecast.applicantTypes", "forecast.applicantEligibilityDesc",
+  "forecast.additionalInformationOnEligibility", "forecast.fundingInstruments",
+  "forecast.fundingActivityCategories", "forecast.awardFloor", "forecast.awardCeiling",
+  "forecast.estimatedFunding", "forecast.estimatedTotalProgramFunding", "forecast.responseDate",
+  "forecast.estApplicationResponseDate", "forecast.estimatedSynopsisCloseDate",
+  "forecast.synopsisDesc", "forecast.description", "forecast.estimatedSynopsisCloseDateExplanation",
+  "forecast.agencyName"
+] as const;
 const DETAIL_MARKER = "GRANTSGOV_DETAIL_CAPTURED";
 
 function txt(v: unknown): string {
@@ -61,12 +79,12 @@ export default {
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
     try {
-      const registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, "https://api.grants.gov/v1/api/search2", ["description", "eligibility", "deadline", "funding"]);
+      const registryId = await assertScheduledSourceAllowed(db, ORG_ID, DETAIL_SOURCE, DETAIL_API, [...DETAIL_REQUIRED_FIELDS]);
 
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
         organization_id: ORG_ID,
         source_registry_id: registryId,
-        source_name: SOURCE,
+        source_name: DETAIL_SOURCE,
         importer_key: "grantsgov-details",
         trigger_type: "scheduled",
         status: "running",

@@ -125,16 +125,25 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
       // opportunity URL is a notice-specific page and must separately match the
       // approved publisher domain above.
       const { data: registryIdentity, error: registryIdentityError } = await row.db
-        .from("sector_source_registry").select("source_url")
+        .from("sector_source_registry").select("source_url,permitted_fields")
         .eq("organization_id", ORG_ID)
         .eq("source_name", String(row.source_name || ""))
+        .eq("enabled", true)
         .maybeSingle();
       if (registryIdentityError || !registryIdentity?.source_url) {
         throw new Error("Exact source registry identity was not found.");
       }
+      const registryFields = Array.isArray(registryIdentity.permitted_fields)
+        ? registryIdentity.permitted_fields as string[]
+        : [];
+      const verificationField = ["title", "notice_title", "notice-title", "tender"]
+        .find((field) => registryFields.includes(field));
+      if (!verificationField) {
+        throw new Error("Source registry does not permit a title-equivalent verification field.");
+      }
       sourceRegistryId = await assertScheduledSourceAllowed(
         row.db, ORG_ID, String(row.source_name || ""), String(registryIdentity.source_url),
-        ["title", "source_url"]
+        [verificationField]
       );
       const { data: sourceRun, error: sourceRunError } = await row.db.from("sector_source_runs").insert({
         organization_id: ORG_ID, source_registry_id: sourceRegistryId,
