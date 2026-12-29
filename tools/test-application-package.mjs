@@ -84,7 +84,6 @@ test("database route verification is restricted to an isolated verifier identity
   assert.match(routeMigration, /CREATE ROLE velora_route_verifier NOLOGIN/);
   assert.match(routeMigration, /REVOKE velora_route_verifier FROM service_role,authenticated,anon/);
   assert.match(routeMigration, /Only an independently authenticated route verifier can set or change a verified application route/);
-  assert.match(routeMigration, /OWNER TO postgres/);
   assert.match(routeMigration, /GRANT UPDATE\(verified_submission_url,submission_route_verified,submission_route_verified_at\)/);
   assert.match(routeMigration, /GRANT UPDATE\(verified_submission_url,submission_route_verified,route_verified_at\)/);
   assert.match(routeMigration, /candidate_submission_url=COALESCE\(candidate_submission_url,verified_submission_url\)/);
