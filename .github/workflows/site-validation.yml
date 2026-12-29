@@ -1,4 +1,5 @@
 name: Velora source validation
+# Re-run exact-head CI after deterministic Grants.gov evaluator test fixture fix
 on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
@@ -126,6 +127,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Test scheduled source-rights preflight contracts
         run: node tools/test-scheduled-source-rights-preflight.mjs
+      - name: Test Grants.gov exact identity and current-status evaluator
+        run: node --test tools/test-grantsgov-current-status.mjs
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
