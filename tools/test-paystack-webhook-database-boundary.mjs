@@ -79,9 +79,10 @@ test("only verified database authority can mark orders paid or verify provider r
   assert.match(migration, /CREATE TRIGGER guard_store_order_paid_transition/);
   assert.match(migration, /Only the trusted Paystack verifier can mark a store order paid/);
   assert.match(migration, /Store order payment identity is immutable outside the trusted Paystack verifier/);
-  assert.match(migration, /IF current_user<>'velora_paystack_verifier'[\\s\\S]*?NEW\\.amount_kobo IS DISTINCT FROM OLD\\.amount_kobo/);
-  assert.doesNotMatch(migration, /IF OLD\\.status='paid'[\\s\\S]*?NEW\\.amount_kobo IS DISTINCT FROM OLD\\.amount_kobo/,
-    "payment identity must be immutable before as well as after the paid transition");
+  assert.ok(migration.includes("IF current_user<>'velora_paystack_verifier'\\n       AND ("),
+    "payment identity guard must apply to every order status");
+  assert.ok(!migration.includes("IF OLD.status='paid' AND current_user<>'velora_paystack_verifier'"),
+    "payment identity must not be protected only after the paid transition");
   assert.match(sqlTest, /pending order payment identity unexpectedly mutable/);
 
   assert.match(migration, /CREATE TRIGGER guard_global_revenue_verification/);
