@@ -1,4 +1,4 @@
-import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords } from "./csv-utils.ts";
+import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords, isCanadaBuysClaimDue } from "./csv-utils.ts";
 
 Deno.test("parses bilingual CanadaBuys headers and quoted CSV fields",()=>{
   const csv=[
@@ -44,4 +44,20 @@ Deno.test("matches official references and titles; marks closed or past-deadline
   if(byId.has("6")||byId.has("7")||result.inconclusive!==2)
     throw new Error("Ambiguous close dates and unknown statuses must remain inconclusive.");
   if(result.unmatched!==1||result.titleMismatches!==1)throw new Error("Unmatched and title-mismatch counts are incorrect.");
+});
+
+Deno.test("expired running claim is recoverable despite recent last_checked_at",()=>{
+  const now=Date.parse("2026-12-30T12:00:00Z");
+  if(!isCanadaBuysClaimDue({connectorState:"running",nextCheckAt:"2026-12-30T11:30:00Z",lastCheckedAt:"2026-12-30T11:00:00Z",refreshMinutes:1440,nowMs:now}))
+    throw new Error("An abandoned running claim must be reclaimable after its lease expires.");
+});
+Deno.test("active running claim remains exclusively reserved",()=>{
+  const now=Date.parse("2026-12-30T12:00:00Z");
+  if(isCanadaBuysClaimDue({connectorState:"running",nextCheckAt:"2026-12-30T12:30:00Z",lastCheckedAt:"2026-12-30T11:00:00Z",refreshMinutes:1440,nowMs:now}))
+    throw new Error("An unexpired running claim must not be reclaimed.");
+});
+Deno.test("successful connector cadence still respects the daily next-check schedule",()=>{
+  const now=Date.parse("2026-12-30T12:00:00Z");
+  if(isCanadaBuysClaimDue({connectorState:"connected",nextCheckAt:"2026-12-31T12:00:00Z",lastCheckedAt:"2026-12-30T11:00:00Z",refreshMinutes:1440,nowMs:now}))
+    throw new Error("A successful run must not be repeated before its daily next-check time.");
 });
