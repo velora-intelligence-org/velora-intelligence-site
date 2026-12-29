@@ -78,7 +78,7 @@ async function fetchDetail(id: string) {
   } catch {
     throw new DetailFetchError("invalid_json");
   }
-  if (Number(payload?.errorcode) !== 0 || !payload?.data || typeof payload.data !== "object") {
+  if (Number(payload?.errorcode) !== 0 || !payload?.data || typeof payload.data !== "object" || Array.isArray(payload.data)) {
     throw new DetailFetchError("invalid_payload");
   }
   return payload.data as Record<string, unknown>;

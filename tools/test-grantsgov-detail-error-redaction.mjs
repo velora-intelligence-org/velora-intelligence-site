@@ -8,6 +8,7 @@ for (const code of ["invalid_id", "timeout", "network_error", "http_error", "inv
   assert.ok(source.includes('"' + code + '"'), "Missing safe diagnostic code: " + code);
 }
 assert.match(source, /response\.json\(\)/);
+assert.match(source, /typeof payload\.data !== "object" \|\| Array\.isArray\(payload\.data\)/);
 assert.match(source, /new DetailFetchError\("http_error", response\.status\)/);
 assert.match(source, /errorSamples\.push\(message\)/);
 assert.match(source, /error_summary: message\.slice\(0, 1000\)/);
