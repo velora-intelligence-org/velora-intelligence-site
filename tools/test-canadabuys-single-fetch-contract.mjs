@@ -52,6 +52,8 @@ assert.doesNotMatch(reconcile,/\bfetch\s*\(/,
 assert.match(reconcile,/blocked_single_fetch_policy/);
 assert.match(reconcile,/external_fetch_performed:false/);
 
+assert.match(connector,/withSupabase\(\{auth:"secret:velora_scheduler"\}/,
+  "the JWT-disabled endpoint must independently require the named scheduler secret");
 assert.match(config,/\[functions\.velora-canadabuys-csv-connector\]\s*verify_jwt = false/);
 assert.match(config,/\[functions\.velora-canadabuys-official-reconcile\]\s*verify_jwt = false/);
 assert.match(migration,/verify_current_status/);
