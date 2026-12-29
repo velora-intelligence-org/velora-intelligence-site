@@ -27,3 +27,26 @@ This is a UI containment only. It does not prevent a member from calling the exp
 ## Release boundary
 
 No production SQL, policies, records, storage objects, schedules, or deployments were changed by this UI containment. The Supabase CLI is not installed in the current execution environment, so no migration was generated or applied here. A database migration must be created and reviewed in the repository before any production rollout.
+
+## Additional deployed privilege and evidence-integrity findings (read-only audit, 2026-12-30)
+
+The production catalog was rechecked using effective PostgreSQL privilege tests, not only policy inspection:
+
+- `anon` has effective `TRUNCATE` and `TRIGGER` privileges on both `public.supplier_directory` and `public.supplier_document_records`; it has no effective `UPDATE` privilege on either table.
+- `authenticated` has effective `TRUNCATE`, `TRIGGER`, and `UPDATE` privileges on both tables.
+- The supplier directory UPDATE policy allows any organisation member; the supplier-document UPDATE policy also checks only membership and supplier/org association.
+- Any organisation member can delete supplier-document rows under the deployed DELETE policy.
+- The `supplier-evidence` Storage policies permit an organisation member to UPDATE or DELETE objects in that organisation's folder. Evidence can therefore be replaced or removed after a review unless storage access is bound to immutable document versions and reviewer decisions.
+- The only supplier-document trigger found is the generic activity-capture trigger; it does not provide reviewer authority, immutable evidence binding, or self-approval protection.
+
+These effective TRUNCATE grants are a separate issue from RLS: row-level policies do not constrain TRUNCATE. Treat anonymous TRUNCATE on both supplier tables as an urgent privilege exposure requiring independent security review and a canonical forward migration. Do not attempt ad hoc production SQL or infer that UI containment addresses this.
+
+The remediation design must include:
+1. Explicitly revoke unnecessary TRUNCATE and TRIGGER privileges from `anon` and `authenticated`, then grant only the narrowly required table privileges.
+2. Revoke ordinary member UPDATE access to reviewer-controlled columns and restrict reviewer transitions to a database-enforced reviewer authority.
+3. Remove member DELETE authority over reviewed document records; use append-only review events and controlled retention/deletion.
+4. Prevent replacement/deletion of evidence objects referenced by a review, using immutable version/hash binding and restrictive Storage policies.
+5. Test effective privileges (`has_table_privilege`) for anon, authenticated, service_role and reviewer roles; test direct SQL/API denial, cross-org denial, stale/replaced evidence denial, replay denial and reviewer success.
+6. Inspect ownership, inherited role memberships, default privileges, all table grants, triggers, RLS policies, storage policies and migration history before writing a forward migration.
+
+No production changes were made. Current production counts remain five supplier records, zero supplier-document records and zero supplier-evidence objects; no existing verified evidence should be grandfathered.
