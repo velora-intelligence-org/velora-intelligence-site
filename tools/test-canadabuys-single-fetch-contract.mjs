@@ -30,7 +30,7 @@ assert.match(connector,/body\.commit!==true/);
 assert.match(connector,/external_fetch_performed:false/);
 assert.doesNotMatch(connector,/record\.description/,
   "free-text tender descriptions must not be ingested");
-assert.match(connector,/official tender notice\. Review the linked original notice/);
+assert.match(connector,/Official CanadaBuys tender notice\. Review the linked original notice/);
 assert.doesNotMatch(utils,/description:/,
   "CSV parser must not retain free-text tender descriptions");
 
