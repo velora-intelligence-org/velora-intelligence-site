@@ -8,6 +8,7 @@ const verify = read("../supabase/functions/paystack-verify/index.ts");
 const admin = read("../supabase/functions/store-admin-ops/index.ts");
 const migration = read("../supabase/migrations/20261229133000_paystack_signed_webhook_atomic_receipts.sql");
 const settings = read("../paystack-webhook-settings.html");
+const revenuePage = read("../global-revenue-intelligence-commission-reconciliation-engine.html");
 
 test("public webhook forwards the exact raw body and timestamped signature to PostgreSQL", () => {
   assert.match(webhook, /req\.arrayBuffer\(\)/);
@@ -49,6 +50,11 @@ test("database migration owns the provider proof, order transition and immutable
   assert.match(migration, /status = 'verified'/);
   assert.match(migration, /verification', 'signed_webhook'/);
   assert.doesNotMatch(migration, /server_to_server_success/);
+});
+
+test("workspace UI cannot self-verify a receipt", () => {
+  assert.match(revenuePage, /Receipt settlement can only be verified by the trusted Paystack server-to-server verifier/);
+  assert.match(revenuePage, /Receipt settlement cannot be verified by a workspace user/);
 });
 
 test("owner settings page sends the secret only to the authenticated Vault RPC", () => {
