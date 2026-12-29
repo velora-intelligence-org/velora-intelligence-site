@@ -21,8 +21,12 @@ function iso(value:string):string|null {
   return Number.isNaN(d.getTime())?null:d.toISOString();
 }
 function safeUrl(value:string):string|null {
-  try { const u=new URL(value); return u.protocol==="https:"?u.toString():null; }
-  catch { return null; }
+  try {
+    const u=new URL(value);
+    if(u.protocol!=="https:"||u.hostname.toLowerCase()!=="canadabuys.canada.ca"||u.username||u.password)return null;
+    u.hash="";
+    return u.toString();
+  } catch { return null; }
 }
 function normalizeReference(value:string){return String(value||"").trim().toUpperCase().replace(/\s+/g,"");}
 
