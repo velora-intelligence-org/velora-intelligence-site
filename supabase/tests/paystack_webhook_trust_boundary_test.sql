@@ -112,6 +112,7 @@ SELECT 1 / (NOT has_table_privilege('service_role','vault.decrypted_secrets','SE
 SELECT 1 / (NOT pg_has_role('service_role','velora_paystack_verifier','MEMBER'))::int;
 SELECT 1 / ((SELECT NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND NOT rolcanlogin AND rolbypassrls FROM pg_roles WHERE rolname='velora_paystack_verifier')::int);
 SELECT 1 / (NOT has_function_privilege('service_role','private.velora_process_paystack_webhook_core(text,text)','EXECUTE'))::int;
+SET SESSION AUTHORIZATION authenticator;
 SET ROLE service_role;
 DO $role_escalation$
 BEGIN
@@ -124,6 +125,7 @@ BEGIN
 END
 $role_escalation$;
 RESET ROLE;
+RESET SESSION AUTHORIZATION;
 SELECT 1 / has_function_privilege('service_role','public.velora_process_paystack_webhook(text,text)','EXECUTE')::int;
 
 -- Register ephemeral test secrets through the owner-only interface, not by granting
