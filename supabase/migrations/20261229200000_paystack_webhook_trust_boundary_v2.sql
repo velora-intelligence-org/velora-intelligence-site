@@ -775,6 +775,7 @@ BEGIN
 END;
 $function$;
 
+GRANT CREATE ON SCHEMA public TO velora_fulfilment_admin_executor;
 ALTER FUNCTION public.velora_update_store_order_fulfilment(uuid,text,text,text,text,text,timestamptz,text)
   OWNER TO velora_fulfilment_admin_executor;
 REVOKE CREATE ON SCHEMA public FROM velora_fulfilment_admin_executor;
