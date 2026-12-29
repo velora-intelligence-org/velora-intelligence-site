@@ -67,24 +67,35 @@ Deno.serve(async (req: Request) => {
     // This endpoint is intentionally read-only. A browser redirect or a
     // server-to-server API response from a shared Edge Function cannot mark an
     // order paid; only the database-verified, timestamped Paystack webhook can.
-    const { data: order, error: orderError } = await userClient
-      .from("store_orders")
-      .select("id,paystack_reference,status,paid_at")
-      .eq("paystack_reference", reference)
-      .eq("user_id", user.id)
-      .maybeSingle();
+    const { data: order, error: orderError } = await userClient.rpc(
+      "velora_get_customer_order_status",
+      { p_reference: reference },
+    );
 
-    if (orderError || !order) {
+    if (orderError) {
+      console.error("Read-only order status RPC failed:", orderError.code || "unknown");
+      return json({ error: "Order status is temporarily unavailable." }, 503);
+    }
+    if (!order?.found) {
       return json({ error: "Order not found for this account." }, 404);
     }
 
-    if (order.status === "paid") {
+    if (order.paid === true && order.status === "paid") {
       return json({
         paid: true,
         status: "paid",
         reference,
         paid_at: order.paid_at,
-        message: "Paystack payment has been confirmed and reconciled. Your order is paid.",
+        message: "Paystack payment has been confirmed by the signed webhook and reconciled to a verified revenue receipt. Your order is paid.",
+      });
+    }
+
+    if (order.status === "reconciliation_pending") {
+      return json({
+        paid: false,
+        status: "reconciliation_pending",
+        reference,
+        message: "This order is marked paid but its provider-signed revenue receipt is not reconciled. Do not pay again; contact support with your reference while the signed webhook is recovered.",
       });
     }
 
