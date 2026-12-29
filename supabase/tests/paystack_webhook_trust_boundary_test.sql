@@ -1,0 +1,221 @@
+-- Runs only against an ephemeral Supabase Postgres 17 container.
+\set ON_ERROR_STOP on
+
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE SCHEMA IF NOT EXISTS private;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+END
+$roles$;
+
+CREATE OR REPLACE FUNCTION auth.role()
+RETURNS text LANGUAGE sql STABLE
+AS $$ SELECT nullif(current_setting('request.jwt.claim.role',true),'') $$;
+CREATE OR REPLACE FUNCTION auth.uid()
+RETURNS uuid LANGUAGE sql STABLE
+AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+
+CREATE TABLE public.organizations (
+  id uuid PRIMARY KEY,
+  owner_id uuid NOT NULL
+);
+CREATE TABLE public.store_products (
+  id uuid PRIMARY KEY,
+  slug text NOT NULL,
+  product_type text NOT NULL
+);
+CREATE TABLE public.store_orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  product_id uuid NOT NULL REFERENCES public.store_products(id),
+  customer_email text NOT NULL,
+  amount_kobo bigint NOT NULL,
+  currency_code text NOT NULL,
+  paystack_reference text NOT NULL UNIQUE,
+  status text NOT NULL,
+  paid_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.global_revenue_ledger (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL,
+  created_by uuid,
+  store_order_id uuid NOT NULL,
+  entry_type text NOT NULL,
+  title text NOT NULL,
+  amount numeric NOT NULL,
+  currency_code text NOT NULL,
+  status text NOT NULL,
+  event_date date NOT NULL,
+  payment_reference text NOT NULL,
+  evidence_notes text,
+  verified_at timestamptz,
+  verified_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(organization_id,store_order_id)
+);
+CREATE TABLE public.store_order_fulfilments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL UNIQUE,
+  user_id uuid NOT NULL,
+  fulfilment_type text NOT NULL,
+  delivery_status text NOT NULL,
+  delivery_summary text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION private.is_org_member(p_org uuid,p_roles text[])
+RETURNS boolean LANGUAGE sql STABLE
+AS $$ SELECT false $$;
+
+INSERT INTO public.organizations(id,owner_id)
+VALUES ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+INSERT INTO public.store_products(id,slug,product_type)
+VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','velora-starter','digital');
+
+\ir ../migrations/20261229200000_paystack_webhook_trust_boundary_v2.sql
+
+-- The shared Edge service role cannot read Vault or inherit the verifier identity.
+SELECT 1 / (NOT has_schema_privilege('service_role','vault','USAGE'))::int;
+SELECT 1 / (NOT has_table_privilege('service_role','vault.decrypted_secrets','SELECT'))::int;
+SELECT 1 / (NOT pg_has_role('service_role','velora_paystack_verifier','MEMBER'))::int;
+SELECT 1 / (NOT has_function_privilege('service_role','private.velora_process_paystack_webhook_core(text,text,text)','EXECUTE'))::int;
+SELECT 1 / has_function_privilege('service_role','public.velora_process_paystack_webhook(text,text,text)','EXECUTE')::int;
+
+-- Register ephemeral test secrets through the owner-only interface, not by granting
+-- Vault access to authenticated or service_role.
+SET ROLE authenticated;
+SET request.jwt.claim.role='authenticated';
+SET request.jwt.claim.sub='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+SELECT public.velora_register_paystack_webhook_secret(
+  'whsec_test_live_signing_secret_for_ci_only_0123456789',
+  'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET'
+);
+SELECT public.velora_register_paystack_webhook_secret(
+  'sk_live_test_api_secret_for_legacy_signature_ci_only_0123456789',
+  'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY'
+);
+RESET ROLE;
+RESET request.jwt.claim.role;
+RESET request.jwt.claim.sub;
+
+-- Modern Paystack-Signature: timestamp + dot + exact raw body, HMAC-SHA512.
+INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'buyer@example.com',250000,'NGN','VELORA-11111111111111111111111111111111','pending')
+RETURNING id AS modern_order_id \gset
+
+WITH p AS (
+  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
+    'id',987650001,'status','success','domain','live',
+    'reference','VELORA-11111111111111111111111111111111',
+    'amount',250000,'currency','NGN',
+    'customer',jsonb_build_object('email','buyer@example.com'),
+    'metadata',jsonb_build_object('order_id',:'modern_order_id','product_slug','velora-starter'),
+    'paid_at','2026-12-29T08:00:00Z'
+  ))::text AS raw,
+  extract(epoch FROM clock_timestamp())::bigint AS ts
+)
+SELECT encode(convert_to(raw,'UTF8'),'base64') AS modern_body_b64,
+       't='||ts||',v1=whk_test:'||
+       encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
+       convert_to('whsec_test_live_signing_secret_for_ci_only_0123456789','UTF8'),'sha512'),'hex') AS modern_signature
+FROM p \gset
+
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',:'modern_signature',NULL)->>'paid')::boolean AS modern_paid \gset
+SELECT 1 / (:'modern_paid'::boolean)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+
+SELECT 1 / ((SELECT status='paid' FROM public.store_orders WHERE id=:'modern_order_id')::int);
+SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE store_order_id=:'modern_order_id' AND status='verified' AND verified_by IS NULL)::int);
+SELECT 1 / ((SELECT count(*)=1 FROM public.store_order_fulfilments WHERE order_id=:'modern_order_id')::int);
+
+-- Duplicate delivery must remain idempotent.
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',:'modern_signature',NULL)->>'already_processed')::boolean AS duplicate_paid \gset
+SELECT 1 / (:'duplicate_paid'::boolean)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+
+-- Legacy X-Paystack-Signature: HMAC-SHA512 of the exact raw body with sk_live_ key.
+INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'buyer@example.com',250000,'NGN','VELORA-22222222222222222222222222222222','pending')
+RETURNING id AS legacy_order_id \gset
+
+WITH p AS (
+  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
+    'id',987650002,'status','success','domain','live',
+    'reference','VELORA-22222222222222222222222222222222',
+    'amount',250000,'currency','NGN',
+    'customer',jsonb_build_object('email','buyer@example.com'),
+    'metadata',jsonb_build_object('order_id',:'legacy_order_id','product_slug','velora-starter'),
+    'paid_at','2026-12-29T08:01:00Z'
+  ))::text AS raw
+)
+SELECT encode(convert_to(raw,'UTF8'),'base64') AS legacy_body_b64,
+       encode(extensions.hmac(convert_to(raw,'UTF8'),
+       convert_to('sk_live_test_api_secret_for_legacy_signature_ci_only_0123456789','UTF8'),'sha512'),'hex') AS legacy_signature
+FROM p \gset
+
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(:'legacy_body_b64','',:'legacy_signature')->>'paid')::boolean AS legacy_paid \gset
+SELECT 1 / (:'legacy_paid'::boolean)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+SELECT 1 / ((SELECT status='paid' FROM public.store_orders WHERE id=:'legacy_order_id')::int);
+
+-- An invalid HMAC cannot change a pending order.
+INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'buyer@example.com',250000,'NGN','VELORA-33333333333333333333333333333333','pending')
+RETURNING id AS blocked_order_id \gset
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64','t=1,v1=whk_test:'||repeat('0',128),NULL)->>'http_status')::int AS invalid_status \gset
+SELECT 1 / (:'invalid_status'::int=401)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+SELECT 1 / ((SELECT status='pending' FROM public.store_orders WHERE id=:'blocked_order_id')::int);
+
+-- A generic service_role caller cannot promote an order or write a verified receipt.
+SET ROLE service_role;
+DO $negative$
+BEGIN
+  BEGIN
+    UPDATE public.store_orders SET status='paid' WHERE id=:'blocked_order_id';
+    RAISE EXCEPTION 'service_role unexpectedly marked an order paid';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='service_role unexpectedly marked an order paid' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO public.global_revenue_ledger(
+      organization_id,store_order_id,entry_type,title,amount,currency_code,status,
+      event_date,payment_reference
+    ) VALUES (
+      'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',:'blocked_order_id','receipt',
+      'forged receipt',2500,'NGN','verified',current_date,
+      'VELORA-33333333333333333333333333333333'
+    );
+    RAISE EXCEPTION 'service_role unexpectedly inserted a verified receipt';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$negative$;
+RESET ROLE;
+
+-- The service role cannot read the filtered secret view either.
+SELECT 1 / (NOT has_table_privilege('service_role','private.velora_paystack_live_webhook_secrets','SELECT'))::int;
+
+-- No test secret or test payment is copied outside this ephemeral database.
