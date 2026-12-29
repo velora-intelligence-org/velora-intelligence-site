@@ -131,6 +131,11 @@ begin
      or has_function_privilege('anon','public.velora_configure_paystack_webhook_secret(text,text,boolean)','EXECUTE') then
     raise exception 'FAIL: signing secret configuration grants are not restricted to authenticated owners';
   end if;
+  if not has_function_privilege('authenticated','public.velora_get_customer_order_status(text)','EXECUTE')
+     or has_function_privilege('service_role','public.velora_get_customer_order_status(text)','EXECUTE')
+     or has_function_privilege('anon','public.velora_get_customer_order_status(text)','EXECUTE') then
+    raise exception 'FAIL: customer order status RPC grants are not restricted to authenticated users';
+  end if;
 end
 $privileges$;
 
