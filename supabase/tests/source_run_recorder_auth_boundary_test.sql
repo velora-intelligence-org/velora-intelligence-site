@@ -96,7 +96,7 @@ BEGIN
   RAISE EXCEPTION 'source-run table must be labelled as non-attested telemetry';
  END IF;
  IF to_regclass('public.global_discovery_run_history') IS NOT NULL
-    AND coalesce(obj_description('public.global_discovery_run_history'::regclass,'pg_class'),'') NOT LIKE '%Mirrored operational discovery telemetry only%' THEN
+    AND coalesce(obj_description(to_regclass('public.global_discovery_run_history'),'pg_class'),'') NOT LIKE '%Mirrored operational discovery telemetry only%' THEN
   RAISE EXCEPTION 'global discovery history must be labelled as non-attested telemetry';
  END IF;
 END
