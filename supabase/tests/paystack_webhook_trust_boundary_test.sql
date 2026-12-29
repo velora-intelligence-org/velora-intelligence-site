@@ -102,6 +102,11 @@ SELECT public.velora_register_paystack_webhook_secret(
   'whk_test',
   'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET'
 );
+SELECT public.velora_register_paystack_webhook_secret(
+  ('whsec_' || 'test_live_signing_secret_for_ci_rotation_9876543210'),
+  'whk_test_next',
+  'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT'
+);
 RESET ROLE;
 RESET request.jwt.claim.role;
 RESET request.jwt.claim.sub;
@@ -131,7 +136,10 @@ WITH p AS (
 SELECT encode(convert_to(raw,'UTF8'),'base64') AS modern_body_b64,
        't='||ts||',v1=whk_test:'||
        encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
-       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS modern_signature
+       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex')||
+       ',v1=whk_test_next:'||
+       encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
+       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_rotation_9876543210'),'UTF8'),'sha512'),'hex') AS modern_signature
 FROM p \gset
 
 SET ROLE service_role;
@@ -156,7 +164,7 @@ RESET request.jwt.claim.role;
 -- A correct HMAC paired with the wrong provider key ID is not accepted.
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
-SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',replace(:'modern_signature','whk_test','whk_wrong'))->>'http_status')::int AS mismatched_key_id_status \gset
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',replace(replace(:'modern_signature','whk_test','whk_wrong'),'whk_test_next','whk_wrong_next'))->>'http_status')::int AS mismatched_key_id_status \gset
 SELECT 1 / (:'mismatched_key_id_status'::int=401)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
