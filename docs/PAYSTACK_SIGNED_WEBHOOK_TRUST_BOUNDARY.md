@@ -4,7 +4,7 @@
 
 ## Authority model
 
-Only the PostgreSQL `velora_paystack_verifier` NOLOGIN role may transition a store order from pending to paid or create a verified provider receipt. The role is not a member of `service_role`, and the shared Edge credential cannot assume it or execute its private core function.
+Only the PostgreSQL `velora_paystack_verifier` NOLOGIN role may transition a store order from pending to paid or create a verified provider receipt. The role is not a member of `service_role`, and the shared Edge credential cannot assume it or execute its private core function. Shared API roles also lose `TRUNCATE` and `TRIGGER` privileges on payment orders and revenue receipts because `TRUNCATE` bypasses row-level guards.
 
 The public webhook RPC is a narrowly scoped SECURITY DEFINER wrapper granted only to `service_role`. It preserves the incoming JWT claim check, then invokes the private core as the dedicated verifier. The core validates the provider HMAC against the exact raw request bytes before touching order or revenue state. The order update, receipt insert, fulfilment queue insert, and idempotency record run in one database transaction. Verified receipts and paid-order payment identity are immutable; verified revenue entries cannot be deleted and must be corrected through reversal/adjustment records.
 
