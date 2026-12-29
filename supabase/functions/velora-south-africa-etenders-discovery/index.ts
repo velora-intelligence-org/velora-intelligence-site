@@ -184,16 +184,17 @@ export default {
         note: "Source records are not independently verified; eligibility remains unknown."
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "South Africa eTenders import failed.";
+      const safeErrorCode = error instanceof DOMException && error.name === "TimeoutError"
+        ? "upstream_timeout" : error instanceof TypeError ? "network_error" : "upstream_or_processing_error";
       if (runId) {
         const { error: failureRecordError } = await db.from("sector_source_runs").update({
-          status: "failed", error_count: 1, error_summary: message.slice(0, 1000),
+          status: "failed", error_count: 1, error_summary: safeErrorCode,
           completed_at: new Date().toISOString(),
           next_retry_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString()
         }).eq("id", runId);
-        if (failureRecordError) console.error("Could not persist failed source-run status:", failureRecordError.message);
+        if (failureRecordError) console.error("Could not persist failed source-run status.");
       }
-      return Response.json({ ok: false, importer: "south_africa_etenders", error: message }, { status: 502 });
+      return Response.json({ ok: false, importer: "south_africa_etenders", error: safeErrorCode }, { status: 502 });
     }
   })
 };
