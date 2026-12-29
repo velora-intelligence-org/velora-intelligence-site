@@ -23,10 +23,10 @@ test("public webhook forwards the exact raw body and timestamped signature to Po
 
 test("browser payment verifier is read-only and waits for the signed webhook", () => {
   assert.match(verify, /rpc\(\s*"velora_get_customer_order_status"/);
-  assert.match(verify, /awaiting_signed_webhook/);\n  assert.match(verify, /reconciliation_pending/);
+  assert.match(verify, /awaiting_signed_webhook/);
+  assert.match(verify, /reconciliation_pending/);
   assert.match(verify, /Only the database-verified, timestamped Paystack webhook can/);
   assert.doesNotMatch(verify, /\.update\(|\.insert\(|\.upsert\(|from\(["']store_orders["']\)|from\(["']global_revenue_ledger["']\)/);
-  assert.doesNotMatch(verify, /\.update\(|\.insert\(|\.upsert\(|from\(["']global_revenue_ledger["']\)/);
 });
 
 test("admin API reconciliation cannot promote paid status without the signed webhook", () => {
