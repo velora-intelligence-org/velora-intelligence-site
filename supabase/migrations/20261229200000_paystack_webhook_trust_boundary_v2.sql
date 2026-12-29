@@ -667,6 +667,8 @@ REVOKE service_role, authenticated, anon FROM velora_fulfilment_admin_executor;
 GRANT USAGE ON SCHEMA public,auth TO velora_fulfilment_admin_executor;
 GRANT EXECUTE ON FUNCTION auth.uid() TO velora_fulfilment_admin_executor;
 GRANT SELECT ON public.organizations,public.organization_members,public.store_orders,public.global_revenue_ledger,public.store_order_fulfilments TO velora_fulfilment_admin_executor;
+-- SELECT ... FOR UPDATE requires UPDATE privilege; expose only a harmless timestamp column to this isolated, non-assumable function owner.
+GRANT UPDATE(updated_at) ON public.store_orders TO velora_fulfilment_admin_executor;
 GRANT INSERT ON public.store_order_fulfilments TO velora_fulfilment_admin_executor;
 GRANT UPDATE (fulfilment_type,delivery_status,delivery_summary,delivery_url,tracking_reference,due_at,delivered_at,accepted_at,internal_notes,updated_at)
   ON public.store_order_fulfilments TO velora_fulfilment_admin_executor;
