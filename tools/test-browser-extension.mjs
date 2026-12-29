@@ -232,17 +232,15 @@ test("queue refuses to open an application without a verified official HTTPS sub
   assert.match(queueEndpoint, /lease_released:true/);
 });
 
-test("browser queue revalidates exact provider permission and fresh adapter evidence after claim", () => {
-  assert.match(queueEndpoint, /freshEvidence\(permission\.checked_at\)/);
-  assert.match(queueEndpoint, /freshEvidence\(evidence\.adapter_tested_at\)/);
-  assert.match(queueEndpoint, /permission\.provider_key[^\n]*providerKey/);
-  assert.match(queueEndpoint, /evidence\.provider_key[^\n]*providerKey/);
-  assert.match(queueEndpoint, /permission\.verified_submission_url[^\n]*app\.verified_submission_url/);
-  assert.match(queueEndpoint, /evidence\.tested_submission_url[^\n]*app\.verified_submission_url/);
-  assert.match(queueEndpoint, /provider_authorization_revalidation/);
+test("browser queue fails closed to human review until provider authorization is independently verifiable", () => {
+  assert.match(queueEndpoint, /velora_check_provider_attestations/);
+  assert.match(queueEndpoint, /applicationPackage\.autoSubmitAllowed=false/);
+  assert.match(queueEndpoint, /applicationPackage\.autoSubmitPermission=null/);
+  assert.match(queueEndpoint, /applicationPackage\.routeMode="fill_and_human_review"/);
+  assert.doesNotMatch(queueEndpoint, /const permission=evidence\.automation_permission/);
   assert.match(queueEndpoint, /No portal interaction was started/);
   assert.match(queueEndpoint, /if\(blockError\).*lease_released:false/s);
-});
+});;
 
 
 test("submission agent queue allows the canonical production Vercel origin", () => {
