@@ -45,7 +45,7 @@ test("database migration owns the provider proof, order transition and immutable
   assert.match(migration, /create trigger guard_global_revenue_verification/);
   assert.match(migration, /create trigger guard_verified_revenue_delete/);
   assert.match(migration, /public\.velora_process_paystack_webhook/);
-  assert.match(migration, /public\\.velora_get_store_order_trust_status/);
+  assert.match(migration, /public\.velora_get_store_order_trust_status/);
   assert.match(migration, /status = 'verified'/);
   assert.match(migration, /verification', 'signed_webhook'/);
   assert.doesNotMatch(migration, /server_to_server_success/);
