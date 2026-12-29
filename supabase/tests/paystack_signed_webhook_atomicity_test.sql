@@ -96,7 +96,7 @@ create unique index global_revenue_ledger_org_store_order_key
   on public.global_revenue_ledger(organization_id, store_order_id);
 
 grant usage on schema public to anon, authenticated, service_role;
-grant select, insert, update on public.store_orders to service_role;
+grant select, insert, update, delete on public.store_orders to service_role;
 grant select on public.store_products to service_role;
 revoke all on table public.global_revenue_ledger from public, anon, service_role;
 grant select, insert, update, delete on public.global_revenue_ledger to authenticated;
@@ -360,6 +360,7 @@ $positive$;
 
 -- A generic service_role caller cannot delete a paid order and orphan its
 -- immutable receipt or fulfilment evidence.
+set role service_role;
 do $paid_order_delete$
 begin
   begin
@@ -371,6 +372,7 @@ begin
   end;
 end
 $paid_order_delete$;
+reset role;
 
 select set_config('request.jwt.claims','{"role":"service_role"}',false);
 set role service_role;
