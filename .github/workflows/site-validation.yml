@@ -65,6 +65,15 @@ jobs:
         run: |
           createdb -h localhost -U postgres opportunity_verification_test
           psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
+      - name: Test 24-hour current-status gates for triage and application preparation
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres fresh_opportunity_status_test
+          psql -h localhost -U postgres -d fresh_opportunity_status_test -v ON_ERROR_STOP=1 -f supabase/tests/fresh_opportunity_status_preparation_test.sql
 
   validate-source:
     runs-on: ubuntu-latest
