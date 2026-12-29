@@ -17,7 +17,7 @@ The public webhook RPC is a narrowly scoped SECURITY DEFINER wrapper granted onl
 
 ## Secret registration and rotation
 
-The migration creates owner-authenticated registration and retirement RPCs. The registration RPC stores the secret in Supabase Vault and registers only an allowlisted secret name. The verifier sees only the filtered view of active, registered Paystack live secrets; shared Edge roles lose Vault schema, table, and function privileges.
+The migration creates owner-authenticated registration and retirement RPCs. The registration RPC stores the secret in Supabase Vault and registers only an allowlisted secret name. The verifier sees only a filtered view of active, registered Paystack live secrets. The view is owned by Supabase's Vault-capable `supabase_admin` role; shared Edge roles lose Vault schema, table, and function privileges.
 
 Supported names:
 - `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET`
