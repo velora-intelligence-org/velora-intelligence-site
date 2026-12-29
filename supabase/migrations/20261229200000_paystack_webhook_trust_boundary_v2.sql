@@ -13,7 +13,6 @@ ALTER ROLE velora_paystack_verifier NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLIC
 REVOKE velora_paystack_verifier FROM service_role, authenticated, anon;
 REVOKE service_role, authenticated, anon FROM velora_paystack_verifier;
 
-ALTER ROLE velora_paystack_verifier NOLOGIN NOINHERIT NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public, private, extensions, auth TO velora_paystack_verifier;
 GRANT CREATE ON SCHEMA private TO velora_paystack_verifier;
 
