@@ -59,7 +59,7 @@ SELECT 1 / (NOT has_function_privilege('service_role',
 SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','INSERT'))::int;
 SELECT 1 / (NOT pg_has_role('service_role','velora_manual_revenue_executor','MEMBER'))::int;
 SELECT 1 / ((SELECT NOT rolsuper AND NOT rolcanlogin AND rolbypassrls FROM pg_roles WHERE rolname='velora_manual_revenue_executor')::int);
-SELECT 1 / has_table_privilege('velora_manual_revenue_executor','public.global_revenue_ledger','INSERT')::int;
+SELECT 1 / has_column_privilege('velora_manual_revenue_executor','public.global_revenue_ledger','entry_type','INSERT')::int;
 SELECT 1 / has_function_privilege('authenticated','public.velora_list_verified_revenue_receipts()','EXECUTE')::int;
 SELECT 1 / (NOT has_function_privilege('service_role','public.velora_list_verified_revenue_receipts()','EXECUTE'))::int;
 
