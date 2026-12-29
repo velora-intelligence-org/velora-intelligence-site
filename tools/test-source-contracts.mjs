@@ -40,6 +40,8 @@ const globalOperations = read("global-operations-health.html");
 const preparationMetricsMigration = read("supabase/migrations/20261223142000_velora_preparation_metrics_rpc.sql");
 const worldBankSearchFunction = read("supabase/functions/worldbank-discovery/index.ts");
 const tedSearchFunction = read("supabase/functions/market-discovery/index.ts");
+const scheduledGrantsGovImporter = read("supabase/functions/velora-scheduled-grantsgov-discovery/index.ts");
+const scheduledTedImporter = read("supabase/functions/velora-scheduled-ted-discovery/index.ts");
 const globalSweep = read("global-opportunity-sweep.html");
 const proposalStudio = read("proposal-quotation-studio.html");
 const globalSalesProspecting = read("global-sales-prospecting.html");
@@ -450,6 +452,25 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /set search_path to ''/i);
   assert.match(preparationGateMigration, /revoke all on function public\.velora_application_preparation_is_enabled\(\) from public, anon, authenticated/i);
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
+});
+
+check("scheduled Grants.gov and TED importers require an exact enabled, open-data, healthy registry row before publisher requests and never self-authorize", () => {
+  const cases = [
+    { name: "Grants.gov", source: scheduledGrantsGovImporter, request: "await searchPage(start)" },
+    { name: "TED", source: scheduledTedImporter, request: "await fetch(API" }
+  ];
+  for (const item of cases) {
+    const lookup = item.source.indexOf('.select("id,enabled,rights_status,health_status")');
+    const guard = item.source.indexOf('if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy")');
+    const publisherRequest = item.source.indexOf(item.request);
+    assert.ok(lookup >= 0, item.name + " must query the exact source registry authorization fields");
+    assert.ok(guard > lookup, item.name + " must fail closed after reading the source registry");
+    assert.ok(publisherRequest > guard, item.name + " must check authorization before any publisher request");
+    assert.doesNotMatch(item.source, /from\("sector_source_registry"\)\.upsert\(/, item.name + " must not create or self-authorize registry rows");
+    assert.doesNotMatch(item.source, /enabled:\s*true/, item.name + " must not promote source enablement");
+    assert.doesNotMatch(item.source, /rights_status:\s*["']open_data["']/, item.name + " must not grant its own rights approval");
+    assert.match(item.source, /health_status:\s*"degraded"/, item.name + " may record degraded health telemetry after an authorized attempt");
+  }
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
