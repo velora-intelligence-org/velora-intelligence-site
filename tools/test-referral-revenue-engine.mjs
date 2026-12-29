@@ -36,6 +36,9 @@ test("manual revenue writes use a narrow owner-authenticated database RPC, not s
   assert.ok(source.includes('userClient.rpc("velora_record_manual_revenue"'));
   assert.ok(!source.includes('admin.from("global_revenue_ledger").insert'));
   assert.ok(migration.includes("SECURITY DEFINER"));
+  assert.ok(migration.includes("CREATE ROLE velora_manual_revenue_executor NOLOGIN"));
+  assert.ok(migration.includes("OWNER TO velora_manual_revenue_executor"));
+  assert.ok(migration.includes("REVOKE velora_manual_revenue_executor FROM service_role,authenticated,anon"));
   assert.ok(migration.includes("v_actor uuid := auth.uid()"));
   assert.ok(migration.includes("o.owner_id=v_actor"));
   assert.ok(migration.includes("p_entry_type NOT IN ('expected_commission','commission_agreement','invoice')"));
@@ -50,6 +53,8 @@ test("manual revenue writes use a narrow owner-authenticated database RPC, not s
   assert.ok(sqlTest.includes("non-owner unexpectedly read verified receipts"));
   assert.ok(sqlTest.includes("PAY-VERIFIED"));
   assert.ok(sqlTest.includes("NOT has_function_privilege('service_role'"));
+  assert.ok(sqlTest.includes("velora_manual_revenue_executor"));
+  assert.ok(sqlTest.includes("ENABLE ROW LEVEL SECURITY"));
 });
 
 test("manual revenue commission and date fields are validated before RPC", () => {
