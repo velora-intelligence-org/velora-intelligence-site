@@ -160,7 +160,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       const reference=record.referenceNumber||record.solicitationNumber;
       const solicitation=record.solicitationNumber||record.referenceNumber;
       return {
-        organization_id:ORG_ID,created_by:"b07f388c-71a4-42d4-9656-71167f21a8fc",
+        organization_id:ORG_ID,created_by:null,
         sector:"public_sector",opportunity_type:"Canada federal procurement notice — review required",
         title:record.title.slice(0,500),
         description:("Official CanadaBuys tender notice. Review the linked original notice and amendments for full details.\nBuyer: "+record.buyer+"\nProcurement category: "+record.category+"\nSource licence: "+LICENCE).slice(0,12000),
