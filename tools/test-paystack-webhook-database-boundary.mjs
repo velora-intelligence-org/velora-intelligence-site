@@ -28,6 +28,7 @@ test("Paystack verifier isolates Vault access from shared service_role", () => {
   assert.match(migration, /REVOKE ALL ON ALL FUNCTIONS IN SCHEMA vault FROM PUBLIC, anon, authenticated, service_role/);
   assert.match(migration, /ALTER VIEW private\.velora_paystack_live_webhook_secrets OWNER TO supabase_admin/);
   assert.match(migration, /GRANT SELECT ON private\.velora_paystack_live_webhook_secrets TO velora_paystack_verifier/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION vault\._crypto_aead_det_decrypt\(bytea,bytea,bigint,bytea,bytea\) TO velora_paystack_verifier/);
   assert.doesNotMatch(migration, /GRANT\s+.*vault\.decrypted_secrets\s+TO\s+service_role/i);
 });
 
