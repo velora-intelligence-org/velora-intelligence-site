@@ -22,4 +22,14 @@ assert.match(source, /const allowedTypes = \\["expected_commission", "commission
 assert.doesNotMatch(source, /const status = .*"verified"/);
 assert.doesNotMatch(source, /verified_at: isReceipt|verified_by: isReceipt|payment_reference: isReceipt|isReceipt/);
 assert.match(source, /counted_as_collected: false/);
+
+const dashboardStart = source.indexOf('if (action === "dashboard")');
+const dashboardEnd = source.indexOf('if (action === "create_prospect")', dashboardStart);
+assert.ok(dashboardStart >= 0 && dashboardEnd > dashboardStart, "dashboard handler must remain present");
+const dashboard = source.slice(dashboardStart, dashboardEnd);
+assert.doesNotMatch(dashboard, /from\(["']global_revenue_ledger["']\)/, "dashboard must not query untrusted receipt rows");
+assert.match(dashboard, /verified_receipts: 0/);
+assert.match(dashboard, /verified_receipts: \[\]/);
+assert.match(dashboard, /withheld_pending_trusted_verifier/);
+
 console.log("Referral revenue receipt fail-closed contracts passed.");
