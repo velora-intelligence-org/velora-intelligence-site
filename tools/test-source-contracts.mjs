@@ -54,6 +54,10 @@ const preparationGateMigration = read("supabase/migrations/20261224124000_applic
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const replyMonitor = read("supabase/functions/velora-email-reply-monitor/index.ts");
+const tedInteractiveImporter = read("supabase/functions/velora-ted-procurement-import/index.ts");
+const tedScheduledImporter = read("supabase/functions/velora-scheduled-ted-discovery/index.ts");
+const worldBankInteractiveImporter = read("supabase/functions/velora-worldbank-procurement-import/index.ts");
+const worldBankScheduledImporter = read("supabase/functions/velora-scheduled-worldbank-discovery/index.ts");
 
 check("one automatic Pages deployment workflow", () => {
   assert.match(deploy, /push:\s*\n\s*branches:\s*\[main\]/);
@@ -452,6 +456,33 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
 });
 
+
+check("TED importers preserve buyer-country as issuer provenance only", () => {
+  for (const source of [tedInteractiveImporter, tedScheduledImporter]) {
+    assert.match(source, /source_country_raw:\s*[^,]*JSON\.stringify\(buyerCountryRaw\)/);
+    assert.match(source, /source_country_field:\s*[^,]*"buyer-country"/);
+    assert.match(source, /issuer_jurisdiction_name:/);
+    assert.match(source, /eligibility_status:\s*"unknown"/);
+    assert.match(source, /country:\s*null/);
+    assert.doesNotMatch(source, /country:\s*countries\[0\]/);
+    assert.doesNotMatch(source, /opportunity_location_name:\s*countries/);
+  }
+});
+
+check("World Bank importers preserve country source fields as project-location provenance only", () => {
+  for (const source of [worldBankInteractiveImporter, worldBankScheduledImporter]) {
+    assert.ok(source.includes("source_country_raw:"), "raw publisher country value is retained");
+    assert.ok(source.includes("source_country_field:"), "publisher source field is retained");
+    assert.ok(source.includes("opportunity_location_name:country"), "country is stored as project location");
+    assert.ok(source.includes('opportunity_geography_scope:"unknown"'));
+    assert.ok(source.includes('eligibility_status:"unknown"'));
+    assert.ok(source.includes("buyer_or_counterparty:buyer,country:null"));
+    assert.ok(!source.includes("buyer_or_counterparty:buyer,country,"));
+    assert.ok(!source.includes("issuer_jurisdiction_name:country"));
+  }
+  assert.ok(worldBankScheduledImporter.includes('["project_ctry_name","country_name","country"]'));
+  assert.ok(worldBankInteractiveImporter.includes('source_country_field:countryRaw==null?null:"country_name"'));
+});
 
 check("opportunity geography provenance keeps issuer, project location and applicant eligibility separate", () => {
   const geography = read("supabase/migrations/20261228020000_opportunity_geography_provenance.sql");

@@ -1,7 +1,7 @@
 name: Velora source validation
 on:
   push:
-    branches: [main, reconcile/outbound-safety-from-main]
+    branches: [main, reconcile/outbound-safety-from-main, fix/importer-geography-provenance]
   pull_request:
     branches: [main, fix/global-opportunity-geography-provenance]
   workflow_dispatch:

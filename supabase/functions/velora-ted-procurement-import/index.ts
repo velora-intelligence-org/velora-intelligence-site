@@ -98,7 +98,8 @@ Deno.serve(async(req)=>{
    const pub=String(n["publication-number"]||"").trim();if(!pub)continue;
    const title=textFor(n["notice-title"])||("TED notice "+pub);
    const buyer=textFor(n["buyer-name"])||null;
-   const countries=list(n["buyer-country"]);
+   const buyerCountryRaw=n["buyer-country"];
+   const countries=list(buyerCountryRaw);
    const cpv=list(n["classification-cpv"]);
    const deadline=list(n["deadline-receipt-tender-date-lot"]);
    const earliestDeadline=deadline.map(dateIso).filter(Boolean).sort()[0]||null;
@@ -113,7 +114,11 @@ Deno.serve(async(req)=>{
    rows.push({
     organization_id:membership.organization_id,created_by:userData.user.id,sector:classification.sector,
     opportunity_type:"EU public procurement contract notice",title:title.slice(0,240),
-    buyer_or_counterparty:buyer,country:countries[0]||null,description:evidence,
+    buyer_or_counterparty:buyer,country:null,
+    source_country_raw:buyerCountryRaw==null?null:typeof buyerCountryRaw === "string" ? buyerCountryRaw : JSON.stringify(buyerCountryRaw),
+    source_country_field:buyerCountryRaw==null?null:"buyer-country",
+    issuer_jurisdiction_name:countries.length?countries.join("; "):null,
+    opportunity_geography_scope:"unknown",description:evidence,
     published_at:dateIso(pubDate),deadline_at:earliestDeadline,source_name:SOURCE,source_url:sourceUrl,evidence_excerpt:evidence,
     evidence_captured_at:now,source_record_id:pub,estimated_value:value,
     currency:/^[A-Z]{3}$/.test(currency)?currency:null,status:"new",eligibility_status:"unknown",
