@@ -233,15 +233,23 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     const message=String((error as Error)?.message||error).slice(0,800);
     const blockedBeforeFetch=!externalFetchPerformed&&/rights|registry|permission|field-scope|authorization|refresh interval|source URL/i.test(message);
     if(claim?.due){
+      const failureCount=(Number(claim.intake?.consecutive_failures)||0)+1;
+      // The daily success cadence must not suppress retries after a failed run.
+      // Clear the attempt timestamp and schedule bounded exponential backoff:
+      // 15m, 30m, 60m, ... up to 24h. The next_check_at gate controls retry.
+      const retryAfterMinutes=Math.min(1440,15*2**Math.min(failureCount-1,7));
+      const failedAt=new Date();
+      const retryAt=new Date(failedAt.getTime()+retryAfterMinutes*60_000).toISOString();
       await db.from("velora_global_source_intake").update({
-        connector_state:"error",last_error:message,consecutive_failures:(Number(claim.intake?.consecutive_failures)||0)+1,updated_at:new Date().toISOString()
+        connector_state:"error",last_error:message,consecutive_failures:failureCount,
+        last_checked_at:null,next_check_at:retryAt,updated_at:failedAt.toISOString()
       }).eq("id",claim.sourceId).eq("organization_id",ORG_ID);
       await db.from("velora_source_connector_runs").insert({
         organization_id:ORG_ID,source_id:claim.sourceId,run_kind:"csv_import_reconcile",
         integration_method:"csv",outcome:"error",http_status:null,content_type:null,probe_bytes:null,
-        error_message:message,started_at:claim.startedAt||startedAt,completed_at:new Date().toISOString(),
+        error_message:message,started_at:claim.startedAt||startedAt,completed_at:failedAt.toISOString(),
         metadata:{external_fetch_count:externalFetchPerformed?1:0,
-          source_rights_preflight:true,eligibility_verified:false}
+          source_rights_preflight:true,eligibility_verified:false,retry_after_minutes:retryAfterMinutes}
       });
     }
     if(!sourceId){
