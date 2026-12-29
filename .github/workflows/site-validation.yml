@@ -134,7 +134,7 @@ jobs:
       - name: Test CanadaBuys single-fetch source-rights contract
         run: node --test tools/test-canadabuys-single-fetch-contract.mjs
       - name: Test CanadaBuys CSV parser and status matching
-        run: deno test --no-check supabase/functions/velora-canadabuys-csv-connector/csv-utils.test.ts
+        run: deno test supabase/functions/velora-canadabuys-csv-connector/csv-utils.test.ts
       - name: Test real PDF extraction fixtures
         run: deno test --no-check --allow-net=www.w3.org supabase/functions/velora-scheduled-application-preparer/pdf-extraction.test.ts
       - name: Test CanadaBuys CSV reconciliation matching and closing-date rules
