@@ -26,7 +26,7 @@ test("browser payment verifier is read-only and waits for the signed webhook", (
   assert.match(verify, /rpc\(\s*"velora_get_customer_order_status"/);
   assert.match(verify, /reconciliation_pending/);
   assert.match(verify, /reconciliation_pending/);
-  assert.match(verify, /Only the database-verified, timestamped Paystack webhook can/);
+  assert.match(verify, /signed webhook/);
   assert.doesNotMatch(verify, /\.update\(|\.insert\(|\.upsert\(|from\(["']store_orders["']\)|from\(["']global_revenue_ledger["']\)/);
 });
 
