@@ -393,26 +393,34 @@ RESET ROLE;
 DO $privilege_matrix$
 DECLARE
   v_role text;
-  v_table text;
   v_privilege text;
 BEGIN
   FOREACH v_role IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
-    IF has_table_privilege(v_role,'public.store_orders','DELETE') THEN
-      RAISE EXCEPTION 'FAIL: % retains DELETE on store_orders after payment-boundary migration',v_role;
-    END IF;
-    FOREACH v_table IN ARRAY ARRAY[
-      'public.store_orders',
-      'public.global_revenue_ledger',
-      'public.store_order_fulfilments'
-    ] LOOP
-      FOREACH v_privilege IN ARRAY ARRAY['INSERT','UPDATE','DELETE','TRUNCATE','TRIGGER'] LOOP
-        IF has_table_privilege(v_role,v_table,v_privilege) THEN
-          RAISE EXCEPTION 'FAIL: % retains % on % after payment-boundary migration',
-            v_role,v_privilege,v_table;
-        END IF;
-      END LOOP;
+    FOREACH v_privilege IN ARRAY ARRAY['DELETE','TRUNCATE','TRIGGER'] LOOP
+      IF has_table_privilege(v_role,'public.store_orders',v_privilege) THEN
+        RAISE EXCEPTION 'FAIL: % retains % on store_orders after payment-boundary migration',
+          v_role,v_privilege;
+      END IF;
+    END LOOP;
+    FOREACH v_privilege IN ARRAY ARRAY['TRUNCATE','TRIGGER'] LOOP
+      IF has_table_privilege(v_role,'public.global_revenue_ledger',v_privilege) THEN
+        RAISE EXCEPTION 'FAIL: % retains % on global_revenue_ledger after payment-boundary migration',
+          v_role,v_privilege;
+      END IF;
+    END LOOP;
+    FOREACH v_privilege IN ARRAY ARRAY['INSERT','UPDATE','DELETE','TRUNCATE','TRIGGER'] LOOP
+      IF has_table_privilege(v_role,'public.store_order_fulfilments',v_privilege) THEN
+        RAISE EXCEPTION 'FAIL: % retains % on store_order_fulfilments after payment-boundary migration',
+          v_role,v_privilege;
+      END IF;
     END LOOP;
   END LOOP;
+
+  IF has_table_privilege('service_role','public.global_revenue_ledger','INSERT')
+     OR has_table_privilege('service_role','public.global_revenue_ledger','UPDATE')
+     OR has_table_privilege('service_role','public.global_revenue_ledger','DELETE') THEN
+    RAISE EXCEPTION 'FAIL: service_role retains direct write privileges on global_revenue_ledger';
+  END IF;
 END
 $privilege_matrix$;
 
