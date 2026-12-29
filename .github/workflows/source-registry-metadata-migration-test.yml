@@ -3,7 +3,7 @@ on:
   pull_request:
     branches:
       - main
-      - feature/global-country-sector-platform-channel-coverage
+      - feature/global-funding-source-registry
     paths:
       - "supabase/migrations/20261226120000_extend_global_source_inventory_metadata.sql"
       - "supabase/migrations/20261226130000_revoke_unsafe_source_registry_grants.sql"
