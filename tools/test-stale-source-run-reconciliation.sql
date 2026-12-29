@@ -96,6 +96,11 @@ begin
   end;
   if not v_limit_rejected then raise exception 'Excessive batch size was not rejected'; end if;
 
+  -- Invoke the maintenance function before asserting its effects.
+  perform * from private.velora_reconcile_stale_sector_source_runs(
+    array['grantsgov-details'], interval '2 hours', 10
+  );
+
   if not exists (
     select 1 from public.sector_source_runs
     where id = v_stale and status = 'failed' and completed_at is not null
