@@ -205,6 +205,7 @@ $handoff_success$;
 
 -- Legacy portal-confirmation RPC remains functional through a narrowly scoped
 -- SECURITY DEFINER path, while direct authenticated evidence writes stay blocked.
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
 DO $legacy_handoff_denial$
 BEGIN
   BEGIN
@@ -225,6 +226,7 @@ BEGIN
   END;
 END
 $legacy_handoff_denial$;
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
 DO $legacy_handoff_success$
 DECLARE result jsonb; handoff_state text; app_status text; provider_verified text;
 BEGIN
