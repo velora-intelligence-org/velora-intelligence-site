@@ -249,6 +249,13 @@ BEGIN
 END;
 $function$;
 
+DROP TRIGGER IF EXISTS guard_global_revenue_verification ON public.global_revenue_ledger;
+CREATE TRIGGER guard_global_revenue_verification
+BEFORE INSERT OR UPDATE ON public.global_revenue_ledger
+FOR EACH ROW EXECUTE FUNCTION public.guard_global_revenue_verification();
+
+REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM service_role;
+
 -- The core routine executes as the NOLOGIN verifier role. The public RPC below is
 -- an invoker wrapper so auth.role() continues to reflect the calling service_role JWT.
 CREATE OR REPLACE FUNCTION private.velora_process_paystack_webhook_core(
