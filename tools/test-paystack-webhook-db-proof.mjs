@@ -41,6 +41,9 @@ test("admin API reconciliation cannot promote paid status without the signed web
 test("database migration owns the provider proof, order transition and immutable receipt boundary", () => {
   assert.match(migration, /extensions\.hmac/);
   assert.match(migration, /private\.velora_verified_paystack_event/);
+  assert.match(migration, /v_key_id is distinct from v_secret\.provider_key_id/);
+  assert.match(migration, /provider_key_id text not null unique/);
+  assert.match(migration, /drop function if exists public\.velora_configure_paystack_webhook_secret\(text,text,boolean\)/);
   assert.match(migration, /guard_store_order_payment_transition/);
   assert.match(migration, /create trigger guard_global_revenue_verification/);
   assert.match(migration, /create trigger guard_verified_revenue_delete/);
