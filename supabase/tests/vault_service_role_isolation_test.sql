@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 -- Run only against an ephemeral Supabase Postgres container with real Vault.
 do $$
@@ -15,13 +15,14 @@ begin
 end
 $$;
 
-\\ir ../migrations/20261229120000_restrict_service_role_vault_access.sql
+\ir ../migrations/20261229120000_restrict_service_role_vault_access.sql
 
 do $$
 begin
   if has_schema_privilege('service_role','vault','USAGE')
      or has_table_privilege('service_role','vault.secrets','SELECT')
      or has_table_privilege('service_role','vault.decrypted_secrets','SELECT')
+     or has_table_privilege('service_role','vault.secrets','DELETE')
      or has_function_privilege('service_role','vault.create_secret(text,text,text,uuid)','EXECUTE')
      or has_function_privilege('service_role','vault.update_secret(uuid,text,text,text,uuid)','EXECUTE') then
     raise exception 'Shared service_role retains direct Vault access';
@@ -42,7 +43,7 @@ select vault.create_secret(
   'velora-vault-isolation-' || gen_random_uuid()::text,
   'Ephemeral service-role isolation test',
   null
-) as sentinel_id \\gset
+) as sentinel_id \gset
 
 -- A tightly scoped SECURITY DEFINER routine can still read Vault as its owner.
 -- This models the intended application pattern without exposing the Vault
