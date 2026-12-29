@@ -132,12 +132,14 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
   }
 
   let claim:any=null;
+  let externalFetchPerformed=false;
   const startedAt=new Date().toISOString();
   try {
     claim=await assertSourceRightsAndClaim(db);
     if(!claim.due)return json({ok:true,dry_run:false,external_fetch_performed:false,outcome:"not_due",
       next_check_at:claim.intake?.next_check_at||null,refresh_interval_minutes:claim.refreshMinutes||null,
       note:"The approved source refresh interval has not elapsed; no external request was made."});
+    externalFetchPerformed=true;
     const dataset=await fetchDataset();
     const parsed=parseCanadaBuysCsv(dataset.text);
     const nowMs=Date.now();
@@ -200,7 +202,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       error_message:null,started_at:claim.startedAt,completed_at:completedAt,metadata
     });
     if(logError)throw new Error("Records were processed but source-run audit logging failed: "+logError.message);
-    await db.from("velora_global_source_intake").update({
+    const {error:intakeUpdateError}=await db.from("velora_global_source_intake").update({
       status:"connected",connector_state:"connected",detected_integration_method:"csv",
       last_success_at:completedAt,last_http_status:dataset.status,last_content_type:dataset.contentType,
       last_probe_bytes:dataset.bytes,last_error:null,consecutive_failures:0,adapter_tested_at:completedAt,
@@ -208,8 +210,10 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       adapter_config:{format:"csv",parser:"canadabuys_csv_v2_single_fetch",licence:"Open Government Licence - Canada",
         last_reconciliation:metadata}
     }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
-    await db.from("sector_source_registry").update({last_checked_at:claim.startedAt,last_success_at:completedAt})
-      .eq("id",claim.registry.id);
+    if(intakeUpdateError)throw new Error("Source-intake success state could not be saved: "+intakeUpdateError.message);
+    const {error:registryUpdateError}=await db.from("sector_source_registry")
+      .update({last_checked_at:claim.startedAt,last_success_at:completedAt}).eq("id",claim.registry.id);
+    if(registryUpdateError)throw new Error("Source-registry success state could not be saved: "+registryUpdateError.message);
     return json({ok:true,dry_run:false,external_fetch_performed:true,external_fetch_count:1,outcome:"connected",
       http_status:dataset.status,bytes:dataset.bytes,records_parsed:parsed.records.length,open_rows:open.length,
       records_inserted:inserted,matched_records:reconciliation.matches.length,updated_records:updated,
@@ -226,11 +230,11 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
         organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",
         integration_method:"csv",outcome:"error",http_status:null,content_type:null,probe_bytes:null,
         error_message:message,started_at:claim.startedAt||startedAt,completed_at:new Date().toISOString(),
-        metadata:{external_fetch_count:message.includes("CanadaBuys returned HTTP")||message.includes("CSV")?1:0,
+        metadata:{external_fetch_count:externalFetchPerformed?1:0,
           source_rights_preflight:true,eligibility_verified:false}
       });
     }
-    return json({ok:false,error:message,external_fetch_performed:Boolean(claim?.due),
+    return json({ok:false,error:message,external_fetch_performed:externalFetchPerformed,
       note:"No bid submission, outreach, payment or supplier eligibility decision was made."},500);
   }
 })};
