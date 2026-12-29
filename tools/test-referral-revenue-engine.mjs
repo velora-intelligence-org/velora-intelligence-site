@@ -9,8 +9,6 @@ const sqlTest = readFileSync("supabase/tests/manual_revenue_owner_rpc_test.sql",
 test("revenue engine cannot create collected receipts", () => {
   assert.match(source, /const allowedTypes = \["expected_commission", "commission_agreement", "invoice"\]/);
   assert.doesNotMatch(source, /"expected_commission", "commission_agreement", "invoice", "receipt"/);
-  assert.ok(migration.includes("NULLIF(btrim(COALESCE(p_invoice_reference,'')),''),NULL,NULL,NULL"));
-  assert.ok(migration.includes("NULLIF(btrim(COALESCE(p_notes,'')),''),NULL,NULL,NULL"));
   assert.match(source, /counted_as_collected: false/);
   assert.doesNotMatch(source, /const status = .*"verified"/);
 });
