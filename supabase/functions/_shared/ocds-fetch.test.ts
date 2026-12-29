@@ -58,5 +58,5 @@ Deno.test("caps Retry-After and rejects invalid JSON", async () => {
   assertEquals(delays, [30_000, 30_000]);
 
   await assertRejects(() => fetchOcdsJson("https://example.test/ocds", async () =>
-    new Response("not-json", { status: 200 }), async () => {}), SyntaxError);
+    new Response("not-json", { status: 200 }), async () => {}), Error, "UPSTREAM_INVALID_JSON");
 });
