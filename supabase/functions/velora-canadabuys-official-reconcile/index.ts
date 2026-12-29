@@ -8,6 +8,12 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
   // A second fetch would violate the source's single-fetch refresh policy.
   const db=ctx.supabaseAdmin;
   const now=new Date().toISOString();
+  const {data:source}=await db.from("velora_global_source_intake").select("id")
+    .eq("organization_id","fe577b61-ce5a-4a47-9663-32cf9a19b2d7")
+    .eq("source_name","CanadaBuys — Open Tender Notices CSV")
+    .eq("source_url","https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv")
+    .maybeSingle();
+  if(!source?.id) return json({ok:false,outcome:"blocked_single_fetch_policy",external_fetch_performed:false},409);
   const {error}=await db.from("velora_source_connector_runs").insert({
     organization_id:"fe577b61-ce5a-4a47-9663-32cf9a19b2d7",
     source_id:source.id,
