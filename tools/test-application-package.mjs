@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { extractApplicationMessage } from "../supabase/functions/velora-browser-application-package/core.mjs";
 
 const endpoint = readFileSync(new URL("../supabase/functions/velora-browser-application-package/index.ts", import.meta.url), "utf8");
+const browserConsole = readFileSync(new URL("../browser-agent-console.html", import.meta.url), "utf8");
+const submissionHub = readFileSync(new URL("../submission-hub.html", import.meta.url), "utf8");
+const routeMigration = readFileSync(new URL("../supabase/migrations/20261229220000_require_independent_submission_route_verification.sql", import.meta.url), "utf8");
 
 test("extracts only the explicit short application message from a structured application pack", () => {
   const draft = [
@@ -63,4 +66,26 @@ test("allows the canonical production origin without widening CORS to arbitrary 
   assert.match(endpoint, /"https:\/\/velora-intelligence-site\.vercel\.app"/);
   assert.match(endpoint, /if \(origin && !allowedOrigins\.has\(origin\)\)/);
   assert.doesNotMatch(endpoint, /Access-Control-Allow-Origin["']?\s*:\s*["']\*/);
+});
+
+test("owner-facing route forms save candidates and cannot self-certify them", () => {
+  for (const source of [browserConsole, submissionHub]) {
+    assert.match(source, /candidate_submission_url/);
+    assert.match(source, /submission_route_verified:false/);
+    assert.doesNotMatch(source, /submission_route_verified:true/);
+    assert.match(source, /verified_submission_url:null/);
+  }
+  assert.match(browserConsole, /pending independent verification/);
+  assert.match(submissionHub, /Independent route verification is still required/);
+});
+
+test("database route verification is restricted to an isolated verifier identity", () => {
+  assert.match(routeMigration, /CREATE ROLE velora_route_verifier NOLOGIN/);
+  assert.match(routeMigration, /REVOKE velora_route_verifier FROM service_role,authenticated,anon/);
+  assert.match(routeMigration, /Only an independently authenticated route verifier can set or change a verified application route/);
+  assert.match(routeMigration, /OWNER TO postgres/);
+  assert.match(routeMigration, /GRANT UPDATE\(verified_submission_url,submission_route_verified,submission_route_verified_at\)/);
+  assert.match(routeMigration, /GRANT UPDATE\(verified_submission_url,submission_route_verified,route_verified_at\)/);
+  assert.match(routeMigration, /candidate_submission_url=COALESCE\(candidate_submission_url,verified_submission_url\)/);
+  assert.match(routeMigration, /submission_route_verified=false/);
 });
