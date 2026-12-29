@@ -62,6 +62,7 @@ GRANT SELECT ON private.velora_paystack_live_webhook_secrets TO velora_paystack_
 -- continue to work without granting Vault access to the shared service_role credential.
 REVOKE USAGE ON SCHEMA vault FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON vault.decrypted_secrets FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA vault FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION private.constant_time_bytea_equal(p_left bytea,p_right bytea)
 RETURNS boolean
