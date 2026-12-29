@@ -133,7 +133,7 @@ create or replace function private.velora_paystack_event_matches_order(
 )
 returns boolean
 language plpgsql
-immutable
+stable
 set search_path = ''
 as $function$
 declare
