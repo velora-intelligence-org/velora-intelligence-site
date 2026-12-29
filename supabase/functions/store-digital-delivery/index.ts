@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
     }
     return json({
       downloads,
-      note: "Only digital orders marked paid after server-side Paystack verification are eligible. Links expire after 10 minutes."
+      note: "Only digital orders with a database-verified signed Paystack receipt are eligible. Links expire after 10 minutes."
     });
   } catch (error) {
     console.error("Velora digital delivery error:", error);
