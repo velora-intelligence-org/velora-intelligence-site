@@ -1,5 +1,16 @@
 name: Source registry metadata migration tests
 on:
+  push:
+    branches:
+      - reconcile/source-inventory-on-global-coverage
+    paths:
+      - "supabase/migrations/20261226120000_extend_global_source_inventory_metadata.sql"
+      - "supabase/migrations/20261226130000_revoke_unsafe_source_registry_grants.sql"
+      - "supabase/migrations/20261226150000_server_only_source_evidence_writer.sql"
+      - "supabase/tests/source_registry_metadata_migration_setup.sql"
+      - "supabase/tests/source_registry_metadata_migration_test.sql"
+      - "supabase/tests/source_verification_evidence_writer_test.sql"
+      - ".github/workflows/source-registry-metadata-migration-test.yml"
   pull_request:
     branches:
       - main
