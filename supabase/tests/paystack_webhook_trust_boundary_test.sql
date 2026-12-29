@@ -191,6 +191,39 @@ RESET request.jwt.claim.sub;
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger
   WHERE store_order_id=:'modern_order_id' AND entry_type='receipt' AND status='verified')::int);
 
+-- A provider-signed successful charge can safely recover a checkout marked failed.
+INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'buyer@example.com',250000,'NGN','VELORA-22222222222222222222222222222222','failed')
+RETURNING id AS recovered_order_id \\gset
+
+WITH p AS (
+  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
+    'id',987650002,'status','success','domain','live',
+    'reference','VELORA-22222222222222222222222222222222',
+    'amount',250000,'currency','NGN',
+    'customer',jsonb_build_object('email','buyer@example.com'),
+    'metadata',jsonb_build_object('order_id',:'recovered_order_id','product_slug','velora-starter'),
+    'paid_at','2026-12-29T08:01:00Z'
+  ))::text AS raw,
+  extract(epoch FROM clock_timestamp())::bigint AS ts
+)
+SELECT encode(convert_to(raw,'UTF8'),'base64') AS recovered_body_b64,
+       't='||ts||',v1=whk_test:'||
+       encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
+       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS recovered_signature
+FROM p \\gset
+
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(:'recovered_body_b64',:'recovered_signature')->>'paid')::boolean AS recovered_paid \\gset
+SELECT 1 / (:'recovered_paid'::boolean)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+SELECT 1 / ((SELECT status='paid' FROM public.store_orders WHERE id=:'recovered_order_id')::int);
+SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE store_order_id=:'recovered_order_id' AND status='verified')::int);
+SELECT 1 / ((SELECT count(*)=1 FROM public.store_order_fulfilments WHERE order_id=:'recovered_order_id')::int);
+
 -- An invalid HMAC cannot change a pending order.
 INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
