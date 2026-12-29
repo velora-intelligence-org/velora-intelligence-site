@@ -5,7 +5,12 @@ const config = readFileSync(new URL("../supabase/config.toml", import.meta.url),
 
 assert.match(source, /auth\.getUser\(token\)/);
 assert.match(source, /actor\.id !== OWNER_ID/);
-assert.match(source, /req\.headers\.get\("origin"\) !== ORIGIN/);
+assert.match(source, /ALLOWED_ORIGINS = new Set/);
+assert.match(source, /https:\/\/velora-intelligence-site\.vercel\.app/);
+assert.match(source, /ALLOWED_ORIGINS\.has\(origin\)/);
+assert.match(source, /Access-Control-Allow-Origin/);
+assert.match(source, /Origin not allowed/);
+assert.doesNotMatch(source, /const ORIGIN =/);
 assert.match(config, /\[functions\.velora-referral-revenue-engine\]\s*verify_jwt = false/);
 
 const receiptGuard = source.indexOf('if (type === "receipt")');
