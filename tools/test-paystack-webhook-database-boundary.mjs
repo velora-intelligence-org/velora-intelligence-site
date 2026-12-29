@@ -55,6 +55,7 @@ test("only verified database authority can mark orders paid or verify provider r
   assert.match(migration, /REVOKE ALL ON FUNCTION private\.velora_process_paystack_webhook_core\(text,text\) FROM PUBLIC, anon, authenticated, service_role/);
   assert.match(migration, /ALTER FUNCTION private\.velora_process_paystack_webhook_core\(text,text\) OWNER TO velora_paystack_verifier/);
   assert.doesNotMatch(migration, /p_legacy_signature|sk_live_/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION auth\.role\(\) TO velora_paystack_verifier/);
   assert.match(migration, /GRANT UPDATE\(status,paid_at,updated_at\) ON public\.store_orders TO velora_paystack_verifier/);
 });
 
