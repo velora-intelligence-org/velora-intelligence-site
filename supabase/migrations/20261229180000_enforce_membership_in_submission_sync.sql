@@ -46,7 +46,5 @@ begin
  return v_count;
 end;$function$;
 
-revoke all on function public.velora_sync_submission_cases() from public,anon;
-grant execute on function public.velora_sync_submission_cases() to authenticated;
 revoke all on function public.velora_sync_submission_case_documents() from public,anon;
 grant execute on function public.velora_sync_submission_case_documents() to authenticated;
