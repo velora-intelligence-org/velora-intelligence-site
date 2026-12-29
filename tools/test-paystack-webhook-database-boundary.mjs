@@ -50,6 +50,7 @@ test("only explicitly registered live Paystack signing secrets are visible to ve
 test("modern Paystack-Signature is the only accepted isolated HMAC format", () => {
   assert.match(migration, /convert_to\(v_timestamp_text\|\|'.','UTF8'\)\|\|v_raw_body/);
   assert.match(migration, /signature_timestamp_out_of_window/);
+  assert.match(migration, /\[0-9\]\{10,12\}/);
   assert.match(migration, /private\.constant_time_bytea_equal/);
   assert.match(migration, /v_key_id ~ '\^whk_/);
   assert.match(migration, /provider_key_id text NOT NULL UNIQUE/);
