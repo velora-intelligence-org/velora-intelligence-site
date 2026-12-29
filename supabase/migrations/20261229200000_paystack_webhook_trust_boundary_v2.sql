@@ -1,5 +1,17 @@
 BEGIN;
 
+-- Fail closed rather than silently grandfathering paid orders or verified receipts.
+DO $legacy_state_guard$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.global_revenue_ledger WHERE entry_type='receipt' AND status='verified') THEN
+    RAISE EXCEPTION 'Verified receipt rows exist; audit them before enabling signed-webhook-only receipt verification';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.store_orders WHERE status='paid') THEN
+    RAISE EXCEPTION 'Paid store orders exist; audit them before enabling signed-webhook-only paid transitions';
+  END IF;
+END
+$legacy_state_guard$;
+
 -- The verifier is a NOLOGIN execution identity. No application role is a member of it.
 DO $role$
 BEGIN
@@ -18,6 +30,7 @@ GRANT CREATE ON SCHEMA private TO velora_paystack_verifier;
 
 CREATE TABLE IF NOT EXISTS private.paystack_webhook_secret_registry (
   secret_name text PRIMARY KEY,
+  provider_key_id text NOT NULL UNIQUE CHECK (provider_key_id ~ '^whk_[A-Za-z0-9_-]{1,100}$'),
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   retired_at timestamptz
@@ -47,7 +60,7 @@ GRANT SELECT, INSERT, UPDATE ON private.paystack_webhook_events TO velora_paysta
 -- It never exposes API keys, Shopify tokens, scheduler secrets, or test-mode secrets.
 CREATE OR REPLACE VIEW private.velora_paystack_live_webhook_secrets
 WITH (security_barrier=true) AS
-SELECT d.decrypted_secret
+SELECT r.provider_key_id,d.decrypted_secret
 FROM vault.decrypted_secrets AS d
 JOIN private.paystack_webhook_secret_registry AS r
   ON r.secret_name=d.name
@@ -100,6 +113,7 @@ GRANT EXECUTE ON FUNCTION private.constant_time_bytea_equal(bytea,bytea) TO velo
 -- one-time endpoint. The value is never returned from this function or stored in source.
 CREATE OR REPLACE FUNCTION public.velora_register_paystack_webhook_secret(
   p_secret text,
+  p_provider_key_id text,
   p_secret_name text DEFAULT 'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET'
 )
 RETURNS jsonb
@@ -123,6 +137,10 @@ BEGIN
     RAISE EXCEPTION 'Unsupported Paystack live webhook secret name.';
   END IF;
 
+  IF p_provider_key_id IS NULL OR p_provider_key_id !~ '^whk_[A-Za-z0-9_-]{1,100}$' THEN
+    RAISE EXCEPTION 'A valid Paystack webhook signing key ID is required.';
+  END IF;
+
   IF p_secret IS NULL OR length(p_secret)<30 OR left(p_secret,6)<>'whsec_' OR p_secret ~ '\s' THEN
     RAISE EXCEPTION 'A valid Paystack live webhook signing secret is required.';
   END IF;
@@ -135,15 +153,15 @@ BEGIN
   SELECT vault.create_secret(p_secret,p_secret_name,'Velora live Paystack webhook signing secret',NULL)
   INTO v_secret_id;
 
-  INSERT INTO private.paystack_webhook_secret_registry(secret_name,active)
-  VALUES(p_secret_name,true);
+  INSERT INTO private.paystack_webhook_secret_registry(secret_name,provider_key_id,active)
+  VALUES(p_secret_name,p_provider_key_id,true);
 
   RETURN jsonb_build_object('ok',true,'secret_name',p_secret_name,'secret_id',v_secret_id);
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.velora_register_paystack_webhook_secret(text,text) FROM PUBLIC, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.velora_register_paystack_webhook_secret(text,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.velora_register_paystack_webhook_secret(text,text,text) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.velora_register_paystack_webhook_secret(text,text,text) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.velora_retire_paystack_webhook_secret(p_secret_name text)
 RETURNS jsonb
@@ -305,9 +323,11 @@ DECLARE
   v_value text;
   v_colon integer;
   v_key_id text;
+  v_key_ids text[] := ARRAY[]::text[];
+  v_sig_index integer;
   v_sig_hex text;
   v_signatures text[] := ARRAY[]::text[];
-  v_secret text;
+  v_secret record;
   v_secret_count integer := 0;
   v_expected bytea;
   v_received bytea;
@@ -362,6 +382,7 @@ BEGIN
         v_key_id:=substr(v_value,1,v_colon-1);
         v_sig_hex:=substr(v_value,v_colon+1);
         IF v_key_id ~ '^whk_[A-Za-z0-9_-]+$' AND v_sig_hex ~* '^[0-9a-f]{128}$' THEN
+          v_key_ids:=array_append(v_key_ids,v_key_id);
           v_signatures:=array_append(v_signatures,v_sig_hex);
         END IF;
       END IF;
@@ -384,14 +405,16 @@ BEGIN
   END IF;
 
   FOR v_secret IN
-    SELECT decrypted_secret FROM private.velora_paystack_live_webhook_secrets
+    SELECT provider_key_id,decrypted_secret FROM private.velora_paystack_live_webhook_secrets
   LOOP
     v_expected:=extensions.hmac(
       convert_to(v_timestamp_text||'.','UTF8')||v_raw_body,
-      convert_to(v_secret,'UTF8'),
+      convert_to(v_secret.decrypted_secret,'UTF8'),
       'sha512'
     );
-    FOREACH v_sig_hex IN ARRAY v_signatures LOOP
+    FOR v_sig_index IN 1..cardinality(v_signatures) LOOP
+      IF v_key_ids[v_sig_index]<>v_secret.provider_key_id THEN CONTINUE; END IF;
+      v_sig_hex:=v_signatures[v_sig_index];
       v_received:=decode(lower(v_sig_hex),'hex');
       IF private.constant_time_bytea_equal(v_expected,v_received) THEN
         v_signature_valid:=true;
