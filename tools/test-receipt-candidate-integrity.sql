@@ -31,6 +31,7 @@ CREATE TABLE public.velora_submission_cases(
  ('draft','ready_for_review','queued','claimed','filled_waiting_review','human_checkpoint',
   'submission_unknown','receipt_detected','submitted','withdrawn'))
 );
+ALTER TABLE public.velora_submission_cases ALTER COLUMN id SET DEFAULT gen_random_uuid();
 CREATE TABLE public.automation_job_events(
  organization_id uuid,job_id uuid,actor_id uuid,event_type text,message text,details jsonb
 );
