@@ -40,6 +40,10 @@ test("manual revenue writes use a narrow owner-authenticated database RPC, not s
   assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.velora_record_manual_revenue"));
   assert.ok(migration.includes("FROM PUBLIC,anon,service_role"));
   assert.ok(migration.includes("TO authenticated"));
+  assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts")'));
+  assert.ok(!source.includes('admin.from("global_revenue_ledger").select'));
+  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.velora_list_verified_revenue_receipts()"));
+  assert.ok(migration.includes("FROM PUBLIC,anon,service_role"));
 });
 
 test("manual revenue commission and date fields are validated before RPC", () => {
