@@ -97,7 +97,7 @@ async function withMockedSupabase(userId: string, workspaceOwner: string, run: (
 }
 
 Deno.test("valid CORS origin does not authorize a signed-in non-owner", async () => {
-  await withMockedSupabase("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000001", async () => {
+  await withMockedSupabase("00000000-0000-4000-8000-000000000001", "b07f388c-71a4-42d4-9656-71167f21a8fc", async () => {
     const response = await handleRequest(new Request("https://edge.test", {
       method: "POST",
       headers: { Origin: allowedOrigins[2], Authorization: "Bearer test-user-token", "Content-Type": "application/json" },
