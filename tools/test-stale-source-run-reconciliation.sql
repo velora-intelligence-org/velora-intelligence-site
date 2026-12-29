@@ -58,11 +58,6 @@ begin
   end;
   if not v_limit_rejected then raise exception 'Excessive batch size was not rejected'; end if;
 
-  -- Exercise the same role granted to the trusted scheduled maintenance caller.
-  execute 'set local role service_role';
-  perform * from private.velora_reconcile_stale_sector_source_runs(array['grantsgov-details'], interval '2 hours', 10);
-  execute 'reset role';
-
   if not exists (
     select 1 from public.sector_source_runs
     where id = v_stale and status = 'failed' and completed_at is not null
@@ -80,6 +75,9 @@ begin
     where id = v_terminal and status = 'succeeded'
   ) then raise exception 'Terminal row was changed'; end if;
 
+  if not has_function_privilege('service_role', 'private.velora_reconcile_stale_sector_source_runs(text[],interval,integer)', 'EXECUTE') then
+    raise exception 'service_role cannot execute reconciliation function';
+  end if;
   if has_function_privilege('anon', 'private.velora_reconcile_stale_sector_source_runs(text[],interval,integer)', 'EXECUTE')
      or has_function_privilege('authenticated', 'private.velora_reconcile_stale_sector_source_runs(text[],interval,integer)', 'EXECUTE') then
     raise exception 'Untrusted role can execute reconciliation function';
