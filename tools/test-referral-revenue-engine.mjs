@@ -25,7 +25,7 @@ test("revenue engine accepts only the canonical production origin", () => {
 });
 
 test("revenue dashboard reads only verified receipts through the owner-only RPC", () => {
-  assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts")'));
+  assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts", { p_organization_id: ORG_ID })'));
   assert.ok(!source.includes('admin.from("global_revenue_ledger").select'));
   assert.ok(migration.includes("AND entry_type='receipt' AND status='verified'"));
 });
@@ -39,18 +39,24 @@ test("manual revenue writes use a narrow owner-authenticated database RPC, not s
   assert.ok(migration.includes("REVOKE velora_manual_revenue_executor FROM service_role,authenticated,anon"));
   assert.ok(migration.includes("v_actor uuid := auth.uid()"));
   assert.ok(migration.includes("o.owner_id=v_actor"));
+  assert.ok(migration.includes("o.id=p_organization_id"));
+  assert.ok(migration.includes("organization_id=p_organization_id"));
+  assert.ok(!migration.includes("fe577b61-ce5a-4a47-9663-32cf9a19b2d7"));
   assert.ok(migration.includes("p_entry_type NOT IN ('expected_commission','commission_agreement','invoice')"));
   assert.ok(migration.includes("commission_rate,status,event_date,due_date,invoice_reference,notes"));
   assert.ok(!migration.includes("invoice_reference,payment_reference,evidence_url,evidence_notes,notes,verified_at,verified_by,store_order_id"));
   assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.velora_record_manual_revenue"));
   assert.ok(migration.includes("FROM PUBLIC,anon,service_role"));
   assert.ok(migration.includes("TO authenticated"));
-  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.velora_list_verified_revenue_receipts()"));
+  assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.velora_list_verified_revenue_receipts(p_organization_id uuid)"));
   assert.ok(sqlTest.includes("SET ROLE authenticated"));
   assert.ok(sqlTest.includes("non-owner unexpectedly recorded revenue"));
   assert.ok(sqlTest.includes("manual RPC unexpectedly accepted a receipt"));
   assert.ok(sqlTest.includes("non-owner unexpectedly read verified receipts"));
   assert.ok(sqlTest.includes("PAY-VERIFIED"));
+  assert.ok(sqlTest.includes("$cross_workspace_denied$"));
+  assert.ok(sqlTest.includes("$workspace_b_owner_allowed$"));
+  assert.ok(sqlTest.includes("22222222-2222-4222-8222-222222222222"));
   assert.ok(sqlTest.includes("NOT has_function_privilege('service_role'"));
   assert.ok(sqlTest.includes("velora_manual_revenue_executor"));
   assert.ok(sqlTest.includes("ENABLE ROW LEVEL SECURITY"));
