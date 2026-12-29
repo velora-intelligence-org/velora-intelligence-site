@@ -18,7 +18,7 @@ BEGIN
     RAISE EXCEPTION 'Expected exactly one CanadaBuys source-intake row; no permissions were changed.';
   END IF;
 
-  SELECT * INTO v_intake
+  SELECT * INTO STRICT v_intake
   FROM public.velora_global_source_intake
   WHERE organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
     AND source_name = 'CanadaBuys — Open Tender Notices CSV'
@@ -46,7 +46,7 @@ BEGIN
     RAISE EXCEPTION 'Expected exactly one CanadaBuys field-scope registry row; no permissions were changed.';
   END IF;
 
-  SELECT * INTO v_registry
+  SELECT * INTO STRICT v_registry
   FROM public.sector_source_registry
   WHERE organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
     AND source_name = 'CanadaBuys federal tender opportunities'
