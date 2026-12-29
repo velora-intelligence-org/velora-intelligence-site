@@ -156,11 +156,13 @@ RESET request.jwt.claim.role;
 SET ROLE authenticated;
 SET request.jwt.claim.role='authenticated';
 SET request.jwt.claim.sub='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+SELECT set_config('test.modern_order_id',:'modern_order_id',false);
 DO $delete_guard$
 BEGIN
   BEGIN
     DELETE FROM public.global_revenue_ledger
-    WHERE store_order_id=:'modern_order_id' AND entry_type='receipt' AND status='verified';
+    WHERE store_order_id=current_setting('test.modern_order_id')::uuid
+      AND entry_type='receipt' AND status='verified';
   EXCEPTION WHEN raise_exception THEN
     NULL;
   END;
