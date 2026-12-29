@@ -30,7 +30,7 @@ test("browser payment verifier is read-only and waits for the signed webhook", (
   assert.doesNotMatch(verify, /\.update\(|\.insert\(|\.upsert\(|from\(["']store_orders["']\)|from\(["']global_revenue_ledger["']\)/);
 });
 
-test("admin API reconciliation cannot promote paid status without the signed webhook", () => {
+test("admin API reconciliation admits failed-order recovery but cannot promote paid status without the signed webhook", () => {
   assert.match(admin, /awaiting_signed_webhook/);
   assert.match(admin, /No paid status, revenue receipt or fulfilment record was created/);
   assert.doesNotMatch(admin, /update\(\{\s*status:\s*["']paid["']/);
