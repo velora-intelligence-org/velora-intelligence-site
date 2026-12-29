@@ -45,7 +45,7 @@ create table public.ted_iteration_state(
 insert into public.sector_source_registry(id,organization_id,source_name,source_url,enabled,rights_status,health_status,adapter_version)
 values
 ('123e4567-e89b-42d3-a456-426614174000','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','TED Europe public procurement Search API','https://api.ted.europa.eu/v3/notices/search',true,'open_data','degraded','ted-notices-v1'),
-('323e4567-e89b-42d3-a456-426614174000','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','World Bank Group Procurement Notice dataset','https://projects.worldbank.org/en/projects-operations/procurement?srce=both',true,'open_data','degraded','worldbank-procnotices-v1');
+('323e4567-e89b-42d3-a456-426614174000','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','World Bank Group Procurement Notice dataset','https://search.worldbank.org/api/v2/procnotices',true,'open_data','degraded','worldbank-procnotices-v1');
 \ir ../migrations/20261226130000_revoke_unsafe_source_registry_grants.sql
 \ir ../migrations/20261226140000_worldbank_source_provenance_rpc.sql
 \ir ../migrations/20261226150000_server_only_source_evidence_writer.sql
@@ -64,3 +64,6 @@ values
 \ir source_run_attested_finalizer_test.sql
 \ir ../migrations/20261227030000_bind_attestation_to_finalizer_run.sql
 \ir source_run_attested_finalizer_run_binding_test.sql
+-- Exercise signed evidence append + successful finalization and forced downstream rollback.
+\ir source_run_attested_finalizer_atomicity_test.sql
+\ir source_run_attested_worldbank_finalizer_atomicity_test.sql
