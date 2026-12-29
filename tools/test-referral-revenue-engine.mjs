@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const source = readFileSync("supabase/functions/velora-referral-revenue-engine/index.ts", "utf8");
 const migration = readFileSync("supabase/migrations/20261229210000_manual_revenue_owner_rpc.sql", "utf8");
 const sqlTest = readFileSync("supabase/tests/manual_revenue_owner_rpc_test.sql", "utf8");
+const page = readFileSync("referral-revenue-engine.html", "utf8");
 
 test("revenue engine cannot create collected receipts", () => {
   assert.match(source, /const allowedTypes = \["expected_commission", "commission_agreement", "invoice"\]/);
@@ -70,4 +71,17 @@ test("manual revenue commission and date fields are validated before RPC", () =>
   assert.ok(source.includes("commissionRate < 0 || commissionRate > 100"));
   assert.ok(source.includes("const validDate ="));
   assert.ok(source.includes("YYYY-MM-DD"));
+});
+
+test("referral dashboard is workspace-bound and manual UI cannot create receipts", () => {
+  assert.match(source, /const organizationId = clean\(body\.organization_id, 36\)/);
+  assert.match(source, /\.eq\("id", organizationId\)/);
+  assert.match(source, /org\.owner_id !== actor\.id/);
+  assert.match(source, /p_organization_id: organizationId/);
+  assert.match(page, /organizationId=member\.organization_id/);
+  assert.match(page, /organization_id:organizationId/);
+  assert.match(page, /\.eq\('organization_id',organizationId\)/);
+  assert.doesNotMatch(page, /<option value="receipt">/);
+  assert.doesNotMatch(page, /name="payment_reference"/);
+  assert.match(page, /independently verified Paystack reconciliation flow/);
 });
