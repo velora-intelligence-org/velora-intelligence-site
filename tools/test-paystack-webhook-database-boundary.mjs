@@ -52,7 +52,7 @@ test("modern and deprecated Paystack signatures use their documented distinct HM
 test("only verified database authority can mark orders paid or verify provider receipts", () => {
   assert.match(migration, /CREATE TRIGGER guard_store_order_paid_transition/);
   assert.match(migration, /Only the trusted Paystack verifier can mark a store order paid/);
-  assert.match(migration, /Paid store orders are immutable outside the trusted Paystack verifier/);
+  assert.match(migration, /Paid order payment identity is immutable outside the trusted Paystack verifier/);
   assert.match(migration, /CREATE TRIGGER guard_global_revenue_verification/);
   assert.match(migration, /Receipt verification must be performed by the trusted Paystack webhook verifier/);
   assert.match(migration, /REVOKE INSERT,UPDATE,DELETE ON public\.global_revenue_ledger FROM service_role/);
