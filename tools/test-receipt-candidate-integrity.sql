@@ -323,6 +323,75 @@ BEGIN
 END
 $handoff_success$;
 
+-- Legacy portal-confirmation RPC remains functional through a narrowly scoped
+-- SECURITY DEFINER path, while direct authenticated evidence writes stay blocked.
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
+DO $legacy_handoff_denial$
+BEGIN
+  BEGIN
+    PERFORM public.velora_confirm_portal_submission(
+      '30000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000001',
+      'not-owner','https://portal.example/not-owner'
+    );
+    RAISE EXCEPTION 'non-owner confirmed another user application';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  -- Switch to the application creator so the next assertion reaches the
+  -- inactive-handoff guard instead of failing the earlier creator check.
+  PERFORM set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+  BEGIN
+    PERFORM public.velora_confirm_portal_submission(
+      '30000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000002',
+      'inactive-handoff','https://portal.example/inactive'
+    );
+    RAISE EXCEPTION 'inactive portal handoff was accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END
+$legacy_handoff_denial$;
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
+DO $legacy_handoff_success$
+DECLARE result jsonb; handoff_state text; app_status text; provider_verified text;
+BEGIN
+  result:=public.velora_confirm_portal_submission(
+    '30000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000001',
+    'portal-ref-789','https://portal.example/receipt'
+  );
+  IF result->>'status'<>'Submitted' OR result->>'idempotent'<>'false' THEN
+    RAISE EXCEPTION 'creator portal confirmation failed: %',result;
+  END IF;
+  SELECT state,evidence->>'provider_delivery_independently_verified'
+    INTO handoff_state,provider_verified
+    FROM public.velora_application_portal_handoffs
+    WHERE id='90000000-0000-0000-0000-000000000001';
+  SELECT status INTO app_status FROM public.job_applications
+    WHERE id='30000000-0000-0000-0000-000000000001';
+  IF handoff_state<>'completed' OR app_status<>'Submitted' OR provider_verified<>'false' THEN
+    RAISE EXCEPTION 'portal handoff did not preserve human-attested, unverified state';
+  END IF;
+  result:=public.velora_confirm_portal_submission(
+    '30000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000001',
+    'portal-ref-789','https://portal.example/receipt'
+  );
+  IF result->>'idempotent'<>'true' THEN RAISE EXCEPTION 'identical portal confirmation was not idempotent'; END IF;
+END
+$legacy_handoff_success$;
+DO $legacy_direct_write_denial$
+BEGIN
+  BEGIN
+    UPDATE public.job_applications SET submission_reference='direct-forgery'
+    WHERE id='30000000-0000-0000-0000-000000000001';
+    RAISE EXCEPTION 'direct authenticated evidence update unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF (SELECT submission_reference FROM public.job_applications
+      WHERE id='30000000-0000-0000-0000-000000000001')<>'portal-ref-789' THEN
+    RAISE EXCEPTION 'direct authenticated update changed portal evidence';
+  END IF;
+END
+$legacy_direct_write_denial$;
+
+
 -- Seed a legitimately submitted job-application row as the database owner,
 -- then prove authenticated callers cannot replace its receipt evidence.
 RESET ROLE;
