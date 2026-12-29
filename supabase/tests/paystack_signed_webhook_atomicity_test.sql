@@ -104,6 +104,7 @@ grant select, insert, update, delete on public.global_revenue_ledger to authenti
 -- The test uses the exact candidate migration and the Vault isolation migration
 -- already applied by the preceding step in this disposable Supabase Postgres job.
 \ir ../migrations/20261229133000_paystack_signed_webhook_atomic_receipts.sql
+\ir ../migrations/20261229140000_paystack_customer_status_and_legacy_guard.sql
 
 do $privileges$
 begin
