@@ -148,7 +148,7 @@ SELECT 1 / ((SELECT count(*)=1 FROM public.store_order_fulfilments WHERE order_i
 -- A correct HMAC paired with the wrong provider key ID is not accepted.
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
-SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',replace(:'modern_signature','whk_test','whk_wrong'))->>'http_status')::int AS mismatched_key_id_status \\gset
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',replace(:'modern_signature','whk_test','whk_wrong'))->>'http_status')::int AS mismatched_key_id_status \gset
 SELECT 1 / (:'mismatched_key_id_status'::int=401)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
