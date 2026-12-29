@@ -1,6 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const ORIGIN = "https://velora-intelligence-site.vercel.app";
 const cors = {
   "Access-Control-Allow-Origin": "https://velora-intelligence-site.vercel.app",
@@ -32,20 +31,25 @@ Deno.serve(async (req: Request) => {
   const actor = userData?.user;
   if (userError || !actor) return reply(401, { error: "A valid signed-in user is required." });
 
-  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: org, error: orgError } = await admin.from("organizations").select("id,owner_id").eq("id", ORG_ID).maybeSingle();
-  if (orgError || !org || org.owner_id !== actor.id) return reply(403, { error: "Workspace ownership verification failed." });
-
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return reply(400, { error: "Valid JSON required." }); }
+  const organizationId = clean(body.organization_id, 36);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizationId)) {
+    return reply(400, { error: "A valid workspace ID is required." });
+  }
+
+  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: org, error: orgError } = await admin.from("organizations").select("id,owner_id").eq("id", organizationId).maybeSingle();
+  if (orgError || !org || org.owner_id !== actor.id) return reply(403, { error: "Workspace ownership verification failed." });
+
   const action = clean(body.action, 40);
 
   if (action === "dashboard") {
     const [partners, prospects, deals, receipts] = await Promise.all([
-      admin.from("global_sales_prospects").select("id,company_name,website,source_url,verification_status,lead_status,notes,created_at").eq("organization_id", ORG_ID).eq("prospect_type", "partner").order("created_at", { ascending: false }).limit(100),
-      admin.from("global_sales_prospects").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
-      admin.from("commercial_deals").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
-      userClient.rpc("velora_list_verified_revenue_receipts", { p_organization_id: ORG_ID }),
+      admin.from("global_sales_prospects").select("id,company_name,website,source_url,verification_status,lead_status,notes,created_at").eq("organization_id", organizationId).eq("prospect_type", "partner").order("created_at", { ascending: false }).limit(100),
+      admin.from("global_sales_prospects").select("id", { count: "exact", head: true }).eq("organization_id", organizationId),
+      admin.from("commercial_deals").select("id", { count: "exact", head: true }).eq("organization_id", organizationId),
+      userClient.rpc("velora_list_verified_revenue_receipts", { p_organization_id: organizationId }),
     ]);
     if (partners.error || prospects.error || deals.error || receipts.error) return reply(500, { error: "Could not load revenue dashboard.", detail: [partners.error, prospects.error, deals.error, receipts.error].find(Boolean)?.message });
     return reply(200, {
@@ -69,7 +73,7 @@ Deno.serve(async (req: Request) => {
       return reply(400, { error: "Provide a company name, supported prospect type, HTTPS source URL, valid optional website, and supported contact basis." });
     }
     const { data, error } = await admin.from("global_sales_prospects").insert({
-      organization_id: ORG_ID, created_by: actor.id, prospect_type: type,
+      organization_id: organizationId, created_by: actor.id, prospect_type: type,
       company_name: company, website: website || null, country: clean(body.country, 100) || null,
       industry: clean(body.industry, 120) || null, target_category: clean(body.target_category, 120) || null,
       source_type: type === "partner" ? "referral" : "website", source_url: sourceUrl,
@@ -87,7 +91,7 @@ Deno.serve(async (req: Request) => {
     const status = clean(body.lead_status, 40);
     const allowed = ["new", "researching", "qualified", "approved_to_contact", "contacted", "replied", "meeting", "negotiating", "won", "lost", "do_not_contact"];
     if (!/^[0-9a-f-]{36}$/i.test(id) || !allowed.includes(status)) return reply(400, { error: "Valid prospect ID and supported lead status required." });
-    const { data: current, error: readError } = await admin.from("global_sales_prospects").select("id,contact_basis,notes").eq("id", id).eq("organization_id", ORG_ID).maybeSingle();
+    const { data: current, error: readError } = await admin.from("global_sales_prospects").select("id,contact_basis,notes").eq("id", id).eq("organization_id", organizationId).maybeSingle();
     if (readError || !current) return reply(404, { error: "Prospect not found." });
     if (status === "approved_to_contact" && !["consent", "existing_relationship", "legitimate_interest_reviewed", "public_business_contact", "referral_permission"].includes(current.contact_basis)) {
       return reply(409, { error: "A documented lawful contact basis is required before approving outreach." });
@@ -96,7 +100,7 @@ Deno.serve(async (req: Request) => {
       return reply(409, { error: "A referral or buyer win requires an HTTPS acceptance/attribution evidence URL and external reference." });
     }
     const notes = [current.notes, clean(body.notes, 1500), status === "won" ? "Acceptance evidence: " + clean(body.evidence_url, 1000) + "; external reference: " + clean(body.external_reference, 180) : ""].filter(Boolean).join("\n");
-    const { data, error } = await admin.from("global_sales_prospects").update({ lead_status: status, notes, updated_at: new Date().toISOString() }).eq("id", id).eq("organization_id", ORG_ID).select("id,company_name,lead_status,contact_basis").single();
+    const { data, error } = await admin.from("global_sales_prospects").update({ lead_status: status, notes, updated_at: new Date().toISOString() }).eq("id", id).eq("organization_id", organizationId).select("id,company_name,lead_status,contact_basis").single();
     if (error) return reply(400, { error: "Prospect status was not updated.", detail: error.message });
     return reply(200, { ok: true, prospect: data, external_contact_sent: false });
   }
@@ -124,7 +128,7 @@ Deno.serve(async (req: Request) => {
     const validDate = (value: string) => { if (!value) return true; if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const parsed = new Date(value + "T00:00:00.000Z"); return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; };
     if (!validDate(eventDate) || !validDate(dueDate)) return reply(400, { error: "Event and due dates must be valid YYYY-MM-DD dates." });
     const { data, error } = await userClient.rpc("velora_record_manual_revenue", {
-      p_organization_id: ORG_ID,
+      p_organization_id: organizationId,
       p_entry_type: type,
       p_title: title,
       p_amount: amount,
