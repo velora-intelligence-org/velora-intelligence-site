@@ -148,7 +148,7 @@ SELECT 1 / ((SELECT count(*)=1 FROM public.store_order_fulfilments WHERE order_i
 -- An oversized timestamp is rejected before bigint conversion.
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
-SELECT (public.velora_process_paystack_webhook(:'modern_body_b64','t=999999999999999999999999,v1=whk_test:'||repeat('0',128))->>'http_status')::int AS oversized_timestamp_status \\gset
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64','t=999999999999999999999999,v1=whk_test:'||repeat('0',128))->>'http_status')::int AS oversized_timestamp_status \gset
 SELECT 1 / (:'oversized_timestamp_status'::int=401)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
