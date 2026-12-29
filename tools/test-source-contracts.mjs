@@ -149,8 +149,8 @@ check("Paystack connection test is owner-authenticated and read-only", () => {
 check("Paystack checkout and verification origin policies are explicit", () => {
   assert.match(paystackInit, /allowedOrigins = new Set/);
   assert.match(paystackInit, /https:\/\/velora-intelligence-site\.vercel\.app/);
-  assert.match(paystackInit, /https:\/\/velora-intelligence-site\.netlify\.app/);
-  assert.match(paystackInit, /https:\/\/odorhenry002\.github\.io/);
+  assert.doesNotMatch(paystackInit, /https:\/\/velora-intelligence-site\.netlify\.app/);
+  assert.doesNotMatch(paystackInit, /https:\/\/odorhenry002\.github\.io/);
   assert.match(paystackInit, /corsHeadersFor\(req\)/);
   assert.match(paystackInit, /Origin not allowed/);
   assert.match(paystackInit, /callback_url:\s*origin\s*\+\s*"\/payment-return\.html"/);
