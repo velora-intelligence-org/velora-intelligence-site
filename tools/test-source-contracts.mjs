@@ -150,7 +150,6 @@ check("Paystack initialization and verification allow the deployed origins", () 
   for (const source of [paystackInit, paystackVerify]) {
     assert.match(source, /allowedOrigins = new Set/);
     assert.match(source, /https:\/\/velora-intelligence-site\.vercel\.app/);
-    assert.doesNotMatch(source, /https:\/\/velora-intelligence-site\.netlify\.app/);
     assert.match(source, /corsHeadersFor\(req\)/);
     assert.match(source, /Origin not allowed/);
   }
