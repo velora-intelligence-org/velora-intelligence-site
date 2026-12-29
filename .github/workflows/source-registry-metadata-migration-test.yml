@@ -1,5 +1,14 @@
 name: Source registry metadata migration tests
 on:
+  push:
+    branches:
+      - feature/global-country-sector-platform-channel-coverage
+    paths:
+      - "supabase/migrations/20261226120000_extend_global_source_inventory_metadata.sql"
+      - "supabase/migrations/20261226130000_revoke_unsafe_source_registry_grants.sql"
+      - "supabase/tests/source_registry_metadata_migration_setup.sql"
+      - "supabase/tests/source_registry_metadata_migration_test.sql"
+      - ".github/workflows/source-registry-metadata-migration-test.yml"
   pull_request:
     branches:
       - main
