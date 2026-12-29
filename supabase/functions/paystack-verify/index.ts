@@ -114,99 +114,42 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const paidAt = tx.paid_at || new Date().toISOString();
-    if (order.status !== "paid") {
-      const { data: updated, error: updateError } = await admin
-        .from("store_orders")
-        .update({
-          status: "paid",
-          paid_at: paidAt,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", order.id)
-        .neq("status", "paid")
-        .select("id")
-        .maybeSingle();
-
-      if (updateError) {
-        console.error("Verified payment order update failed:", updateError.message);
-        return json({ error: "Payment is verified, but the order update is pending. Contact support with your reference." }, 500);
-      }
-      if (!updated) {
-        const { data: latest, error: latestError } = await admin
-          .from("store_orders")
-          .select("status")
-          .eq("id", order.id)
-          .maybeSingle();
-        if (latestError || latest?.status !== "paid") {
-          return json({ error: "Payment is verified, but the order status could not be confirmed. Contact support with your reference." }, 500);
-        }
-      }
+    const { data: latestOrder, error: latestOrderError } = await admin
+      .from("store_orders")
+      .select("status")
+      .eq("id", order.id)
+      .maybeSingle();
+    if (latestOrderError || !latestOrder) {
+      return json({ error: "Paystack confirmed payment, but Velora could not re-check the order state. Contact support with your reference." }, 503);
     }
 
-    const fractionDigits = new Intl.NumberFormat("en", {
-      style: "currency",
-      currency: order.currency_code,
-    }).resolvedOptions().maximumFractionDigits;
-    const majorAmount = Number(tx.amount) / (10 ** fractionDigits);
-    if (!Number.isFinite(majorAmount) || majorAmount <= 0) {
-      return json({ error: "Verified payment amount could not be reconciled." }, 409);
+    if (latestOrder.status === "paid") {
+      return json({
+        status: "paid",
+        paid: true,
+        reference,
+        message: "The signed Paystack webhook has reconciled this payment. Your verified order is available in My Downloads.",
+      });
     }
 
-    // Record revenue only AFTER the transaction has passed every verification check.
-    const { error: ledgerError } = await admin.from("global_revenue_ledger").upsert({
-      organization_id: "fe577b61-ce5a-4a47-9663-32cf9a19b2d7",
-      created_by: order.user_id,
-      store_order_id: order.id,
-      entry_type: "receipt",
-      title: "Velora Store order payment",
-      amount: majorAmount,
-      currency_code: order.currency_code,
-      status: "verified",
-      event_date: paidAt.slice(0, 10),
-      payment_reference: reference,
-      evidence_notes: JSON.stringify({
-        provider: "Paystack",
-        verification: "server_to_server_success",
-        paystack_domain: tx.domain,
-        transaction_id: tx.id ?? null,
-        channel: tx.channel ?? null,
-        paid_at: paidAt,
-      }),
-      verified_at: paidAt,
-      verified_by: null,
-      updated_at: new Date().toISOString(),
-    }, {
-      onConflict: "organization_id,store_order_id",
-      ignoreDuplicates: true,
-    });
-    if (ledgerError) {
-      console.error("Verified payment ledger write failed:", ledgerError.message);
-      return json({ error: "Payment is verified, but revenue reconciliation is pending. Contact support with your reference." }, 500);
-    }
-
-    const productRelation = Array.isArray(order.store_products)
-      ? order.store_products[0]
-      : order.store_products;
-    const { error: fulfilmentError } = await admin.from("store_order_fulfilments").upsert({
-      order_id: order.id,
-      user_id: order.user_id,
-      fulfilment_type: productRelation?.product_type === "digital" ? "digital" : "service",
-      delivery_status: "not_started",
-      delivery_summary: "Payment verified by Paystack. Awaiting fulfilment.",
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "order_id", ignoreDuplicates: true });
-    if (fulfilmentError) {
-      console.error("Verified payment fulfilment queue write failed:", fulfilmentError.message);
-      return json({ error: "Payment is verified, but the delivery queue could not be updated. Contact support with your reference." }, 500);
+    if (latestOrder.status !== "pending") {
+      return json({
+        status: "manual_review",
+        paid: false,
+        provider_verified: true,
+        reference,
+        message: "Paystack confirms successful payment, but the order is no longer pending. No order or revenue records were changed; support review is required.",
+      }, 202);
     }
 
     return json({
-      status: "paid",
-      paid: true,
+      status: "awaiting_signed_webhook",
+      paid: false,
+      provider_verified: true,
+      reconciliation_pending: true,
       reference,
-      message: "Live payment confirmed by Paystack. Your verified order is now available in My Downloads.",
-    });
+      message: "Paystack confirms successful payment. Velora will mark the order paid and record revenue only after the signed Paystack webhook is reconciled. Do not pay again; wait for the update or contact support with your reference.",
+    }, 202);
   } catch (error) {
     console.error("Paystack verification error:", error);
     return json({
