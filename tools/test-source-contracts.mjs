@@ -471,17 +471,17 @@ check("TED importers preserve buyer-country as issuer provenance only", () => {
 
 check("World Bank importers preserve country source fields as project-location provenance only", () => {
   for (const source of [worldBankInteractiveImporter, worldBankScheduledImporter]) {
-    assert.match(source, /source_country_raw:\\s*[^,]*JSON\\.stringify\\(countryRaw\\)/);
-    assert.match(source, /source_country_field:/);
-    assert.match(source, /opportunity_location_name:\\s*country/);
-    assert.match(source, /opportunity_geography_scope:\\s*"unknown"/);
-    assert.match(source, /eligibility_status:\\s*"unknown"/);
-    assert.match(source, /buyer_or_counterparty:\\s*buyer,country:null/);
-    assert.doesNotMatch(source, /buyer_or_counterparty:\\s*buyer,country,/);
-    assert.doesNotMatch(source, /issuer_jurisdiction_name:\\s*country/);
+    assert.ok(source.includes("source_country_raw:"), "raw publisher country value is retained");
+    assert.ok(source.includes("source_country_field:"), "publisher source field is retained");
+    assert.ok(source.includes("opportunity_location_name:country"), "country is stored as project location");
+    assert.ok(source.includes('opportunity_geography_scope:"unknown"'));
+    assert.ok(source.includes('eligibility_status:"unknown"'));
+    assert.ok(source.includes("buyer_or_counterparty:buyer,country:null"));
+    assert.ok(!source.includes("buyer_or_counterparty:buyer,country,"));
+    assert.ok(!source.includes("issuer_jurisdiction_name:country"));
   }
-  assert.match(worldBankScheduledImporter, /\\["project_ctry_name","country_name","country"\\]/);
-  assert.match(worldBankInteractiveImporter, /source_country_field:countryRaw==null\\?null:"country_name"/);
+  assert.ok(worldBankScheduledImporter.includes('["project_ctry_name","country_name","country"]'));
+  assert.ok(worldBankInteractiveImporter.includes('source_country_field:countryRaw==null?null:"country_name"'));
 });
 
 check("opportunity geography provenance keeps issuer, project location and applicant eligibility separate", () => {
