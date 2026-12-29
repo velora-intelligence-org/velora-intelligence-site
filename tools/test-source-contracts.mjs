@@ -294,7 +294,7 @@ const worldBankScheduled = read("supabase/functions/velora-scheduled-worldbank-d
 check("World Bank procurement discovery uses the public Procurement Notices API envelope and current field names", () => {
   assert.match(worldBankScheduled, /https:\/\/search\.worldbank\.org\/api\/v2\/procnotices/);
   assert.match(worldBankScheduled, /payload\.procnotices/);
-  assert.match(worldBankScheduled, /probe\.total/);
+  assert.match(worldBankScheduled, /payload\.total/);
   assert.match(worldBankScheduled, /submission_deadline_date/);
   assert.match(worldBankScheduled, /project_ctry_name/);
   assert.match(worldBankScheduled, /noticedate/);
