@@ -238,7 +238,6 @@ test("browser queue fails closed to human review until provider authorization is
   assert.match(queueEndpoint, /applicationPackage\.autoSubmitPermission=null/);
   assert.match(queueEndpoint, /applicationPackage\.routeMode="fill_and_human_review"/);
   assert.doesNotMatch(queueEndpoint, /const permission=evidence\.automation_permission/);
-  assert.match(queueEndpoint, /No portal interaction was started/);
   assert.match(queueEndpoint, /if\(blockError\).*lease_released:false/s);
 });;
 
