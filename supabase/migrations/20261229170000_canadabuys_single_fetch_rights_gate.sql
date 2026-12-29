@@ -50,6 +50,7 @@ SET permitted_actions = ARRAY(
       ORDER BY action
     ),
     refresh_interval_minutes = 1440,
+    updated_at = now(),
     review_notes = 'Official CanadaBuys Open Tender Notices CSV is published under the Open Government Licence – Canada (https://open.canada.ca/en/open-government-licence-canada/). The licence permits commercial reuse subject to attribution and excludes personal information and third-party rights. This adapter uses public notice reference/solicitation numbers, title, buyer, publication/closing dates, tender status, procurement category and official notice URL only; free-text descriptions and personal contact details are not ingested. One daily fetch performs both import and current-status reconciliation. Attribution: Contains information licensed under the Open Government Licence – Canada. Supplier eligibility and bid-submission permission are not verified.'
 WHERE id = '74766e20-30b4-48e5-9360-f59a970c10c3'::uuid
   AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid;
@@ -66,6 +67,7 @@ SET permitted_fields = ARRAY(
       ORDER BY field
     ),
     refresh_interval_minutes = 1440,
+    updated_at = now(),
     notes = coalesce(notes,'') || E'\n\nCanadaBuys CSV field scope: reference_number, solicitation_number, tender_status and procurement_category are included for official notice matching and current-status reconciliation under the Open Government Licence – Canada. Only public notice metadata is stored; free-text tender descriptions and personal contact details are excluded. One daily CSV fetch performs import and reconciliation; the separate reconciliation fetch remains disabled.'
 WHERE id = '75a7b4ff-53bd-4820-972e-5887099f6e3b'::uuid
   AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
