@@ -65,6 +65,15 @@ jobs:
         run: |
           createdb -h localhost -U postgres opportunity_verification_test
           psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
+      - name: Test owner-only manual revenue RPC against PostgreSQL 17 roles
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres manual_revenue_rpc_test
+          psql -h localhost -U postgres -d manual_revenue_rpc_test -v ON_ERROR_STOP=1 -f supabase/tests/manual_revenue_owner_rpc_test.sql
 
   validate-source:
     runs-on: ubuntu-latest
