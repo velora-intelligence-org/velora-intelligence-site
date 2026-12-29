@@ -78,6 +78,10 @@ VALUES ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa
 INSERT INTO public.store_products(id,slug,product_type)
 VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','velora-starter','digital');
 
+-- Match the production grants before applying the proposed revocations/triggers.
+GRANT SELECT,INSERT,UPDATE ON public.store_orders TO service_role;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.global_revenue_ledger TO service_role;
+
 \ir ../migrations/20261229200000_paystack_webhook_trust_boundary_v2.sql
 
 -- The shared Edge service role cannot read Vault or inherit the verifier identity.
@@ -103,6 +107,11 @@ SELECT public.velora_register_paystack_webhook_secret(
 RESET ROLE;
 RESET request.jwt.claim.role;
 RESET request.jwt.claim.sub;
+
+SELECT vault.create_secret('unrelated-test-secret','unrelated-test-secret','Must not be exposed to verifier view',NULL);
+SET ROLE velora_paystack_verifier;
+SELECT 1 / ((SELECT count(*)=2 FROM private.velora_paystack_live_webhook_secrets)::int);
+RESET ROLE;
 
 -- Modern Paystack-Signature: timestamp + dot + exact raw body, HMAC-SHA512.
 INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
@@ -189,11 +198,14 @@ RESET request.jwt.claim.role;
 SELECT 1 / ((SELECT status='pending' FROM public.store_orders WHERE id=:'blocked_order_id')::int);
 
 -- A generic service_role caller cannot promote an order or write a verified receipt.
+SELECT set_config('test.blocked_order_id',:'blocked_order_id',false);
 SET ROLE service_role;
 DO $negative$
+DECLARE
+  v_blocked_order_id uuid := current_setting('test.blocked_order_id')::uuid;
 BEGIN
   BEGIN
-    UPDATE public.store_orders SET status='paid' WHERE id=:'blocked_order_id';
+    UPDATE public.store_orders SET status='paid' WHERE id=v_blocked_order_id;
     RAISE EXCEPTION 'service_role unexpectedly marked an order paid';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM='service_role unexpectedly marked an order paid' THEN RAISE; END IF;
@@ -203,11 +215,17 @@ BEGIN
       organization_id,store_order_id,entry_type,title,amount,currency_code,status,
       event_date,payment_reference
     ) VALUES (
-      'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',:'blocked_order_id','receipt',
+      'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',v_blocked_order_id,'receipt',
       'forged receipt',2500,'NGN','verified',current_date,
       'VELORA-33333333333333333333333333333333'
     );
     RAISE EXCEPTION 'service_role unexpectedly inserted a verified receipt';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    PERFORM private.velora_process_paystack_webhook_core('e30=','',NULL);
+    RAISE EXCEPTION 'service_role unexpectedly executed the private verifier core';
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
