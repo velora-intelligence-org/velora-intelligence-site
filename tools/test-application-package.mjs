@@ -45,3 +45,15 @@ test("browser package uses the safe extractor instead of passing the whole inter
   assert.match(endpoint, /applicationText:\s*extractApplicationMessage\(String\(app\.application_draft \|\| ""\)\)/);
   assert.doesNotMatch(endpoint, /applicationText:\s*app\.application_draft/);
 });
+
+
+test("requires an explicitly verified official route and never falls back to a discovery URL", () => {
+  assert.match(endpoint, /app\.submission_route_verified !== true/);
+  assert.match(endpoint, /!String\(app\.verified_submission_url \|\| ""\)\.trim\(\)/);
+  assert.match(endpoint, /new URL\(String\(app\.verified_submission_url\)\)/);
+  assert.doesNotMatch(endpoint, /app\.verified_submission_url \|\| app\.source_url/);
+});
+
+test("rejects credentials and non-HTTPS destinations for verified routes", () => {
+  assert.match(endpoint, /target\.protocol !== "https:" \|\| target\.username \|\| target\.password/);
+});
