@@ -1558,6 +1558,7 @@ commit;
       and r.store_order_id = v_order.id
       and r.entry_type = 'receipt'
       and r.status = 'verified'
+      and r.verified_at is not null
       and r.created_by = v_order.user_id
       and r.amount = (v_order.amount_kobo::numeric / 100.0)
       and r.currency_code = v_order.currency_code
@@ -1627,6 +1628,7 @@ begin
       and r.store_order_id = v_order.id
       and r.entry_type = 'receipt'
       and r.status = 'verified'
+      and r.verified_at is not null
       and r.created_by = v_order.user_id
       and r.amount = (v_order.amount_kobo::numeric / 100.0)
       and r.currency_code = v_order.currency_code
