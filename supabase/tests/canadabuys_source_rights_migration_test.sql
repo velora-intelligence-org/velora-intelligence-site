@@ -57,7 +57,7 @@ begin
  if not (v_fields @> ARRAY['notice_title','buyer','publication_date','closing_date','notice_url',
    'reference_number','solicitation_number','tender_status','procurement_category']::text[])
     or v_refresh <> 1440
-    or v_notes not like '%single daily fetch%' then
+    or v_notes not like '%One daily CSV fetch%' then
    raise exception 'CanadaBuys permitted-field scope was not updated as expected';
  end if;
 end
