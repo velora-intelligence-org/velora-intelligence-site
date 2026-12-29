@@ -32,9 +32,10 @@ Deno.serve(async (req: Request) => {
     }
 
     const signature = req.headers.get("paystack-signature") || "";
-    const legacySignature = req.headers.get("x-paystack-signature") || "";
-    if (!signature && !legacySignature) {
-      return json({ error: "Missing Paystack signature." }, 401);
+    if (!signature) {
+      // Do not fall back to X-Paystack-Signature: its shared API key is available
+      // to other Edge Functions and cannot serve as an isolated verifier secret.
+      return json({ error: "Missing modern Paystack-Signature. Configure a webhook signing secret." }, 401);
     }
 
     const admin = createClient(supabaseUrl, _secret, {
@@ -44,7 +45,6 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await admin.rpc("velora_process_paystack_webhook", {
       p_raw_body_base64: bytesToBase64(rawBytes),
       p_signature: signature,
-      p_legacy_signature: legacySignature || null,
     });
 
     if (error) {
