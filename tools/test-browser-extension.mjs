@@ -19,6 +19,7 @@ const submissionQueue = read("supabase/functions/velora-submission-agent-queue/i
 const queueMigration = read("supabase/migrations/20261220231500_durable_browser_execution_queue.sql");
 const receiptMigration = read("supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql");
 const ownerIsolationMigration = read("supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql");
+const reportOwnerMigration = read("supabase/migrations/20261228040000_bind_submission_report_to_task_creator.sql");
 
 test("Application Engine requests an authenticated tailored application package", () => {
   assert.match(appEngine, /velora-browser-application-package/);
@@ -275,4 +276,12 @@ test("creator-scoped migration recreates every source-sync upsert against the ne
   assert.equal(syncFunction.toLowerCase().includes(legacyConflict), false);
   assert.ok(syncFunction.toLowerCase().includes("revoke all on function public.velora_sync_submission_cases() from public,anon;"));
   assert.ok(syncFunction.toLowerCase().includes("grant execute on function public.velora_sync_submission_cases() to authenticated;"));
+});
+
+test("authenticated submission report RPCs require ownership of the running automation task", () => {
+  assert.ok(reportOwnerMigration.includes("AND created_by=v_user"));
+  assert.ok(reportOwnerMigration.includes("AND j.created_by=v_user"));
+  const sql = read("tools/test-receipt-candidate-integrity.sql");
+  assert.ok(sql.includes("non-creator reported against a task linked to their own application"));
+  assert.ok(sql.includes("non-creator reported against a task linked to their own case"));
 });
