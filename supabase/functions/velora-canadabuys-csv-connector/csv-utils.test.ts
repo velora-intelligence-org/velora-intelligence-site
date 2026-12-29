@@ -1,0 +1,41 @@
+import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords } from "./csv-utils.ts";
+
+Deno.test("parses bilingual CanadaBuys headers and quoted CSV fields",()=>{
+  const csv=[
+    "referenceNumber-numeroReference,solicitationNumber-numeroSollicitation,title-titre-eng,tenderClosingDate-dateCloture,tenderStatus-tenderStatut-eng,publicationDate-datePublication,noticeURL-urlAvis-eng,contractingEntityName-nomEntiteContractante,procurementCategory-categorieApprovisionnement",
+    'REF-100,SOL-100,"Road maintenance, phase 2",2027-01-20T17:00:00-05:00,Open,2026-12-20T09:00:00-05:00,https://canadabuys.canada.ca/notices/100,Public Works,Construction'
+  ].join("\n");
+  const parsed=parseCanadaBuysCsv(csv);
+  if(parsed.records.length!==1)throw new Error("Expected one parsed record.");
+  const row=parsed.records[0];
+  if(row.referenceNumber!=="REF-100"||row.solicitationNumber!=="SOL-100"||row.title!=="Road maintenance, phase 2"||
+     row.status!=="Open"||row.buyer!=="Public Works"||row.category!=="Construction")throw new Error("Parsed record fields did not match the CSV.");
+  if("description" in row)throw new Error("Free-text tender description must not be ingested.");
+});
+
+Deno.test("closing-date parser rejects date-only and malformed timestamps",()=>{
+  if(parseCanadaBuysDeadline("2027-01-20")!==null)throw new Error("Date-only close dates must remain inconclusive.");
+  if(parseCanadaBuysDeadline("not-a-date")!==null)throw new Error("Malformed close dates must remain inconclusive.");
+  if(!parseCanadaBuysDeadline("2027-01-20T17:00:00-05:00"))throw new Error("Timestamp with explicit timezone should parse.");
+});
+
+Deno.test("matches official references and titles; marks closed or past-deadline notices not open",()=>{
+  const records=[
+    {referenceNumber:"REF-100",solicitationNumber:"SOL-100",title:"Road maintenance, phase 2",deadline:"2027-01-20T17:00:00-05:00",status:"Open",published:"2026-12-20",url:null,buyer:"Public Works",category:"Construction"},
+    {referenceNumber:"REF-200",solicitationNumber:"SOL-200",title:"Bridge repair",deadline:"2026-12-01T17:00:00-05:00",status:"Open",published:"2026-11-01",url:null,buyer:"Transport",category:"Construction"},
+    {referenceNumber:"REF-300",solicitationNumber:"SOL-300",title:"Closed supply notice",deadline:"2027-01-20T17:00:00-05:00",status:"Closed",published:"2026-12-20",url:null,buyer:"Health",category:"Goods"}
+  ];
+  const existing=[
+    {id:"1",source_record_id:"REF-100",source_reference_id:"SOL-100",title:"Road maintenance, phase 2"},
+    {id:"2",source_record_id:"REF-200",source_reference_id:"SOL-200",title:"Bridge repair"},
+    {id:"3",source_record_id:"REF-300",source_reference_id:"SOL-300",title:"Closed supply notice"},
+    {id:"4",source_record_id:"REF-400",source_reference_id:null,title:"Unmatched"},
+    {id:"5",source_record_id:"REF-100",source_reference_id:null,title:"Different title"}
+  ];
+  const result=reconcileExistingRecords(existing,records,Date.parse("2026-12-29T12:00:00Z"));
+  const byId=new Map(result.matches.map(x=>[x.opportunity_id,x]));
+  if(byId.get("1")?.is_open!==true)throw new Error("Future open notice should be verified open.");
+  if(byId.get("2")?.is_open!==false)throw new Error("Past deadline must not be verified open.");
+  if(byId.get("3")?.is_open!==false)throw new Error("Closed status must not be verified open.");
+  if(result.unmatched!==1||result.titleMismatches!==1)throw new Error("Unmatched and title-mismatch counts are incorrect.");
+});
