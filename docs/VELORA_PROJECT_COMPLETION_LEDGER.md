@@ -905,3 +905,11 @@ The workflow job endpoint was inspected for the latest #176, #187, #192 and #194
 - The first #220 source run after the stricter fulfilment DML revocation failed one static assertion because the test still expected the earlier TRUNCATE/TRIGGER-only REVOKE text. The PostgreSQL migration job remained in progress at the time of diagnosis; this was a stale source-contract assertion, not evidence of a production change or a database migration failure.
 - Corrected the static assertion to require the expanded `REVOKE INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER` statement. Exact PR #220 head is now `7e7dee4d29fd01632a3b4339ff4380d4171eb477`; source validation run [52554123063](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52554123063) and action audit run [52554123003](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52554123003) are queued. Do not claim a pass until exact-head jobs finish.
 - No production grants, migrations, order/receipt records, Paystack secrets or deployments were changed. **PRODUCTION NOT READY**.
+
+
+### Exact-head test corrections for fulfilment privilege boundary — 29 December 2026
+
+- On prior head `7e7dee4d29fd01632a3b4339ff4380d4171eb477`, PostgreSQL migration tests passed, but the isolated Vault runtime privilege matrix failed because the test incorrectly forbade intended authenticated manual-revenue DML and default fixture INSERT access on `store_orders`. The candidate migration's fulfilment revocation was not the failing condition.
+- The regression matrix is now scoped to the intended role boundaries: no API-role DELETE/TRUNCATE/TRIGGER on orders; no API-role TRUNCATE/TRIGGER on revenue; no API-role INSERT/UPDATE/DELETE/TRUNCATE/TRIGGER on fulfilment evidence; and no direct `service_role` INSERT/UPDATE/DELETE on revenue. The static source contract was also corrected to reject the retired Netlify origin in the Paystack initialization/verification functions, which now allow the Vercel production origin.
+- Latest PR #220 head `3ab6f3b84f9aea1ae393f5ef3a33bb0ed81d91c0` has no exact-head workflow result visible yet. Do not reuse earlier runs as proof for this commit.
+- No production grants, migrations, deployments, orders, receipts, Paystack secrets or emails were changed. **PRODUCTION NOT READY**.
