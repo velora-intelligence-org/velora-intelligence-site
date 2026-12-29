@@ -4,7 +4,7 @@ const isHttps = (value) => typeof value === "string" && /^https:\/\//i.test(valu
 export function assessTenderReadiness(opportunity, options = {}) {
   const now = options.now instanceof Date ? options.now.getTime() : Number(options.now ?? Date.now());
   const maxAgeMs = Number(options.maxAgeMs ?? 7 * 24 * 60 * 60 * 1000);
-  const blockers = [];
+  const blockers = ["Supplier verification and document-review authority are not backed by database-enforced reviewer evidence."];
   if (opportunity?.source_verified !== true) blockers.push("Official source record is not verified.");
   if (opportunity?.current_status_verification !== "verified_open") blockers.push("Current open status is not verified.");
   const checkedAt = Date.parse(opportunity?.current_status_checked_at ?? "");
