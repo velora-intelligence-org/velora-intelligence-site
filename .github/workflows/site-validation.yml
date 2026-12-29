@@ -3,18 +3,6 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main, fix/referral-revenue-cors-tests-on-current-receipt-guard]
   pull_request:
-    branches:
-      - main
-      - fix/restrict-service-role-vault-access
-      - fix/disable-unverified-referral-receipts
-      - fix/velora-application-workflow-boundary
-      - fix/velora-canadabuys-status-tristate
-      - feat/velora-tender-readiness-screen
-      - fix/velora-tender-supplier-evidence-gate
-      - feat/velora-ai-finance-context
-      - fix/receipt-candidate-integrity-current-main
-      - fix/submission-case-owner-isolation-current
-      - fix/grantsgov-field-scope-on-atomic-reservations
   workflow_dispatch:
 permissions:
   contents: read
