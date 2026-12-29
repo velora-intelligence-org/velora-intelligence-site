@@ -65,7 +65,7 @@ export function reconcileExistingRecords(existing:ExistingOpportunity[],records:
   for(const record of records)for(const ref of [record.referenceNumber,record.solicitationNumber]){
     const key=normalizeReference(ref);if(!key)continue;const list=byRef.get(key)||[];list.push(record);byRef.set(key,list);
   }
-  const matches:ReconciliationMatch[]=[];let unmatched=0;let titleMismatches=0;
+  const matches:ReconciliationMatch[]=[];let unmatched=0;let titleMismatches=0;let inconclusive=0;
   for(const item of existing){
     const keys=[item.source_record_id,item.source_reference_id].filter((x):x is string=>Boolean(x)).map(normalizeReference);
     if(!keys.length){unmatched++;continue;}
@@ -76,10 +76,20 @@ export function reconcileExistingRecords(existing:ExistingOpportunity[],records:
     if(!match){titleMismatches++;continue;}
     const deadlineAt=parseCanadaBuysDeadline(match.deadline);
     const deadlineMs=deadlineAt?Date.parse(deadlineAt):Number.NaN;
-    const isOpen=/^(open|ouvert)$/i.test(match.status.trim())&&Number.isFinite(deadlineMs)&&deadlineMs>nowMs;
+    const status=match.status.trim().toLowerCase();
+    let isOpen:boolean;
+    if(status==="open"||status==="ouvert"){
+      // An open notice without a parseable close timestamp is inconclusive, not verified closed.
+      if(!Number.isFinite(deadlineMs)){inconclusive++;continue;}
+      isOpen=deadlineMs>nowMs;
+    }else if(["closed","fermé","cancelled","annulé","expired","expiré"].includes(status)){
+      isOpen=false;
+    }else{
+      inconclusive++;continue;
+    }
     const ref=keys.find(k=>normalizeReference(match.referenceNumber)===k||normalizeReference(match.solicitationNumber)===k)
       || normalizeReference(match.referenceNumber||match.solicitationNumber);
     matches.push({opportunity_id:item.id,matched_reference:ref,title:match.title,deadline_at:deadlineAt,is_open:isOpen});
   }
-  return {matches,unmatched,titleMismatches};
+  return {matches,unmatched,titleMismatches,inconclusive};
 }
