@@ -3,6 +3,7 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main, fix/referral-revenue-cors-tests-on-current-receipt-guard]
   pull_request:
+    branches: [main, fix/referral-engine-cannot-verify-receipts, fix/grantsgov-ted-source-authorization-gates, fix/grantsgov-detail-error-redaction]
   workflow_dispatch:
 permissions:
   contents: read
