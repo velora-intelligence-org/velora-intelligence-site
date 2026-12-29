@@ -14,6 +14,9 @@ BEGIN
 
   IF NOT FOUND
      OR v_intake.source_url <> 'https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv'
+     OR v_intake.source_kind <> 'dataset'
+     OR v_intake.access_mode <> 'public_feed'
+     OR v_intake.auth_required IS NOT FALSE
      OR v_intake.rights_status <> 'permitted'
      OR v_intake.automation_allowed IS NOT TRUE
      OR v_intake.status <> 'connected'
