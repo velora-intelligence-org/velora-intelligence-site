@@ -100,6 +100,8 @@ jobs:
         run: node tools/validate-site.mjs
       - name: Check critical integration contracts
         run: node tools/test-source-contracts.mjs
+      - name: Test revenue dashboards withhold unverified cash totals
+        run: node --test tools/test-revenue-dashboard-truthful-metrics.mjs
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
