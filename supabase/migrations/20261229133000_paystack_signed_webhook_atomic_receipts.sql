@@ -1580,6 +1580,59 @@ revoke all on function public.velora_get_customer_order_status(text)
 grant execute on function public.velora_get_customer_order_status(text)
   to authenticated;
 
+create or replace function public.velora_get_store_order_trust_status(p_order_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_order public.store_orders%rowtype;
+  v_has_signed_receipt boolean := false;
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise insufficient_privilege using message = 'Service role required';
+  end if;
+
+  select * into v_order
+  from public.store_orders o
+  where o.id = p_order_id;
+
+  if not found then
+    return jsonb_build_object('found', false);
+  end if;
+
+  select exists (
+    select 1
+    from public.global_revenue_ledger r
+    where r.organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+      and r.store_order_id = v_order.id
+      and r.entry_type = 'receipt'
+      and r.status = 'verified'
+      and r.created_by = v_order.user_id
+      and r.amount = (v_order.amount_kobo::numeric / 100.0)
+      and r.currency_code = v_order.currency_code
+      and r.payment_reference = v_order.paystack_reference
+      and private.velora_receipt_has_signed_paystack_proof(r.evidence_notes)
+  ) into v_has_signed_receipt;
+
+  return jsonb_build_object(
+    'found', true,
+    'paid', (v_order.status = 'paid' and v_has_signed_receipt),
+    'status', case
+      when v_order.status = 'paid' and not v_has_signed_receipt then 'reconciliation_pending'
+      else v_order.status
+    end,
+    'reference', v_order.paystack_reference
+  );
+end;
+$function$;
+
+revoke all on function public.velora_get_store_order_trust_status(uuid)
+  from public, anon, authenticated;
+grant execute on function public.velora_get_store_order_trust_status(uuid)
+  to service_role;
+
 create or replace function public.velora_process_paystack_webhook(
   p_raw_body text,
   p_signature text
