@@ -533,7 +533,7 @@ BEGIN
     RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','paid_order_missing_matching_receipt');
   END IF;
 
-  IF v_order.status<>'pending' THEN
+  IF v_order.status NOT IN ('pending','failed') THEN
     INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
     VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','order_not_pending',now())
     ON CONFLICT DO NOTHING;
@@ -553,7 +553,7 @@ BEGIN
 
   UPDATE public.store_orders
   SET status='paid',paid_at=v_paid_at,updated_at=now()
-  WHERE id=v_order.id AND status='pending';
+  WHERE id=v_order.id AND status IN ('pending','failed');
 
   GET DIAGNOSTICS v_rows=ROW_COUNT;
   IF v_rows<>1 THEN
