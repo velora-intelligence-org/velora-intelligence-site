@@ -261,6 +261,9 @@ test("submission case source identity is creator-scoped to prevent cross-member 
   assert.match(read("tools/test-receipt-candidate-integrity.sql"), /Member A private title/);
   assert.match(read("tools/test-receipt-candidate-integrity.sql"), /Member B refreshed title/);
   assert.match(read("tools/test-receipt-candidate-integrity.sql"), /member B source sync overwrote member A case/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /SELECT public\.velora_sync_submission_cases\(\)/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /real source-sync RPC did not preserve one case per creator/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /real member B source-sync RPC overwrote member A case/);
 });
 
 test("creator-scoped migration recreates every source-sync upsert against the new unique key", () => {
