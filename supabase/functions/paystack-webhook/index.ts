@@ -72,22 +72,8 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Payment reconciliation result was incomplete." }, 500);
     }
 
-    // Fulfilment is intentionally downstream of the atomic paid-order + receipt
-    // transaction. A webhook retry safely repairs this separate delivery queue.
-    const { error: fulfilmentError } = await admin.from("store_order_fulfilments").upsert({
-      order_id: data.order_id,
-      user_id: data.user_id,
-      fulfilment_type: data.product_type === "digital" ? "digital" : "service",
-      delivery_status: "not_started",
-      delivery_summary: "Payment confirmed by a database-verified Paystack webhook. Awaiting manual fulfilment.",
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "order_id", ignoreDuplicates: true });
-
-    if (fulfilmentError) {
-      console.error("Verified payment fulfilment queue write failed:", fulfilmentError.code || "unknown");
-      return json({ error: "Payment and revenue receipt are recorded; fulfilment queue retry is pending." }, 500);
-    }
-
+    // Order status, verified receipt and fulfilment queue are committed by
+    // one database transaction before Paystack receives the acknowledgement.
     return json({ received: true, paid: true, reference: data.reference });
   } catch (error) {
     if (error instanceof TypeError) {
