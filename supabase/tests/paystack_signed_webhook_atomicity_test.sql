@@ -128,9 +128,12 @@ begin
     raise exception 'FAIL: internal order trust status RPC grants are not restricted to service_role';
   end if;
   if not has_function_privilege('authenticated','public.velora_configure_paystack_webhook_secret(text,text,text,boolean)','EXECUTE')
-     or has_function_privilege('service_role','public.velora_configure_paystack_webhook_secret(text,text,boolean)','EXECUTE')
-     or has_function_privilege('anon','public.velora_configure_paystack_webhook_secret(text,text,boolean)','EXECUTE') then
+     or has_function_privilege('service_role','public.velora_configure_paystack_webhook_secret(text,text,text,boolean)','EXECUTE')
+     or has_function_privilege('anon','public.velora_configure_paystack_webhook_secret(text,text,text,boolean)','EXECUTE') then
     raise exception 'FAIL: signing secret configuration grants are not restricted to authenticated owners';
+  end if;
+  if to_regprocedure('public.velora_configure_paystack_webhook_secret(text,text,boolean)') is not null then
+    raise exception 'FAIL: legacy unbound webhook secret configuration overload remains available';
   end if;
   if not has_function_privilege('authenticated','public.velora_get_customer_order_status(text)','EXECUTE')
      or has_function_privilege('service_role','public.velora_get_customer_order_status(text)','EXECUTE')
