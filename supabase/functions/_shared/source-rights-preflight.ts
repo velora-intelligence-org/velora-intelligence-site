@@ -16,7 +16,7 @@ export async function assertScheduledSourceAllowed(
     p_source_url: sourceUrl,
     p_required_fields: requiredFields,
   });
-  if (error) throw new Error("Scheduled source reservation denied ingestion: " + error.message);
+  if (error) throw new Error("SOURCE_RESERVATION_DENIED");
   if (typeof data !== "string" || !data) {
     throw new Error("Scheduled source reservation returned no registry identity.");
   }
@@ -32,7 +32,7 @@ export async function recordScheduledSourcePreflightFailure(
   failure: unknown,
 ): Promise<void> {
   const now = new Date().toISOString();
-  const message = failure instanceof Error ? failure.message : String(failure ?? "Source-rights preflight denied ingestion.");
+  const message = "source_rights_preflight_denied";
   const { error } = await db.from("sector_source_runs").insert({
     organization_id: organizationId,
     source_registry_id: null,
@@ -58,5 +58,5 @@ export async function recordScheduledSourcePreflightFailure(
     completed_at: now,
     created_by: null,
   });
-  if (error) throw new Error("Could not record blocked source preflight: " + error.message);
+  if (error) throw new Error("SOURCE_PREFLIGHT_FAILURE_RECORD_FAILED");
 }
