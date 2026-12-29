@@ -198,7 +198,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     const metadata={records_parsed:parsed.records.length,open_rows:open.length,records_inserted:inserted,
       existing_records:existing.length,matched_records:reconciliation.matches.length,updated_records:updated,
       verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
-      title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,current_status_verified:true,
+      title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,current_status_reconciliation_performed:true,
       external_fetch_count:1,source_rights_preflight:true,source_action_verified:true,licence:LICENCE};
     const {error:logError}=await db.from("velora_source_connector_runs").insert({
       organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",integration_method:"csv",
