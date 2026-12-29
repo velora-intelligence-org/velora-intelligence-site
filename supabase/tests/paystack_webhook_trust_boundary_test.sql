@@ -23,7 +23,13 @@ AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 
 CREATE TABLE public.organizations (
   id uuid PRIMARY KEY,
-  owner_id uuid NOT NULL
+  owner_id uuid NOT NULL,
+  name text NOT NULL
+);
+CREATE TABLE public.organization_members (
+  organization_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  role text NOT NULL
 );
 CREATE TABLE public.store_products (
   id uuid PRIMARY KEY,
@@ -66,15 +72,24 @@ CREATE TABLE public.store_order_fulfilments (
   user_id uuid NOT NULL,
   fulfilment_type text NOT NULL,
   delivery_status text NOT NULL,
-  delivery_summary text NOT NULL,
+  delivery_summary text,
+  delivery_url text,
+  tracking_reference text,
+  due_at timestamptz,
+  delivered_at timestamptz,
+  accepted_at timestamptz,
+  internal_notes text,
+  created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE OR REPLACE FUNCTION private.is_org_member(p_org uuid,p_roles text[])
 RETURNS boolean LANGUAGE sql STABLE
 AS $$ SELECT false $$;
 
-INSERT INTO public.organizations(id,owner_id)
-VALUES ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+INSERT INTO public.organizations(id,owner_id,name)
+VALUES ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','VELORA INTELLIGENCE');
+INSERT INTO public.organization_members(organization_id,user_id,role)
+VALUES ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','owner');
 INSERT INTO public.store_products(id,slug,product_type)
 VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','velora-starter','digital');
 
@@ -171,6 +186,44 @@ RESET request.jwt.claim.role;
 SELECT 1 / ((SELECT status='paid' FROM public.store_orders WHERE id=:'modern_order_id')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE store_order_id=:'modern_order_id' AND status='verified' AND verified_by IS NULL)::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.store_order_fulfilments WHERE order_id=:'modern_order_id')::int);
+
+-- Workspace owner fulfilment updates continue through the isolated authenticated RPC.
+SET ROLE authenticated;
+SET request.jwt.claim.role='authenticated';
+SET request.jwt.claim.sub='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+SELECT (public.velora_update_store_order_fulfilment(
+  :'modern_order_id'::uuid,'digital','ready_for_delivery',
+  'Digital product ready','https://downloads.example.test/order/1',
+  'FULFILMENT-TEST-1',NULL,'Owner fulfilment test'
+)->>'delivery_status') AS owner_fulfilment_status \gset
+SELECT 1 / (:'owner_fulfilment_status'='ready_for_delivery')::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+RESET request.jwt.claim.sub;
+
+-- A non-owner cannot use the same RPC, even with a valid paid order ID.
+SET ROLE authenticated;
+SET request.jwt.claim.role='authenticated';
+SET request.jwt.claim.sub='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+DO $non_owner_fulfilment$
+BEGIN
+  BEGIN
+    PERFORM public.velora_update_store_order_fulfilment(
+      :'modern_order_id'::uuid,'digital','delivered','Forged delivery',
+      'https://attacker.example.test/','FORGED',NULL,'Not authorized'
+    );
+    RAISE EXCEPTION 'non-owner unexpectedly updated fulfilment';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$non_owner_fulfilment$;
+RESET ROLE;
+RESET request.jwt.claim.role;
+RESET request.jwt.claim.sub;
+
+-- Generic service_role remains unable to write fulfilment evidence directly.
+SELECT 1 / (NOT has_table_privilege('service_role','public.store_order_fulfilments','INSERT'))::int;
+SELECT 1 / (NOT has_table_privilege('service_role','public.store_order_fulfilments','UPDATE'))::int;
 
 -- An oversized timestamp is rejected before bigint conversion.
 SET ROLE service_role;
