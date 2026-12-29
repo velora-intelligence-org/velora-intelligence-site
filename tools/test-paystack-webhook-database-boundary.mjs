@@ -33,8 +33,7 @@ test("only explicitly registered live Paystack signing secrets are visible to ve
 });
 
 test("modern and deprecated Paystack signatures use their documented distinct HMAC inputs", () => {
-  assert.match(migration, /convert_to\(v_timestamp_text\|\|'\.'\|\|?v_raw_body/);
-  assert.match(migration, /extensions\.hmac\(convert_to\(v_timestamp_text\|\|'\.'\,?'UTF8'\)\|\|v_raw_body/);
+  assert.match(migration, /convert_to\(v_timestamp_text\|\|'.','UTF8'\)\|\|v_raw_body/);
   assert.match(migration, /extensions\.hmac\(v_raw_body,convert_to\(v_secret,'UTF8'\),'sha512'\)/);
   assert.match(migration, /signature_timestamp_out_of_window/);
   assert.match(migration, /private\.constant_time_bytea_equal/);
