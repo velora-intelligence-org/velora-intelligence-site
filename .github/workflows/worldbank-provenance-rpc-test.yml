@@ -3,7 +3,7 @@ on:
   pull_request:
     branches:
       - main
-      - feature/global-country-sector-platform-channel-coverage
+      - feature/global-funding-source-registry
     paths:
       - "supabase/migrations/20261226140000_worldbank_source_provenance_rpc.sql"
       - "supabase/tests/worldbank_source_provenance_rpc_test.sql"
