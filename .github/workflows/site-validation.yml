@@ -87,6 +87,16 @@ jobs:
         run: |
           createdb -h localhost -U postgres source_run_acl_test
           psql -v ON_ERROR_STOP=1 -f tools/test-source-run-recorder-acl.sql
+      - name: Test task heartbeat ownership guards
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: heartbeat_ownership_test
+        run: |
+          createdb -h localhost -U postgres heartbeat_ownership_test
+          psql -v ON_ERROR_STOP=1 -f tools/test-task-heartbeat-ownership.sql
 
   validate-source:
     runs-on: ubuntu-latest
