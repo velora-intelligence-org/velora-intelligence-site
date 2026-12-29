@@ -11,7 +11,7 @@ The public webhook RPC is a narrowly scoped SECURITY DEFINER wrapper granted onl
 ## Paystack signature formats
 
 - Modern `Paystack-Signature`: timestamped HMAC-SHA512 over `timestamp + "." + raw_body`, keyed by the live `whsec_` signing secret; the timestamp is limited to a five-minute window and all supplied `v1` signatures are checked.
-- Deprecated `X-Paystack-Signature` is deliberately not accepted for paid-state transitions. It is keyed by the shared live API secret, which is available to other Edge Functions and therefore cannot authenticate a privileged database transition in this architecture. If Paystack does not send the modern header, leave the order pending and configure/verify a separate webhook signing secret first.
+- Deprecated `X-Paystack-Signature` is deliberately not accepted for paid-state transitions. It is keyed by the shared live API secret, which is available to other Edge Functions and therefore cannot authenticate a privileged database transition in this architecture. If Paystack does not send the modern header, leave the order pending and configure/verify a separate webhook signing secret first. Paystack's current documentation says to keep the API secret key until the modern header is present; do not delete or rotate away the existing key until genuine deliveries carry `Paystack-Signature` and the new verifier has been staged and validated.
 - Test-mode secrets are not accepted for live receipts. The database checks the signed event's live domain, success status, exact order reference, order ID, product slug, customer email, amount in minor units, and currency.
 - Event payload hashes and Paystack transaction IDs are unique, making webhook retries idempotent.
 
