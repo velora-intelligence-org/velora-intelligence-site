@@ -146,21 +146,16 @@ check("Paystack connection test is owner-authenticated and read-only", () => {
   assert.match(supabaseConfig, /\[functions\.velora-paystack-health-check\]\s+verify_jwt = true/);
 });
 
-check("Paystack checkout and verification origin policies are explicit", () => {
-  assert.match(paystackInit, /allowedOrigins = new Set/);
-  assert.match(paystackInit, /https:\/\/velora-intelligence-site\.vercel\.app/);
-  assert.match(paystackInit, /https:\/\/velora-intelligence-site\.netlify\.app/);
-  assert.match(paystackInit, /https:\/\/odorhenry002\.github\.io/);
-  assert.match(paystackInit, /corsHeadersFor\(req\)/);
-  assert.match(paystackInit, /Origin not allowed/);
+check("Paystack checkout and verification use only the canonical production origin", () => {
+  for (const source of [paystackInit, paystackVerify]) {
+    assert.match(source, /allowedOrigins = new Set/);
+    assert.match(source, /https:\/\/velora-intelligence-site\.vercel\.app/);
+    assert.doesNotMatch(source, /https:\/\/velora-intelligence-site\.netlify\.app/);
+    assert.doesNotMatch(source, /https:\/\/odorhenry002\.github\.io/);
+    assert.match(source, /corsHeadersFor\(req\)/);
+    assert.match(source, /Origin not allowed/);
+  }
   assert.match(paystackInit, /callback_url:\s*origin\s*\+\s*"\/payment-return\.html"/);
-
-  assert.match(paystackVerify, /allowedOrigins = new Set/);
-  assert.match(paystackVerify, /https:\/\/velora-intelligence-site\.vercel\.app/);
-  assert.doesNotMatch(paystackVerify, /https:\/\/velora-intelligence-site\.netlify\.app/);
-  assert.doesNotMatch(paystackVerify, /https:\/\/odorhenry002\.github\.io/);
-  assert.match(paystackVerify, /corsHeadersFor\(req\)/);
-  assert.match(paystackVerify, /Origin not allowed/);
 });
 
 check("Paystack verification checks user, reference, live domain, amount and currency", () => {
