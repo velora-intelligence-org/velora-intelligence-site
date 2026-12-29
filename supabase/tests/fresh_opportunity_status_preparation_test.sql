@@ -137,6 +137,6 @@ begin
     raise exception 'FAIL: application preparation job with missing check timestamp was released';
   end if;
 end
-$freshness$;
+$assert_freshness$;
 
 select 'PASS: opportunity preparation requires a non-future status check within 24 hours' as result;
