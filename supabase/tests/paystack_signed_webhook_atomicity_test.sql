@@ -286,6 +286,38 @@ begin
 end
 $positive$;
 
+-- Customer status is paid only when the matching signed receipt exists, and
+-- the RPC reveals no order belonging to another user.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}', false);
+set role authenticated;
+do $customer_status$
+declare
+  v_status jsonb;
+begin
+  v_status := public.velora_get_customer_order_status('VELORA-0123456789ABCDEF0123456789ABCDEF');
+  if v_status ->> 'found' <> 'true' or v_status ->> 'paid' <> 'true' or v_status ->> 'status' <> 'paid' then
+    raise exception 'FAIL: customer status RPC did not recognize a signed paid order';
+  end if;
+end
+$customer_status$;
+reset role;
+
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}', false);
+set role authenticated;
+do $other_customer$
+declare
+  v_status jsonb;
+begin
+  v_status := public.velora_get_customer_order_status('VELORA-0123456789ABCDEF0123456789ABCDEF');
+  if v_status ->> 'found' <> 'false' then
+    raise exception 'FAIL: customer status RPC exposed another user order';
+  end if;
+end
+$other_customer$;
+reset role;
+
 -- Duplicate signed delivery is idempotent and cannot replace the verified row.
 select set_config('request.jwt.claims','{"role":"service_role"}',false);
 set role service_role;
