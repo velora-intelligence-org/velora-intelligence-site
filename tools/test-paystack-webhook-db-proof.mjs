@@ -7,6 +7,7 @@ const webhook = read("../supabase/functions/paystack-webhook/index.ts");
 const verify = read("../supabase/functions/paystack-verify/index.ts");
 const admin = read("../supabase/functions/store-admin-ops/index.ts");
 const migration = read("../supabase/migrations/20261229133000_paystack_signed_webhook_atomic_receipts.sql") + read("../supabase/migrations/20261229140000_paystack_customer_status_and_legacy_guard.sql");
+const webhookMigration = read("../supabase/migrations/20261229133000_paystack_signed_webhook_atomic_receipts.sql");
 const settings = read("../paystack-webhook-settings.html");
 const revenuePage = read("../global-revenue-intelligence-commission-reconciliation-engine.html");
 
@@ -39,6 +40,17 @@ test("admin API reconciliation admits failed-order recovery but cannot promote p
   assert.ok(admin.includes('order.status!=="pending" && order.status!=="failed" && order.status!=="paid"'));
 });
 
+test("Paystack webhook migration has one transaction and balanced unique SQL function bodies", () => {
+  assert.equal((webhookMigration.match(/^\\s*begin\\s*;/gim) || []).length, 1, "migration must open exactly one transaction");
+  assert.equal((webhookMigration.match(/^\\s*commit\\s*;/gim) || []).length, 1, "migration must commit exactly once");
+  const dollarTags = [...webhookMigration.matchAll(/(\\$[A-Za-z_][A-Za-z0-9_]*\\$|\\$\\$)/g)].map((match) => match[1]);
+  const tagCounts = new Map();
+  for (const tag of dollarTags) tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+  for (const [tag, count] of tagCounts) assert.equal(count % 2, 0, "unbalanced dollar-quoted body: " + tag);
+  const functionNames = [...webhookMigration.matchAll(/^\\s*create\\s+(?:or\\s+replace\\s+)?function\\s+([\\w.]+)/gim)].map((match) => match[1].toLowerCase());
+  assert.equal(new Set(functionNames).size, functionNames.length, "migration must not define a function more than once");
+  assert.equal(functionNames.filter((name) => name === "public.velora_process_paystack_webhook").length, 1);
+});
 test("database migration owns the provider proof, order transition and immutable receipt boundary", () => {
   assert.match(migration, /extensions\.hmac/);
   assert.match(migration, /private\.velora_verified_paystack_event/);
