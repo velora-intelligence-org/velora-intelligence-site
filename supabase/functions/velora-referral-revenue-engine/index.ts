@@ -115,17 +115,26 @@ Deno.serve(async (req: Request) => {
       return reply(400, { error: "Valid revenue type, positive amount, ISO currency and title are required." });
     }
     if (paymentRef || evidenceUrl) return reply(409, { error: "Payment references and receipt evidence can only be recorded by the verified payment reconciliation flow." });
-    const status = type === "invoice" ? "issued" : type === "commission_agreement" ? "agreed" : "forecast";
-    const { data, error } = await admin.from("global_revenue_ledger").insert({
-      organization_id: ORG_ID, created_by: actor.id, entry_type: type, title,
-      counterparty_name: clean(body.counterparty_name, 180) || null, amount, currency_code: currency,
-      commission_rate: body.commission_rate == null ? null : Number(body.commission_rate),
-      status, event_date: clean(body.event_date, 10) || new Date().toISOString().slice(0, 10),
-      due_date: clean(body.due_date, 10) || null, invoice_reference: clean(body.invoice_reference, 180) || null,
-      payment_reference: null, evidence_url: null,
-      evidence_notes: clean(body.evidence_notes, 2000) || null, notes: clean(body.notes, 2000) || null,
-      verified_at: null, verified_by: null,
-    }).select("id,entry_type,title,amount,currency_code,status,payment_reference,evidence_url,verified_at").single();
+    const commissionRate = body.commission_rate == null ? null : Number(body.commission_rate);
+    if (commissionRate !== null && (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100)) {
+      return reply(400, { error: "Commission rate must be a finite percentage between 0 and 100." });
+    }
+    const eventDate = clean(body.event_date, 10);
+    const dueDate = clean(body.due_date, 10);
+    const validDate = (value: string) => !value || /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && new Date(value + "T00:00:00.000Z").toISOString().slice(0, 10) === value;
+    if (!validDate(eventDate) || !validDate(dueDate)) return reply(400, { error: "Event and due dates must be valid YYYY-MM-DD dates." });
+    const { data, error } = await userClient.rpc("velora_record_manual_revenue", {
+      p_entry_type: type,
+      p_title: title,
+      p_amount: amount,
+      p_currency_code: currency,
+      p_counterparty_name: clean(body.counterparty_name, 180) || null,
+      p_commission_rate: commissionRate,
+      p_event_date: eventDate || null,
+      p_due_date: dueDate || null,
+      p_invoice_reference: clean(body.invoice_reference, 180) || null,
+      p_notes: clean(body.notes, 2000) || null,
+    });
     if (error) return reply(400, { error: "Revenue event was not saved.", detail: error.message });
     return reply(201, { ok: true, revenue_event: data, counted_as_collected: false });
   }
