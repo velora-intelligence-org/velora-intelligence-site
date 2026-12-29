@@ -58,7 +58,7 @@ async function assertSourceRightsAndClaim(db:any) {
 
   const {data:registry,error:registryError}=await db.from("sector_source_registry")
     .select("id,source_name,source_url,access_mode,enabled,rights_status,permitted_fields,refresh_interval_minutes,terms_url")
-    .eq("source_name",REGISTRY_NAME).maybeSingle();
+    .eq("organization_id",ORG_ID).eq("source_name",REGISTRY_NAME).maybeSingle();
   if(registryError||!registry)throw new Error("CanadaBuys source-rights registry record is unavailable.");
   const fields=new Set<string>(Array.isArray(registry.permitted_fields)?registry.permitted_fields:[]);
   if(registry.enabled!==true||registry.rights_status!=="open_data"||registry.access_mode!=="public_csv"||
