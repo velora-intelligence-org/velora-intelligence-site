@@ -345,6 +345,8 @@ SELECT 1 / (NOT has_table_privilege('service_role','public.store_orders','TRUNCA
 SELECT 1 / (NOT has_table_privilege('service_role','public.store_orders','TRIGGER'))::int;
 SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','TRUNCATE'))::int;
 SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','TRIGGER'))::int;
+SELECT 1 / (NOT has_table_privilege('service_role','public.store_order_fulfilments','TRUNCATE'))::int;
+SELECT 1 / (NOT has_table_privilege('service_role','public.store_order_fulfilments','TRIGGER'))::int;
 
 -- The service role cannot read the filtered secret view either.
 SELECT 1 / (NOT has_table_privilege('service_role','private.velora_paystack_live_webhook_secrets','SELECT'))::int;
