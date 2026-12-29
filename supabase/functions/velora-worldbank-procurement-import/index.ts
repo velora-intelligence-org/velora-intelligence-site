@@ -79,7 +79,7 @@ Deno.serve(async(req)=>{
    const title=str(n.bid_description||n.description||n.title).trim();const id=str(n.id).trim();const sourceUrl=canonical(n.url);
    if(!title||!id||!sourceUrl)continue;
    const deadline=dateIso(n.deadline_date);const published=dateIso(n.publication_date);
-   const country=str(n.country_name)||null;const project=str(n.project_id)||null;
+   const countryRaw=n.country_name??null;const country=str(countryRaw)||null;const project=str(n.project_id)||null;
    const buyer=str(n.implementing_agency||n.buyer_name)||null;
    const evidence=[
     "World Bank notice ID: "+id,"Bid description: "+title,
@@ -94,7 +94,12 @@ Deno.serve(async(req)=>{
    rows.push({
     organization_id:membership.organization_id,created_by:userData.user.id,sector:c.sector,
     opportunity_type:"World Bank-financed procurement notice",title:title.slice(0,240),
-    buyer_or_counterparty:buyer,country,description:evidence,published_at:published,deadline_at:deadline,
+    buyer_or_counterparty:buyer,country:null,
+    source_country_raw:countryRaw==null?null:typeof countryRaw === "string" ? countryRaw : JSON.stringify(countryRaw),
+    source_country_field:countryRaw==null?null:"country_name",
+    opportunity_location_name:country,
+    opportunity_geography_scope:"unknown",
+    description:evidence,published_at:published,deadline_at:deadline,
     source_name:SOURCE,source_url:sourceUrl,evidence_excerpt:evidence,evidence_captured_at:now,
     source_record_id:id, status:"new",eligibility_status:"unknown",match_score:0,
     match_explanation:{method:"World Bank official procurement dataset; keyword-based sector classification",sector_keyword_hits:c.hits,project_id:project,notice_type:str(n.notice_type),procurement_category:str(n.procurement_category),procurement_method:str(n.procurement_method),eligibility_verified:false,review_required:true},
