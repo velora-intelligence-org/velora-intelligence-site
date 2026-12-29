@@ -97,9 +97,11 @@ INSERT INTO public.global_revenue_ledger(
    'https://payments.example.test/reported',NULL,NULL);
 SET ROLE authenticated;
 
-SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7'))=1)::int;
+SELECT set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
 SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222'))=1)::int;
 SELECT 1 / ((public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222')->0->>'payment_reference')='PAY-B-VERIFIED')::int;
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7'))=1)::int;
 SELECT 1 / ((public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7')->0->>'payment_reference')='PAY-VERIFIED')::int;
 
 DO $dashboard_non_owner_denied$
