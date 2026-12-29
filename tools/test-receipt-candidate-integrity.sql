@@ -39,6 +39,38 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON public.organization_members,public.automati
 
 \ir ../supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql
 
+
+-- Execute the actual SECURITY DEFINER source-sync RPC for two members who have
+-- same source UUID in their own rows. This catches wrong ON CONFLICT targets.
+INSERT INTO public.global_funding_applications(
+ id,organization_id,user_id,application_title,project_title,application_status
+) VALUES
+ ('91000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','Member A source title','A project','draft'),
+ ('91000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','Member B source title','B project','draft');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
+SELECT public.velora_sync_submission_cases();
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
+SELECT public.velora_sync_submission_cases();
+RESET ROLE;
+DO $real_sync_owner_scope$
+BEGIN
+ IF (SELECT count(*) FROM public.velora_submission_cases
+     WHERE source_table='global_funding_applications'
+       AND source_record_id='91000000-0000-0000-0000-000000000001') <> 2 THEN
+   RAISE EXCEPTION 'real source-sync RPC did not preserve one case per creator';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000001'
+     AND source_record_id='91000000-0000-0000-0000-000000000001') <> 'Member A source title' THEN
+   RAISE EXCEPTION 'real member B source-sync RPC overwrote member A case';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000002'
+     AND source_record_id='91000000-0000-0000-0000-000000000001') <> 'Member B source title' THEN
+   RAISE EXCEPTION 'real member B source-sync RPC did not create its own case';
+ END IF;
+END
+$real_sync_owner_scope$;
+
 -- Same source record may have one private case per creator, not one shared case.
 INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
 VALUES
