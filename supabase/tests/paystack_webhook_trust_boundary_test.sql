@@ -205,11 +205,12 @@ RESET request.jwt.claim.sub;
 SET ROLE authenticated;
 SET request.jwt.claim.role='authenticated';
 SET request.jwt.claim.sub='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+SELECT set_config('test.modern_order_id',:'modern_order_id',false);
 DO $non_owner_fulfilment$
 BEGIN
   BEGIN
     PERFORM public.velora_update_store_order_fulfilment(
-      :'modern_order_id'::uuid,'digital','delivered','Forged delivery',
+      current_setting('test.modern_order_id')::uuid,'digital','delivered','Forged delivery',
       'https://attacker.example.test/','FORGED',NULL,'Not authorized'
     );
     RAISE EXCEPTION 'non-owner unexpectedly updated fulfilment';
