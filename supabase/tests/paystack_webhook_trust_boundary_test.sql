@@ -99,6 +99,7 @@ SET request.jwt.claim.role='authenticated';
 SET request.jwt.claim.sub='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 SELECT public.velora_register_paystack_webhook_secret(
   ('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),
+  'whk_test',
   'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET'
 );
 RESET ROLE;
@@ -143,6 +144,14 @@ RESET request.jwt.claim.role;
 SELECT 1 / ((SELECT status='paid' FROM public.store_orders WHERE id=:'modern_order_id')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE store_order_id=:'modern_order_id' AND status='verified' AND verified_by IS NULL)::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.store_order_fulfilments WHERE order_id=:'modern_order_id')::int);
+
+-- A correct HMAC paired with the wrong provider key ID is not accepted.
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',replace(:'modern_signature','whk_test','whk_wrong'))->>'http_status')::int AS mismatched_key_id_status \\gset
+SELECT 1 / (:'mismatched_key_id_status'::int=401)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
 
 -- Duplicate delivery must remain idempotent.
 SET ROLE service_role;
