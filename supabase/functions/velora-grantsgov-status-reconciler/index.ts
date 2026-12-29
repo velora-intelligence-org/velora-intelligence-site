@@ -185,7 +185,9 @@ export default {
       if (!dryRun) {
         const { error: updateError } = await db.from("sector_opportunities").update({
           current_status_verification: verification,
-          current_status_checked_at: checkedAt,
+          // Only conclusive official outcomes are authoritative checks. Transient, identity,
+          // title, forecast, and ambiguous outcomes remain eligible for a later retry.
+          current_status_checked_at: verification === "unverified" ? null : checkedAt,
           match_explanation: nextExplanation,
           updated_at: checkedAt
         }).eq("id", record.id).eq("organization_id", ORG_ID)
