@@ -4,6 +4,7 @@ import fontkit from "npm:@pdf-lib/fontkit@1.1.1";
 import { extractApplicationMessage } from "./core.mjs";
 
 const allowedOrigins = new Set([
+  "https://velora-intelligence-site.vercel.app",
   "https://odorhenry002.github.io",
   "https://velora-intelligence-site.netlify.app"
 ]);
