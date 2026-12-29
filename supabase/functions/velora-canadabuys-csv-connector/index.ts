@@ -43,11 +43,11 @@ async function loadExisting(db:any) {
 
 async function assertSourceRightsAndClaim(db:any) {
   const {data:intake,error:intakeError}=await db.from("velora_global_source_intake")
-    .select("id,organization_id,source_name,source_url,rights_status,automation_allowed,permitted_actions,refresh_interval_minutes,status,consecutive_failures,last_checked_at,next_check_at")
+    .select("id,organization_id,source_name,source_url,source_kind,access_mode,auth_required,rights_status,automation_allowed,permitted_actions,refresh_interval_minutes,status,consecutive_failures,last_checked_at,next_check_at")
     .eq("id",SOURCE_ID).eq("organization_id",ORG_ID).maybeSingle();
   if(intakeError||!intake)throw new Error("CanadaBuys source-intake authorization record is unavailable.");
   const actions=new Set<string>(Array.isArray(intake.permitted_actions)?intake.permitted_actions:[]);
-  if(intake.rights_status!=="permitted"||intake.automation_allowed!==true||intake.status!=="connected"||
+  if(intake.source_kind!=="dataset"||intake.access_mode!=="public_feed"||intake.auth_required!==false||intake.rights_status!=="permitted"||intake.automation_allowed!==true||intake.status!=="connected"||
      REQUIRED_ACTIONS.some(action=>!actions.has(action))){
     throw new Error("CanadaBuys source-intake rights do not authorize automated import and current-status verification.");
   }
