@@ -308,9 +308,13 @@ $failed$;
 -- A later authentic provider event may recover a failed initialization; it still
 -- requires the exact signed reference, amount and currency.
 select jsonb_set(
-  :'webhook_body'::jsonb,
-  '{data,reference}',
-  '"VELORA-1123456789ABCDEF0123456789ABCDEF"'::jsonb
+  jsonb_set(
+    :'webhook_body'::jsonb,
+    '{data,reference}',
+    '"VELORA-1123456789ABCDEF0123456789ABCDEF"'::jsonb
+  ),
+  '{data,id}',
+  '987654322'::jsonb
 )::text as failed_order_body \gset
 select extract(epoch from clock_timestamp())::bigint::text as failed_order_timestamp \gset
 select encode(extensions.hmac(
