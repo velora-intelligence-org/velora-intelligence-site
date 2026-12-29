@@ -63,3 +63,12 @@ test("browser package never falls back to the ordinary source URL", () => {
   assert.match(endpoint, /autoSubmitAllowed:\s*false/);
   assert.match(endpoint, /routeMode:\s*"fill_and_review"/);
 });
+
+test("browser package CORS allows only explicitly listed origins including canonical Vercel", () => {
+  assert.match(endpoint, /"https:\/\/velora-intelligence-site\.vercel\.app"/);
+  assert.match(endpoint, /allowedOrigins\.has\(origin\)/);
+  assert.match(endpoint, /if \(origin && !allowedOrigins\.has\(origin\)\)/);
+  assert.doesNotMatch(endpoint, /Access-Control-Allow-Origin["']?\s*:\s*["']\*["']/);
+  assert.match(endpoint, /Access-Control-Allow-Origin/);
+  assert.match(endpoint, /Vary["']?\s*:\s*["']Origin/);
+});
