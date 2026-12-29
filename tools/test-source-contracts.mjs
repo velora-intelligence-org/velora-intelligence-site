@@ -43,6 +43,7 @@ const tedSearchFunction = read("supabase/functions/market-discovery/index.ts");
 const scheduledGrantsGovImporter = read("supabase/functions/velora-scheduled-grantsgov-discovery/index.ts");
 const scheduledTedImporter = read("supabase/functions/velora-scheduled-ted-discovery/index.ts");
 const scheduledAfdbImporter = read("supabase/functions/velora-afdb-procurement-import/index.ts");
+const scheduledAfdbCorporateImporter = read("supabase/functions/velora-afdb-corporate-solicitations-import/index.ts");
 const globalSweep = read("global-opportunity-sweep.html");
 const proposalStudio = read("proposal-quotation-studio.html");
 const globalSalesProspecting = read("global-sales-prospecting.html");
@@ -459,7 +460,8 @@ check("scheduled Grants.gov and TED importers require an exact enabled, open-dat
   const cases = [
     { name: "Grants.gov", source: scheduledGrantsGovImporter, request: "await searchPage(start)" },
     { name: "TED", source: scheduledTedImporter, request: "await fetch(API" },
-    { name: "AfDB project procurement", source: scheduledAfdbImporter, request: "await fetch(FEED_URL" }
+    { name: "AfDB project procurement", source: scheduledAfdbImporter, request: "await fetch(FEED_URL" },
+    { name: "AfDB corporate solicitations", source: scheduledAfdbCorporateImporter, request: "await fetch(FEED_URL" }
   ];
   for (const item of cases) {
     const lookup = item.source.search(/\.select\(\s*["']id,enabled,rights_status,health_status["']\s*\)/);

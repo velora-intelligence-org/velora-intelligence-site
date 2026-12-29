@@ -72,18 +72,20 @@ export default {
   if(req.method!=="POST")return Response.json({error:"POST required."},{status:405,headers:cors});
   const db=ctx.supabaseAdmin;
   let runId:string|null=null;
+  let registryId:string|null=null;
   const orgId=ORG_ID;
   try{
-   const {data:registry,error:re}=await db.from("sector_source_registry").upsert({
-   organization_id:orgId,created_by:null,sector:"public_sector",source_name:SOURCE_NAME,
-   source_type:"public_portal",source_url:FEED_URL,access_mode:"public_no_key",terms_url:DIRECTORY_URL,
-   enabled:false,health_status:"not_tested",
-   notes:"Scheduled official AfDB Project Procurement RSS import. Only solicitations and expressions of interest are ingested; awards and planning notices are excluded. Feed presence is not proof of current availability; original notice and eligibility review remain mandatory."
-  },{onConflict:"organization_id,source_name,source_url"}).select("id").single();
-  if(re)throw re;
+   const {data:registry,error:re}=await db.from("sector_source_registry")
+    .select("id,enabled,rights_status,health_status")
+    .eq("organization_id",orgId).eq("source_name",SOURCE_NAME).eq("source_url",FEED_URL).maybeSingle();
+   if(re)throw re;
+   if(!registry||registry.enabled!==true||registry.rights_status!=="open_data"||registry.health_status!=="healthy"){
+    return Response.json({ok:false,importer:SOURCE_NAME,blocked:true,reason:"Source is not explicitly enabled, rights-approved and healthy in the source registry. No publisher request was made."},{status:409,headers:cors});
+   }
+   registryId=registry.id;
   const started=new Date().toISOString();
   const {data:run,error:runErr}=await db.from("sector_source_runs").insert({
-   organization_id:orgId,source_registry_id:registry.id,source_name:SOURCE_NAME,
+   organization_id:orgId,source_registry_id:registryId,source_name:SOURCE_NAME,
    importer_key:"afdb_project_procurement_rss",trigger_type:"scheduled",status:"running",
    idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:started,created_by:null,
    result_summary:{feed:FEED_URL,mode:"scheduled automatic",source:"African Development Bank"}
@@ -135,9 +137,8 @@ export default {
   }
   const summary={feed:FEED_URL,items_seen:blocks.length,items_processed:Math.min(blocks.length,100),candidate_notices:rows.length,inserted,duplicates_or_existing:Math.max(0,rows.length-inserted),skipped_non_solicitation_or_award:skipped,invalid_items:invalid,old_items:old,deadline_missing:rows.filter(r=>!r.deadline_at).length,mode:"scheduled automatic"};
   const {error:regUpdate}=await db.from("sector_source_registry").update({
-   enabled:true,health_status:"healthy",last_checked_at:new Date().toISOString(),last_success_at:new Date().toISOString(),last_error:null,
-   notes:"Official AfDB Corporate Current Solicitations RSS fetched successfully by scheduled importer. Candidate types are solicitations and expressions of interest; awards and planning notices excluded. RSS presence is not proof of current availability. Original notice and eligibility verification mandatory."
-  }).eq("id",registry.id);
+   last_checked_at:new Date().toISOString(),last_success_at:new Date().toISOString(),last_error:null
+  }).eq("id",registryId);
   if(regUpdate)throw regUpdate;
   const {error:ledger}=await db.from("sector_source_runs").update({
    status:"succeeded",fetched_count:blocks.length,candidate_count:rows.length,inserted_count:inserted,
@@ -150,7 +151,7 @@ export default {
  }catch(e){
   const message=e instanceof Error?e.message:"AfDB import failed.";
   if(runId)await db.from("sector_source_runs").update({status:"failed",error_count:1,error_summary:message.slice(0,1000),completed_at:new Date().toISOString(),next_retry_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",runId);
-  if(orgId)await db.from("sector_source_registry").update({enabled:false,health_status:"degraded",last_checked_at:new Date().toISOString(),last_error:message.slice(0,1000)}).eq("organization_id",orgId).eq("source_name",SOURCE_NAME);
+  if(registryId)await db.from("sector_source_registry").update({health_status:"degraded",last_checked_at:new Date().toISOString(),last_error:message.slice(0,1000)}).eq("id",registryId);
   return Response.json({ok:false,importer:SOURCE_NAME,error:message},{status:502,headers:cors});
  }
 
