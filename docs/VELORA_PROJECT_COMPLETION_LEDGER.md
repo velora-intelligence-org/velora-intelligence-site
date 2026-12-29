@@ -864,3 +864,11 @@ The workflow job endpoint was inspected for the latest #176, #187, #192 and #194
 - Extended the PR #214 migration revocation to `store_order_fulfilments` as well as `store_orders` and `global_revenue_ledger`, revoking from PUBLIC, anon, authenticated and service_role.
 - Extended the isolated fixture to grant TRUNCATE on fulfilments to authenticated and service_role before migration, then assert neither role retains it. Latest PR #214 head is `13e3f9ca68752c2cfdb28f528ed50dd77b6bfc29`; exact-head CI has not appeared yet. The earlier head `aa541c2cccdafcb7c58795dc8eeb839ce03d0184` run `52486382856` was still in progress at this update and predates the fulfilment-table extension.
 - No production privileges were modified. All three table revocations remain candidate code pending exact-head CI, independent review and staged migration/rollback.
+
+
+### TRUNCATE fixture correction and current validation — 29 December 2026
+
+- The first exact-head run after adding the TRUNCATE regression fixture, [52486382856](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52486382856), failed in the Paystack Vault runtime test because the fixture's ledger grant accidentally included INSERT and UPDATE along with TRUNCATE. The failure was in test setup, not a migration syntax or TRUNCATE assertion failure.
+- Corrected the fixture to grant only TRUNCATE on `global_revenue_ledger`, preserving the test's assertion that shared `service_role` cannot directly insert/update ledger rows. Also extended the test to model production TRUNCATE grants on fulfilments for both authenticated and service_role.
+- Latest PR #214 head: `846aaefb0588e9d338166c177be1da78746bf135`. Exact-head run [52486602189](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52486602189) is queued; no pass claimed. Prior head `13e3f9ca68752c2cfdb28f528ed50dd77b6bfc29` has run `52486525440` in progress and includes the same overbroad fixture grant, so it is superseded by the corrected head.
+- Candidate migration revokes TRUNCATE on `store_orders`, `global_revenue_ledger` and `store_order_fulfilments` from PUBLIC/anon/authenticated/service_role. This is still source-only; production privilege state remains unchanged pending independent review and staged migration/rollback.
