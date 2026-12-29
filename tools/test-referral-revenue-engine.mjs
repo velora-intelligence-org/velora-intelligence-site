@@ -32,7 +32,9 @@ test("revenue dashboard reads only verified receipts through the owner-only RPC"
   assert.ok(receiptReadMigration.includes("NULLIF(btrim(r.payment_reference),'') IS NOT NULL"));
   assert.ok(receiptReadMigration.includes("r.verified_at IS NOT NULL"));
   assert.ok(receiptReadMigration.includes("r.evidence_url ~* '^https://"));
-  assert.ok(receiptReadMigration.includes("duplicate.payment_reference=r.payment_reference"));
+  assert.ok(receiptReadMigration.includes("lower(btrim(duplicate.payment_reference))=lower(btrim(r.payment_reference))"));
+  assert.ok(sqlTest.includes("pay-duplicate"));
+  assert.ok(sqlTest.includes("33333333-3333-4333-8333-333333333333"));
   assert.ok(sqlTest.includes("Missing payment reference"));
   assert.ok(sqlTest.includes("Missing evidence URL"));
   assert.ok(sqlTest.includes("Missing verification time"));
