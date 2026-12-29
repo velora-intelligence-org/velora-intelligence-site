@@ -30,6 +30,10 @@ Do not register or copy the `sk_live_` API key into the verifier's Vault view. D
 - `paystack-initialize` may still move a pending order to failed when checkout initialization fails. A later cryptographically valid `charge.success` event may recover a failed order only after the same exact order/reference/user/product/amount/currency checks; the paid-state trigger preserves this narrow path.
 - Delivery-state changes remain separate from payment verification and require an already-paid order.
 
+## Referral revenue endpoint
+
+The owner-authenticated `velora-referral-revenue-engine` accepts only the canonical Vercel origin and verifies the workspace owner JWT against the organization owner record. Its dashboard withholds all receipt rows and reports zero verified receipts until the trusted database verifier is active. It rejects receipt creation entirely; forecast, agreement and invoice writes use the caller's authenticated JWT rather than the shared service-role credential. This endpoint does not send external contact or outreach messages.
+
 ## Required rollout gates
 
 1. Independent review by `velora-security-reviewers`.
