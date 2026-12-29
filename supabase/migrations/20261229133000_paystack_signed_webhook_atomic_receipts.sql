@@ -382,8 +382,7 @@ begin
         raise exception 'A verified revenue entry type cannot be changed';
       end if;
 
-      if old.entry_type = 'receipt' then
-        if new.id is distinct from old.id
+      if new.id is distinct from old.id
            or new.organization_id is distinct from old.organization_id
            or new.created_by is distinct from old.created_by
            or new.title is distinct from old.title
@@ -404,8 +403,7 @@ begin
            or new.notes is distinct from old.notes
            or new.created_at is distinct from old.created_at
            or new.store_order_id is distinct from old.store_order_id then
-          raise exception 'Verified receipt financial evidence is immutable; use a reversal or adjustment entry';
-        end if;
+        raise exception 'Verified revenue financial evidence is immutable; use a reversal or adjustment entry';
       end if;
 
       new.verified_at := old.verified_at;
