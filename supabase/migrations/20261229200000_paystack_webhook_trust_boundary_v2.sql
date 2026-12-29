@@ -144,6 +144,44 @@ $function$;
 REVOKE ALL ON FUNCTION public.velora_register_paystack_webhook_secret(text,text) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.velora_register_paystack_webhook_secret(text,text) TO authenticated;
 
+CREATE OR REPLACE FUNCTION public.velora_retire_paystack_webhook_secret(p_secret_name text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=''
+AS $function$
+DECLARE
+  v_owner_id uuid;
+  v_rows integer;
+BEGIN
+  SELECT o.owner_id INTO v_owner_id
+  FROM public.organizations AS o
+  WHERE o.id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid;
+  IF auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM v_owner_id THEN
+    RAISE EXCEPTION 'Only the workspace owner can retire a Paystack webhook signing secret.';
+  END IF;
+  IF p_secret_name NOT IN (
+    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET',
+    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD',
+    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT',
+    'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY'
+  ) THEN
+    RAISE EXCEPTION 'Unsupported Paystack live webhook secret name.';
+  END IF;
+  UPDATE private.paystack_webhook_secret_registry
+  SET active=false,retired_at=now()
+  WHERE secret_name=p_secret_name AND active=true;
+  GET DIAGNOSTICS v_rows=ROW_COUNT;
+  IF v_rows<>1 THEN
+    RAISE EXCEPTION 'Active Paystack webhook secret was not found.';
+  END IF;
+  RETURN jsonb_build_object('ok',true,'retired_secret_name',p_secret_name);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.velora_retire_paystack_webhook_secret(text) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.velora_retire_paystack_webhook_secret(text) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.guard_store_order_paid_transition()
 RETURNS trigger
 LANGUAGE plpgsql
