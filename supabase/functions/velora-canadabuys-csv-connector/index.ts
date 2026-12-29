@@ -238,6 +238,14 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
           source_rights_preflight:true,eligibility_verified:false}
       });
     }
+    if(!claim?.due&&!externalFetchPerformed){
+      await db.from("velora_source_connector_runs").insert({
+        organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",
+        integration_method:"csv",outcome:"blocked",http_status:null,content_type:null,probe_bytes:null,
+        error_message:message,started_at:startedAt,completed_at:new Date().toISOString(),
+        metadata:{external_fetch_count:0,source_rights_preflight:true,blocked_before_external_request:true}
+      });
+    }
     return json({ok:false,error:message,external_fetch_performed:externalFetchPerformed,
       note:"No bid submission, outreach, payment or supplier eligibility decision was made."},500);
   }
