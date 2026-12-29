@@ -57,3 +57,10 @@ test("requires an explicitly verified official route and never falls back to a d
 test("rejects credentials and non-HTTPS destinations for verified routes", () => {
   assert.match(endpoint, /target\.protocol !== "https:" \|\| target\.username \|\| target\.password/);
 });
+
+
+test("allows the canonical production origin without widening CORS to arbitrary origins", () => {
+  assert.match(endpoint, /"https:\/\/velora-intelligence-site\.vercel\.app"/);
+  assert.match(endpoint, /if \(origin && !allowedOrigins\.has\(origin\)\)/);
+  assert.doesNotMatch(endpoint, /Access-Control-Allow-Origin["']?\s*:\s*["']\*/);
+});
