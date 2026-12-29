@@ -149,6 +149,8 @@ BEGIN
     AND ja.status = 'Queued'
     AND j.status = 'queued'
     AND j.available_at >= '2099-01-01T00:00:00Z'::timestamptz
+    -- Only release jobs held by the source-verification gate; preserve unrelated manual/legal/consent holds.
+    AND j.last_error LIKE 'WAITING_FOR_SOURCE_VERIFICATION%'
     AND so.source_verified IS TRUE
     AND so.current_status_verification = 'verified_open'
     AND so.current_status_checked_at >= now() - interval '24 hours'
