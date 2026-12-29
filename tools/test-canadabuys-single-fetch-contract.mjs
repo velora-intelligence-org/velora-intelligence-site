@@ -48,5 +48,10 @@ assert.match(migration,/tender_status/);
 assert.match(migration,/refresh_interval_minutes = 1440/);
 assert.doesNotMatch(migration,/cron\.schedule|cron\.job/,
   "source-rights migration must not enable or modify schedules");
+assert.doesNotMatch(connector,/74766e20-30b4-48e5-9360-f59a970c10c3/,
+  "connector must resolve source identity by workspace registry, not a hard-coded row id");
+assert.doesNotMatch(reconcile,/74766e20-30b4-48e5-9360-f59a970c10c3/);
+assert.doesNotMatch(migration,/74766e20-30b4-48e5-9360-f59a970c10c3|75a7b4ff-53bd-4820-972e-5887099f6e3b/,
+  "forward migration must resolve source rows by stable registry identity");
 
 console.log("PASS: CanadaBuys rights preflight, one-fetch policy, privacy and schedule boundaries");
