@@ -9,7 +9,7 @@ const cors = {
 const FEED_URL = "https://ustda.gov/feed/?post_type=trade_lead";
 const TERMS_URL = "https://ustda.gov/ustda-developer-application-programming-interfaces-apis/";
 const SOURCE_NAME = "USTDA Trade Leads public XML feed";
-const sectors = [
+const sectors: [string, string[]][] = [
   ["real_estate", ["real estate","property","housing","building","commercial space","land development"]],
   ["aviation", ["aviation","airport","aircraft","airline","aerospace","hangar","air navigation"]],
   ["energy", ["energy","oil","gas","power","electricity","solar","renewable","grid","pipeline","refinery"]],
@@ -97,6 +97,9 @@ Deno.serve(async (req) => {
     if (!memberships?.length) return Response.json({ error: "No organisation membership is available." }, { status: 403, headers: cors });
     const membership = memberships.find((m: any) => String(m.organizations?.name ?? "").trim() === "VELORA INTELLIGENCE") ?? memberships[0];
     const organizationId = membership.organization_id;
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceRoleKey) return Response.json({ error: "Trusted source-registry writer is unavailable." }, { status: 503, headers: cors });
+    const registryDb = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
     const response = await fetch(FEED_URL, {
       headers: { "Accept": "application/rss+xml, application/xml, text/xml", "User-Agent": "VeloraOpportunityImporter/1.0 (+https://odorhenry002.github.io/veloria-intelligence-site/)" },
@@ -107,7 +110,7 @@ Deno.serve(async (req) => {
     if (!/<rss|<feed/i.test(xml)) throw new Error("USTDA response was not recognisable XML feed data.");
 
     const now = new Date().toISOString();
-    const { error: sourceError } = await db.from("sector_source_registry").upsert({
+    const { error: sourceError } = await registryDb.from("sector_source_registry").upsert({
       organization_id: organizationId,
       created_by: userData.user.id,
       sector: "public_sector",

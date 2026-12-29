@@ -19,6 +19,7 @@ function makeAction(status:string, organizationId="org-test") {
     id: actionId, organization_id: organizationId, status, action_type: "email",
     recipient: email, subject: "Velora test message", message_body: "Mock route test only.",
     risk_level: "low", requires_human_approval: false, executed_at: null,
+    approved_by: userId, approved_at: "2026-12-26T00:00:00.000Z", approval_digest: "mock-content-digest",
     payload: { auto_send_category: "business_outreach", prospect_id: prospectId,
       prospect_verified: true, contact_basis: "public_business_contact", prospect_email: email }
   };
@@ -56,6 +57,33 @@ class FakeDb {
     this.connection=opts.connection||null;
   }
   from(table:string) { return new FakeQuery(this,table); }
+  async rpc(name:string,args:any):Promise<any> {
+    if(name==="velora_verify_action_approval") {
+      const ok=this.action.id===args.p_action_id && this.action.status==="approved" &&
+        this.action.approved_by===this.ownerId && !!this.action.approved_at && !!this.action.approval_digest;
+      return {data:ok,error:null};
+    }
+    if(name==="velora_claim_approved_email_action") {
+      if(this.action.id!==args.p_action_id || this.action.status!=="approved" || this.action.executed_at!==null)
+        return {data:false,error:null};
+      this.action.status="sending";
+      return {data:true,error:null};
+    }
+    if(name==="velora_claim_auto_email_action") {
+      if(this.action.id!==args.p_action_id || this.action.status!=="queued") return {data:false,error:null};
+      this.action.status="sending";
+      return {data:true,error:null};
+    }
+    if(name==="velora_finalize_action_email_send" || name==="velora_finalize_auto_email_send") {
+      if(this.action.id!==args.p_action_id || this.action.status!=="sending" || this.action.executed_at!==null)
+        return {data:null,error:{message:"action not claimable"}};
+      this.action.status="executed";
+      this.action.executed_at="2026-12-26T00:01:00.000Z";
+      this.action.result={provider:"gmail",provider_message_id:args.p_provider_message_id,thread_id:args.p_thread_id};
+      return {data:this.action.result,error:null};
+    }
+    throw new Error("unexpected RPC "+name);
+  }
   resolve(q:FakeQuery,terminal:string):any {
     const f=q.filters;
     if(q.table==="organizations") return {data:{id:f.get("id")||this.organizationId,owner_id:this.ownerId},error:null};
