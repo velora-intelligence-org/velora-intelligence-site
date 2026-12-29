@@ -1,7 +1,7 @@
 name: Velora source validation
 on:
   push:
-    branches: [main, reconcile/outbound-safety-from-main]
+    branches: [main, reconcile/outbound-safety-from-main, fix/referral-revenue-cors-tests-on-current-receipt-guard]
   pull_request:
     branches: ['**']
   workflow_dispatch:
