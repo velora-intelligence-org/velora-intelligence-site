@@ -60,22 +60,30 @@ export default {
     const started = new Date().toISOString();
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
+    let registryId: string | null = null;
     try {
-      const { data: registry, error: registryError } = await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID,
-        created_by: null,
-        sector: "public_sector",
-        source_name: SOURCE,
-        source_type: "official_api",
-        source_url: SOURCE_URL,
-        access_mode: "public_no_key",
-        terms_url: TERMS_URL,
-        enabled: true,
-        health_status: "not_tested",
-        last_checked_at: started,
-        notes: "Official Grants.gov public search2 endpoint. Retrieves posted and forecasted US federal grant opportunity notices. No founder-profile matching is applied; applicant eligibility is stored as unassessed until checked against the original notice."
-      }, { onConflict: "organization_id,source_name,source_url" }).select("id").single();
+      const { data: registry, error: registryError } = await db.from("sector_source_registry")
+        .select("id,enabled,rights_status,health_status")
+        .eq("organization_id", ORG_ID)
+        .eq("source_name", SOURCE)
+        .eq("source_url", SOURCE_URL)
+        .maybeSingle();
       if (registryError) throw registryError;
+      if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy") {
+        return Response.json({
+          ok: false,
+          importer: "Grants.gov",
+          blocked: true,
+          reason: "Source is not explicitly enabled, rights-approved and healthy in the source registry. No publisher request was made."
+        }, { status: 409 });
+      }
+      registryId = registry.id;
+
+      const { error: checkedError } = await db.from("sector_source_registry").update({
+        last_checked_at: started,
+        last_error: null
+      }).eq("id", registryId);
+      if (checkedError) throw checkedError;
 
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
         organization_id: ORG_ID,
@@ -173,13 +181,10 @@ export default {
 
       const completed = new Date().toISOString();
       const { error: registryUpdateError } = await db.from("sector_source_registry").update({
-        enabled: true,
-        health_status: "healthy",
         last_checked_at: completed,
         last_success_at: completed,
-        last_error: null,
-        notes: "Official Grants.gov public search2. This importer stores posted and forecasted source notices without founder-profile matching. Search result dates and applicant eligibility are evidence only; original notice must be checked."
-      }).eq("id", registry.id);
+        last_error: null
+      }).eq("id", registryId);
       if (registryUpdateError) throw registryUpdateError;
 
       const { error: ledgerError } = await db.from("sector_source_runs").update({
@@ -225,20 +230,13 @@ export default {
           next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
         }).eq("id", runId);
       }
-      await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID,
-        created_by: null,
-        sector: "public_sector",
-        source_name: SOURCE,
-        source_type: "official_api",
-        source_url: SOURCE_URL,
-        access_mode: "public_no_key",
-        terms_url: TERMS_URL,
-        enabled: false,
-        health_status: "degraded",
-        last_checked_at: new Date().toISOString(),
-        last_error: message.slice(0, 1000)
-      }, { onConflict: "organization_id,source_name,source_url" });
+      if (registryId) {
+        await db.from("sector_source_registry").update({
+          health_status: "degraded",
+          last_checked_at: new Date().toISOString(),
+          last_error: message.slice(0, 1000)
+        }).eq("id", registryId);
+      }
       return Response.json({ ok: false, importer: "Grants.gov", run_id: runId, error: message }, { status: 502 });
     }
   })
