@@ -132,8 +132,8 @@ BEGIN
     RAISE EXCEPTION 'That Paystack webhook secret name is already registered; rotation requires a new name.';
   END IF;
 
-  SELECT s.id INTO v_secret_id
-  FROM vault.create_secret(p_secret,p_secret_name,'Velora live Paystack webhook signing secret',NULL) AS s;
+  SELECT vault.create_secret(p_secret,p_secret_name,'Velora live Paystack webhook signing secret',NULL)
+  INTO v_secret_id;
 
   INSERT INTO private.paystack_webhook_secret_registry(secret_name,active)
   VALUES(p_secret_name,true);
