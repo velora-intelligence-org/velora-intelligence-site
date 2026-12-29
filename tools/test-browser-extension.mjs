@@ -18,6 +18,7 @@ const submissionHub = read("submission-hub.html");
 const submissionQueue = read("supabase/functions/velora-submission-agent-queue/index.ts");
 const queueMigration = read("supabase/migrations/20261220231500_durable_browser_execution_queue.sql");
 const receiptMigration = read("supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql");
+const ownerIsolationMigration = read("supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql");
 
 test("Application Engine requests an authenticated tailored application package", () => {
   assert.match(appEngine, /velora-browser-application-package/);
@@ -250,4 +251,28 @@ test("unified submission queue loads the authenticated profile before building i
   assert.ok(submissionQueue.includes("if(profileError)return reply"));
   assert.ok(submissionQueue.includes("fullName:profile?.full_name"));
   assert.ok(submissionQueue.includes("https://velora-intelligence-site.vercel.app"), "submission queue must allow the canonical production Vercel origin");
+});
+
+
+test("submission case source identity is creator-scoped to prevent cross-member SECURITY DEFINER upserts", () => {
+  assert.match(ownerIsolationMigration, /UNIQUE \(organization_id, created_by, application_type, source_table, source_record_id\)/);
+  assert.match(ownerIsolationMigration, /DROP CONSTRAINT/);
+  assert.match(ownerIsolationMigration, /SECURITY DEFINER syncs cannot overwrite another workspace member case/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /Member A private title/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /Member B refreshed title/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /member B source sync overwrote member A case/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /SELECT public\.velora_sync_submission_cases\(\)/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /real source-sync RPC did not preserve one case per creator/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /real member B source-sync RPC overwrote member A case/);
+});
+
+test("creator-scoped migration recreates every source-sync upsert against the new unique key", () => {
+  const migration = read("supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql");
+  const syncFunction = migration.slice(migration.indexOf("create or replace function public.velora_sync_submission_cases()"));
+  const scopedConflict = "on conflict(organization_id,created_by,application_type,source_table,source_record_id)";
+  const legacyConflict = "on conflict(organization_id,application_type,source_table,source_record_id)";
+  assert.equal(syncFunction.toLowerCase().split(scopedConflict).length - 1, 5);
+  assert.equal(syncFunction.toLowerCase().includes(legacyConflict), false);
+  assert.ok(syncFunction.toLowerCase().includes("revoke all on function public.velora_sync_submission_cases() from public,anon;"));
+  assert.ok(syncFunction.toLowerCase().includes("grant execute on function public.velora_sync_submission_cases() to authenticated;"));
 });

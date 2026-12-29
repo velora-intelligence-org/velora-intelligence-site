@@ -21,30 +21,120 @@ CREATE TABLE public.job_applications(
  submitted_at timestamptz,submission_reference text,submission_evidence_url text,
  execution_state text,execution_last_report jsonb,execution_last_error text,next_action text,updated_at timestamptz
 );
-
 CREATE TABLE public.velora_application_portal_handoffs(
  id uuid PRIMARY KEY,application_id uuid NOT NULL,organization_id uuid NOT NULL,
- initiated_by uuid NOT NULL,state text NOT NULL,completed_at timestamptz,
- evidence jsonb,updated_at timestamptz
+ initiated_by uuid NOT NULL,state text NOT NULL,completed_at timestamptz,evidence jsonb,updated_at timestamptz
 );
 CREATE TABLE public.velora_action_audit(
  organization_id uuid,action_request_id uuid,actor_id uuid,event_type text,details jsonb
 );
-
 CREATE TABLE public.velora_submission_cases(
  id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
- application_type text NOT NULL,execution_job_id uuid,execution_report jsonb,execution_error text,
+ application_type text NOT NULL,source_table text NOT NULL,source_record_id uuid NOT NULL,title text NOT NULL,
+ execution_job_id uuid,execution_report jsonb,execution_error text,
  submission_reference text,submission_evidence_url text,submitted_at timestamptz,updated_at timestamptz,
+ CONSTRAINT velora_submission_cases_source_key UNIQUE(organization_id,application_type,source_table,source_record_id),
  CONSTRAINT velora_submission_cases_status_check CHECK(status IN
  ('draft','ready_for_review','queued','claimed','filled_waiting_review','human_checkpoint',
   'submission_unknown','receipt_detected','submitted','withdrawn'))
 );
+ALTER TABLE public.velora_submission_cases ALTER COLUMN id SET DEFAULT gen_random_uuid();
 CREATE TABLE public.automation_job_events(
  organization_id uuid,job_id uuid,actor_id uuid,event_type text,message text,details jsonb
 );
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.organization_members,public.automation_jobs,
  public.job_applications,public.velora_submission_cases,public.automation_job_events,
  public.velora_application_portal_handoffs,public.velora_action_audit TO authenticated;
+
+
+-- Minimal source-table contract fixtures so the real SECURITY DEFINER sync RPC
+-- can execute against all five source families in this isolated PostgreSQL test.
+ALTER TABLE public.job_applications
+  ADD COLUMN opportunity_id uuid, ADD COLUMN role_title text, ADD COLUMN organisation text,
+  ADD COLUMN country text, ADD COLUMN source_url text, ADD COLUMN deadline text,
+  ADD COLUMN application_draft text, ADD COLUMN cover_letter_draft text,
+  ADD COLUMN tailored_cv_draft text, ADD COLUMN supporting_document_ids uuid[];
+ALTER TABLE public.velora_submission_cases
+  ADD COLUMN opportunity_id uuid, ADD COLUMN counterparty text, ADD COLUMN country text, ADD COLUMN source_url text,
+  ADD COLUMN deadline_at timestamptz, ADD COLUMN narrative text, ADD COLUMN cover_letter text,
+  ADD COLUMN requested_amount numeric, ADD COLUMN currency_code text, ADD COLUMN source_status text,
+  ADD COLUMN supporting_document_ids uuid[];
+CREATE TABLE public.global_funding_applications(
+ id uuid,organization_id uuid,user_id uuid,opportunity_id uuid,application_title text,project_title text,
+ applicant_legal_name text,deadline_at timestamptz,project_summary text,application_narrative text,
+ budget_notes text,co_funding_plan text,risk_and_exclusion_notes text,cover_letter_draft text,
+ requested_amount numeric,currency_code text,application_status text
+);
+CREATE TABLE public.commercial_applications(
+ id uuid,organization_id uuid,created_by uuid,opportunity_id uuid,opportunity_title text,buyer_name text,
+ country text,source_url text,deadline_at timestamptz,application_draft text,status text,opportunity_type text
+);
+CREATE TABLE public.sector_opportunities(
+ id uuid,organization_id uuid,created_by uuid,title text,buyer_or_counterparty text,country text,
+ source_url text,deadline_at timestamptz,description text,status text,opportunity_category text,
+ engagement_type text,work_arrangement text,opportunity_type text
+);
+CREATE TABLE public.supplier_sourcing_leads(
+ id uuid,organization_id uuid,created_by uuid,supplier_name text,country text,website_url text,
+ source_url text,evidence_summary text,match_reason text,outreach_status text
+);
+
+\ir ../supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql
+
+
+-- Execute the actual SECURITY DEFINER source-sync RPC for two members who have
+-- same source UUID in their own rows. This catches wrong ON CONFLICT targets.
+INSERT INTO public.global_funding_applications(
+ id,organization_id,user_id,application_title,project_title,application_status
+) VALUES
+ ('91000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','Member A source title','A project','draft'),
+ ('91000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','Member B source title','B project','draft');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
+SELECT public.velora_sync_submission_cases();
+SELECT set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
+SELECT public.velora_sync_submission_cases();
+RESET ROLE;
+DO $real_sync_owner_scope$
+BEGIN
+ IF (SELECT count(*) FROM public.velora_submission_cases
+     WHERE source_table='global_funding_applications'
+       AND source_record_id='91000000-0000-0000-0000-000000000001') <> 2 THEN
+   RAISE EXCEPTION 'real source-sync RPC did not preserve one case per creator';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000001'
+     AND source_record_id='91000000-0000-0000-0000-000000000001') <> 'Member A source title' THEN
+   RAISE EXCEPTION 'real member B source-sync RPC overwrote member A case';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000002'
+     AND source_record_id='91000000-0000-0000-0000-000000000001') <> 'Member B source title' THEN
+   RAISE EXCEPTION 'real member B source-sync RPC did not create its own case';
+ END IF;
+END
+$real_sync_owner_scope$;
+
+-- Same source record may have one private case per creator, not one shared case.
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
+VALUES
+ ('40000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member A private title','draft'),
+ ('40000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member B private title','claimed');
+-- Mirror the source sync's untargeted ON CONFLICT behavior for member B.
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,application_type,source_table,source_record_id,title,status)
+VALUES ('40000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','grant','global_funding_applications','90000000-0000-0000-0000-000000000001','Member B refreshed title','claimed')
+ON CONFLICT (organization_id,created_by,application_type,source_table,source_record_id) DO UPDATE SET title=EXCLUDED.title;
+DO $owner_scope$
+BEGIN
+ IF (SELECT count(*) FROM public.velora_submission_cases WHERE source_record_id='90000000-0000-0000-0000-000000000001') <> 2 THEN
+   RAISE EXCEPTION 'creator-scoped source identity did not retain one row per member';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000001' AND source_record_id='90000000-0000-0000-0000-000000000001') <> 'Member A private title' THEN
+   RAISE EXCEPTION 'member B source sync overwrote member A case';
+ END IF;
+ IF (SELECT title FROM public.velora_submission_cases WHERE created_by='20000000-0000-0000-0000-000000000002' AND source_record_id='90000000-0000-0000-0000-000000000001') <> 'Member B refreshed title' THEN
+   RAISE EXCEPTION 'member B source sync did not update its own case';
+ END IF;
+END
+$owner_scope$;
 
 INSERT INTO public.organization_members VALUES
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001');
@@ -59,10 +149,9 @@ VALUES
  '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','opened','{}'),
 ('90000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000001',
  '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','cancelled','{}');
-
-INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,execution_job_id)
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,source_table,source_record_id,title,execution_job_id)
 VALUES('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
-'20000000-0000-0000-0000-000000000001','human_checkpoint','job',
+'20000000-0000-0000-0000-000000000001','human_checkpoint','job','job_applications','90000000-0000-0000-0000-000000000002','Existing test case',
 '60000000-0000-0000-0000-000000000001');
 INSERT INTO public.automation_jobs(id,task_family,status,locked_by,organization_id,input_refs)
 VALUES
@@ -201,7 +290,6 @@ BEGIN
   END IF;
 END
 $handoff_success$;
-
 
 -- Legacy portal-confirmation RPC remains functional through a narrowly scoped
 -- SECURITY DEFINER path, while direct authenticated evidence writes stay blocked.
