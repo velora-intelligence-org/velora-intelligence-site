@@ -1,7 +1,7 @@
 name: Velora source validation
 on:
   push:
-    branches: [main, reconcile/outbound-safety-from-main]
+    branches: [main, reconcile/outbound-safety-from-main, fix/referral-revenue-cors-tests-on-current-receipt-guard]
   pull_request:
     branches:
       - main
@@ -13,6 +13,7 @@ on:
       - fix/receipt-candidate-integrity-current-main
       - fix/submission-case-owner-isolation-current
       - fix/grantsgov-field-scope-on-atomic-reservations
+      - fix/disable-unverified-referral-receipts
   workflow_dispatch:
 permissions:
   contents: read
