@@ -452,5 +452,14 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
 });
 
+const revenueAgent = read("supabase/functions/velora-agent/index.ts");
+const revenueAgentUi = read("agent.html");
+check("AI reconciliation never promotes mutable ledger markers into independently verified Paystack receipts", () => {
+  assert.doesNotMatch(revenueAgent, /trusted_paystack_receipts|trustedReceiptsResult|isTrustedPaystackReceipt|server_to_server_success/);
+  assert.match(revenueAgent, /All contracts, project payment entries and revenue-ledger rows are reported workspace records only/);
+  assert.match(revenueAgent, /Do not classify any item as independently verified cash/);
+  assert.match(revenueAgentUi, /Stored status and evidence markers do not independently prove payment/);
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
