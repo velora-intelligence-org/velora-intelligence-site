@@ -72,8 +72,8 @@ DECLARE
 BEGIN
   IF current_user<>'velora_route_verifier'
      AND (
-       v_new_url IS DISTINCT FROM v_old_url
-       OR v_new_at IS DISTINCT FROM v_old_at
+       (v_new_url IS DISTINCT FROM v_old_url AND v_new_url IS NOT NULL)
+       OR (v_new_at IS DISTINCT FROM v_old_at AND v_new_at IS NOT NULL)
        OR (v_new_verified IS DISTINCT FROM v_old_verified AND v_new_verified)
      ) THEN
     RAISE EXCEPTION 'Only an independently authenticated route verifier can set or change a verified application route.'
