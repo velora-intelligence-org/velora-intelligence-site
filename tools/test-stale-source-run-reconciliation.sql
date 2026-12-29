@@ -123,4 +123,9 @@ begin
 end;
 $setup$;
 
+-- Verify the granted role can invoke the function through its intended privilege boundary.
+set role service_role;
+select count(*) from private.velora_reconcile_stale_sector_source_runs(array['grantsgov'], interval '2 hours', 10);
+reset role;
+
 rollback;
