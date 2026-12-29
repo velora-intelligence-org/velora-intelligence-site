@@ -96,8 +96,9 @@ BEGIN
     AND NOT (
       so.source_verified IS TRUE
       AND so.current_status_verification = 'verified_open'
+      AND so.current_status_checked_at IS NOT NULL
       AND so.current_status_checked_at >= now() - interval '24 hours'
-    AND so.current_status_checked_at <= now()
+      AND so.current_status_checked_at <= now()
     )
     AND (
       aj.available_at < '2099-01-01T00:00:00Z'::timestamptz
