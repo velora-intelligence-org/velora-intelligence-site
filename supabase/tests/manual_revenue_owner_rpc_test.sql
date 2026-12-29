@@ -80,7 +80,7 @@ SELECT public.velora_record_manual_revenue(
   'fe577b61-ce5a-4a47-9663-32cf9a19b2d7','invoice','Invoice',300,'NGN',NULL,NULL,current_date,NULL,'INV-TEST-1','Test invoice'
 );
 
--- Seed one trusted receipt and one reported receipt to exercise the read-only dashboard RPC.
+-- Seed one verified receipt per workspace and one reported receipt to exercise workspace-scoped reads.
 RESET ROLE;
 INSERT INTO public.global_revenue_ledger(
   organization_id,created_by,entry_type,title,amount,currency_code,status,event_date,
@@ -163,7 +163,7 @@ END
 $receipt_denied$;
 RESET ROLE;
 
-SELECT 1 / ((SELECT count(*)=6 FROM public.global_revenue_ledger)::int);
+SELECT 1 / ((SELECT count(*)=7 FROM public.global_revenue_ledger)::int);
 SELECT 1 / ((SELECT count(*)=4 AND bool_and(payment_reference IS NULL AND evidence_url IS NULL AND verified_at IS NULL AND verified_by IS NULL AND store_order_id IS NULL) FROM public.global_revenue_ledger WHERE entry_type<>'receipt')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='expected_commission' AND status='forecast')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='commission_agreement' AND status='agreed')::int);
