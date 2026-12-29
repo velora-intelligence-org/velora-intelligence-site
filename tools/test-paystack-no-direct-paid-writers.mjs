@@ -7,8 +7,9 @@ import test from "node:test";
 const root = fileURLToPath(new URL("../supabase/functions/", import.meta.url));
 
 function collectFiles(directory) {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(directory, entry.name);
+  const directoryPath = directory instanceof URL ? fileURLToPath(directory) : directory;
+  return readdirSync(directoryPath, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directoryPath, entry.name);
     if (entry.isDirectory()) return collectFiles(path);
     return entry.isFile() && /\.(?:ts|js|sql)$/.test(entry.name) ? [path] : [];
   });
