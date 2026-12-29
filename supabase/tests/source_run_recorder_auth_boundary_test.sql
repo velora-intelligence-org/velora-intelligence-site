@@ -90,4 +90,13 @@ BEGIN
 END
 $server_writer$;
 
+DO $telemetry_boundary$
+BEGIN
+ IF coalesce(obj_description('public.sector_source_runs'::regclass,'pg_class'),'') NOT LIKE '%Operational importer telemetry only%'
+    OR coalesce(obj_description('public.global_discovery_run_history'::regclass,'pg_class'),'') NOT LIKE '%Mirrored operational discovery telemetry only%' THEN
+  RAISE EXCEPTION 'source-run history must be labelled as non-attested telemetry';
+ END IF;
+END
+$telemetry_boundary$;
+
 SELECT 'source-run recorder auth-boundary integration tests passed' AS result;
