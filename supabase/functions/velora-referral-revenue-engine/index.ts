@@ -110,13 +110,12 @@ Deno.serve(async (req: Request) => {
     const evidenceUrl = clean(body.evidence_url, 1000);
     // Receipts are reserved for independently verified payment-provider flows.
     // This owner-facing endpoint may record forecasts, agreements and invoices only.
-    const isReceipt = false;
     const allowedTypes = ["expected_commission", "commission_agreement", "invoice"];
     if (!allowedTypes.includes(type) || !Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency) || title.length < 2) {
       return reply(400, { error: "Valid revenue type, positive amount, ISO currency and title are required." });
     }
     if (paymentRef || evidenceUrl) return reply(409, { error: "Payment references and receipt evidence can only be recorded by the verified payment reconciliation flow." });
-    const status = isReceipt ? "verified" : type === "invoice" ? "issued" : type === "commission_agreement" ? "agreed" : "forecast";
+    const status = type === "invoice" ? "issued" : type === "commission_agreement" ? "agreed" : "forecast";
     const { data, error } = await admin.from("global_revenue_ledger").insert({
       organization_id: ORG_ID, created_by: actor.id, entry_type: type, title,
       counterparty_name: clean(body.counterparty_name, 180) || null, amount, currency_code: currency,
@@ -128,7 +127,7 @@ Deno.serve(async (req: Request) => {
       verified_at: null, verified_by: null,
     }).select("id,entry_type,title,amount,currency_code,status,payment_reference,evidence_url,verified_at").single();
     if (error) return reply(400, { error: "Revenue event was not saved.", detail: error.message });
-    return reply(201, { ok: true, revenue_event: data, counted_as_collected: isReceipt });
+    return reply(201, { ok: true, revenue_event: data, counted_as_collected: false });
   }
 
   return reply(400, { error: "Unsupported action. Use dashboard, create_prospect, update_prospect or record_revenue." });
