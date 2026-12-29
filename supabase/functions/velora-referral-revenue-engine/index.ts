@@ -45,14 +45,14 @@ Deno.serve(async (req: Request) => {
       admin.from("global_sales_prospects").select("id,company_name,website,source_url,verification_status,lead_status,notes,created_at").eq("organization_id", ORG_ID).eq("prospect_type", "partner").order("created_at", { ascending: false }).limit(100),
       admin.from("global_sales_prospects").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
       admin.from("commercial_deals").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
-      admin.from("global_revenue_ledger").select("id,amount,currency_code,payment_reference,evidence_url,verified_at,title").eq("organization_id", ORG_ID).eq("entry_type", "receipt").eq("status", "verified").order("verified_at", { ascending: false }).limit(100),
+      userClient.rpc("velora_list_verified_revenue_receipts"),
     ]);
     if (partners.error || prospects.error || deals.error || receipts.error) return reply(500, { error: "Could not load revenue dashboard.", detail: [partners.error, prospects.error, deals.error, receipts.error].find(Boolean)?.message });
     return reply(200, {
       ok: true,
       partner_programmes: partners.data || [],
-      totals: { partner_programmes: partners.data?.length || 0, prospects: prospects.count || 0, deals: deals.count || 0, verified_receipts: receipts.data?.length || 0 },
-      verified_receipts: receipts.data || [],
+      totals: { partner_programmes: partners.data?.length || 0, prospects: prospects.count || 0, deals: deals.count || 0, verified_receipts: Array.isArray(receipts.data) ? receipts.data.length : 0 },
+      verified_receipts: Array.isArray(receipts.data) ? receipts.data : [],
       accounting_rule: "Only ledger receipts with verified status, payment reference and evidence are counted as collected revenue. Forecasts and agreements are not cash received.",
     });
   }
