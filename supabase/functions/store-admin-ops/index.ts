@@ -84,26 +84,16 @@ Deno.serve(async (req: Request) => {
         }
         return json({success:true,paid:false,status:tx.status,message:"Paystack reports "+String(tx.status||"an unresolved status")+". No payment was recorded as revenue and delivery remains locked."});
       }
-      if(order.status!=="paid"){
-        const {data:updated,error:updateError}=await admin.from("store_orders").update({
-          status:"paid",paid_at:tx.paid_at||new Date().toISOString(),updated_at:new Date().toISOString()
-        }).eq("id",order.id).eq("status","pending").select("id").maybeSingle();
-        if(updateError) throw updateError;
-        if(!updated){
-          const {data:latest,error:latestError}=await admin.from("store_orders").select("status").eq("id",order.id).maybeSingle();
-          if(latestError) throw latestError;
-          if(latest?.status!=="paid") return json({error:"Order status changed during reconciliation. Refresh and check again."},409);
-        }
+      const {data:latest,error:latestError}=await admin.from("store_orders").select("status").eq("id",order.id).maybeSingle();
+      if(latestError||!latest) throw new Error("Could not re-check the order after Paystack verification.");
+      if(latest.status==="paid"){
+        return json({success:true,paid:true,status:"paid",message:"The signed Paystack webhook has already reconciled this payment. Fulfilment controls are available."});
       }
-      const {error:fulfilmentError}=await admin.from("store_order_fulfilments").upsert({
-        order_id:order.id,user_id:order.user_id,
-        fulfilment_type:order.store_products?.product_type==="digital"?"digital":"service",
-        delivery_status:"not_started",
-        delivery_summary:"Payment verified against Paystack. Awaiting fulfilment.",
-        updated_at:new Date().toISOString()
-      },{onConflict:"order_id",ignoreDuplicates:true});
-      if(fulfilmentError) throw fulfilmentError;
-      return json({success:true,paid:true,status:"success",message:"Paystack confirms successful payment. Velora has marked the order paid and queued fulfilment."});
+      if(latest.status!=="pending"){
+        return json({success:true,paid:false,status:"manual_review",provider_verified:true,message:"Paystack confirms a successful transaction, but this order is not pending. No order or fulfilment records were changed; support review is required."},202);
+      }
+      return json({success:true,paid:false,status:"awaiting_signed_webhook",provider_verified:true,reconciliation_pending:true,
+        message:"Paystack confirms a successful transaction. The order and fulfilment queue remain unchanged until the signed Paystack webhook is reconciled."},202);
     }
     const orderId=String(body.order_id||"");
     const status=String(body.delivery_status||"");
