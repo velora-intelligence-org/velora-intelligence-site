@@ -10,6 +10,7 @@ DECLARE
   v_user uuid:=auth.uid();
   v_job public.automation_jobs%rowtype;
   v_app_id uuid;
+  v_app_ids uuid[];
   v_app public.job_applications%rowtype;
   v_now timestamptz:=now();
 BEGIN
@@ -31,9 +32,13 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN RAISE insufficient_privilege USING MESSAGE='Active task lease not found for this user and worker'; END IF;
 
-  SELECT (x->>'entity_id')::uuid INTO v_app_id
+  SELECT array_agg((x->>'entity_id')::uuid) INTO v_app_ids
   FROM jsonb_array_elements(v_job.input_refs) x
-  WHERE x->>'entity_type'='job_application' LIMIT 1;
+  WHERE x->>'entity_type'='job_application';
+  IF cardinality(v_app_ids) IS DISTINCT FROM 1 OR v_app_ids[1] IS NULL THEN
+    RAISE invalid_parameter_value USING MESSAGE='Task must reference exactly one job application';
+  END IF;
+  v_app_id:=v_app_ids[1];
   SELECT * INTO v_app FROM public.job_applications
   WHERE id=v_app_id AND organization_id=v_job.organization_id AND created_by=v_user
   FOR UPDATE;
@@ -88,6 +93,7 @@ DECLARE
   v_job public.automation_jobs%rowtype;
   v_case public.velora_submission_cases%rowtype;
   v_case_id uuid;
+  v_case_ids uuid[];
   v_now timestamptz:=now();
 BEGIN
   IF v_user IS NULL THEN RAISE insufficient_privilege USING MESSAGE='Sign-in required'; END IF;
@@ -107,9 +113,13 @@ BEGIN
     AND j.organization_id IN (SELECT organization_id FROM public.organization_members WHERE user_id=v_user)
   FOR UPDATE;
   IF NOT FOUND THEN RAISE insufficient_privilege USING MESSAGE='Active execution lease not found'; END IF;
-  SELECT (x->>'entity_id')::uuid INTO v_case_id
+  SELECT array_agg((x->>'entity_id')::uuid) INTO v_case_ids
   FROM jsonb_array_elements(v_job.input_refs) x
-  WHERE x->>'entity_type'='submission_case' LIMIT 1;
+  WHERE x->>'entity_type'='submission_case';
+  IF cardinality(v_case_ids) IS DISTINCT FROM 1 OR v_case_ids[1] IS NULL THEN
+    RAISE invalid_parameter_value USING MESSAGE='Task must reference exactly one submission case';
+  END IF;
+  v_case_id:=v_case_ids[1];
   SELECT * INTO v_case FROM public.velora_submission_cases c
   WHERE c.id=v_case_id AND c.organization_id=v_job.organization_id AND c.created_by=v_user
   FOR UPDATE;
