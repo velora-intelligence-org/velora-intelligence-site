@@ -19,7 +19,7 @@ CREATE TABLE public.automation_jobs(
 CREATE TABLE public.job_applications(
  id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
  submitted_at timestamptz,submission_reference text,submission_evidence_url text,
- execution_state text,execution_last_report jsonb,execution_last_error text,updated_at timestamptz
+ execution_state text,execution_last_report jsonb,execution_last_error text,next_action text,updated_at timestamptz
 );
 
 CREATE TABLE public.velora_application_portal_handoffs(
