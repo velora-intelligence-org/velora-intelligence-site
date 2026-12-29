@@ -29,5 +29,5 @@ test("document linking requires current membership and matching source/case work
 test("public sync RPC execute grants remain authenticated-only", () => {
   assert.equal((migration.match(/revoke all on function public\.velora_sync_submission_/g) || []).length, 2);
   assert.equal((migration.match(/grant execute on function public\.velora_sync_submission_/g) || []).length, 2);
-  assert.doesNotMatch(migration, /grant execute on function public\.velora_sync_submission_[^;]+ to public|anon/);
+  assert.doesNotMatch(migration, /grant execute on function public\.velora_sync_submission_[^;]+ to (?:public|anon)/);
 });
