@@ -199,7 +199,8 @@ BEGIN
     END IF;
     IF OLD.status='paid' AND current_user<>'velora_paystack_verifier'
        AND (
-         NEW.status IS DISTINCT FROM OLD.status
+         NEW.id IS DISTINCT FROM OLD.id
+         OR NEW.status IS DISTINCT FROM OLD.status
          OR NEW.paid_at IS DISTINCT FROM OLD.paid_at
          OR NEW.amount_kobo IS DISTINCT FROM OLD.amount_kobo
          OR NEW.currency_code IS DISTINCT FROM OLD.currency_code
