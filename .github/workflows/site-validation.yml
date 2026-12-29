@@ -100,6 +100,10 @@ jobs:
         run: node tools/validate-site.mjs
       - name: Check critical integration contracts
         run: node tools/test-source-contracts.mjs
+      - name: Type-check database-backed Paystack payment handlers
+        run: deno check --no-lock supabase/functions/paystack-webhook/index.ts supabase/functions/paystack-verify/index.ts supabase/functions/store-admin-ops/index.ts
+      - name: Test Paystack webhook proof and read-only verifier source contracts
+        run: node --test tools/test-paystack-webhook-db-proof.mjs
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
