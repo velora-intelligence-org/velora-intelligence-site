@@ -311,14 +311,14 @@ select jsonb_set(
   :'webhook_body'::jsonb,
   '{data,reference}',
   '"VELORA-1123456789ABCDEF0123456789ABCDEF"'::jsonb
-)::text as failed_order_body \\gset
-select extract(epoch from clock_timestamp())::bigint::text as failed_order_timestamp \\gset
+)::text as failed_order_body \gset
+select extract(epoch from clock_timestamp())::bigint::text as failed_order_timestamp \gset
 select encode(extensions.hmac(
   convert_to(:'failed_order_timestamp' || '.' || :'failed_order_body','UTF8'),
   convert_to('whsec_test_secret_value_1234567890','UTF8'),
   'sha512'
-),'hex') as failed_order_sig \\gset
-select 't=' || :'failed_order_timestamp' || ',v1=whk_testkey123:' || :'failed_order_sig' as failed_order_header \\gset
+),'hex') as failed_order_sig \gset
+select 't=' || :'failed_order_timestamp' || ',v1=whk_testkey123:' || :'failed_order_sig' as failed_order_header \gset
 set role service_role;
 select public.velora_process_paystack_webhook(:'failed_order_body', :'failed_order_header');
 reset role;
