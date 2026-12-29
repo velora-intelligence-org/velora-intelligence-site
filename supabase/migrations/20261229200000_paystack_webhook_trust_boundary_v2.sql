@@ -651,4 +651,141 @@ REVOKE UPDATE ON public.store_orders FROM authenticated;
 -- service_role retains its existing order update privilege for pending->failed initialization
 -- failures; the trigger above blocks paid transitions and all updates to paid orders.
 
+-- Keep manual fulfilment administration working without restoring broad
+-- service_role writes to the fulfilment evidence table. The only API entry is
+-- an authenticated, workspace-owner-checked RPC owned by a non-login executor.
+DO $fulfilment_executor_role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='velora_fulfilment_admin_executor') THEN
+    CREATE ROLE velora_fulfilment_admin_executor NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
+  END IF;
+END;
+$fulfilment_executor_role$;
+ALTER ROLE velora_fulfilment_admin_executor NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+REVOKE velora_fulfilment_admin_executor FROM service_role, authenticated, anon;
+REVOKE service_role, authenticated, anon FROM velora_fulfilment_admin_executor;
+GRANT USAGE ON SCHEMA public,auth TO velora_fulfilment_admin_executor;
+GRANT EXECUTE ON FUNCTION auth.uid() TO velora_fulfilment_admin_executor;
+GRANT SELECT ON public.organizations,public.organization_members,public.store_orders,public.global_revenue_ledger,public.store_order_fulfilments TO velora_fulfilment_admin_executor;
+GRANT INSERT ON public.store_order_fulfilments TO velora_fulfilment_admin_executor;
+GRANT UPDATE (fulfilment_type,delivery_status,delivery_summary,delivery_url,tracking_reference,due_at,delivered_at,accepted_at,internal_notes,updated_at)
+  ON public.store_order_fulfilments TO velora_fulfilment_admin_executor;
+
+CREATE OR REPLACE FUNCTION public.velora_update_store_order_fulfilment(
+  p_order_id uuid,
+  p_fulfilment_type text,
+  p_delivery_status text,
+  p_delivery_summary text,
+  p_delivery_url text,
+  p_tracking_reference text,
+  p_due_at timestamptz,
+  p_internal_notes text
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=''
+AS $function$
+DECLARE
+  v_actor uuid:=auth.uid();
+  v_order public.store_orders%ROWTYPE;
+  v_workspace_id uuid;
+  v_result jsonb;
+  v_now timestamptz:=clock_timestamp();
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE insufficient_privilege USING MESSAGE='Sign-in required';
+  END IF;
+  IF p_order_id IS NULL
+     OR p_fulfilment_type NOT IN ('digital','service')
+     OR p_delivery_status NOT IN ('not_started','in_progress','ready_for_delivery','delivered','accepted','cancelled') THEN
+    RAISE invalid_parameter_value USING MESSAGE='Invalid fulfilment request';
+  END IF;
+  IF length(coalesce(p_delivery_summary,''))>2000
+     OR length(coalesce(p_delivery_url,''))>1000
+     OR length(coalesce(p_tracking_reference,''))>300
+     OR length(coalesce(p_internal_notes,''))>4000
+     OR (nullif(btrim(p_delivery_url),'') IS NOT NULL AND p_delivery_url !~* '^https://') THEN
+    RAISE invalid_parameter_value USING MESSAGE='Fulfilment details exceed limits or contain an invalid delivery URL';
+  END IF;
+
+  SELECT o.id INTO v_workspace_id
+  FROM public.organizations o
+  JOIN public.organization_members m ON m.organization_id=o.id
+  WHERE o.name='VELORA INTELLIGENCE'
+    AND o.owner_id=v_actor AND m.user_id=v_actor AND lower(m.role)='owner'
+  ORDER BY o.created_at
+  LIMIT 1;
+  IF v_workspace_id IS NULL THEN
+    RAISE insufficient_privilege USING MESSAGE='Velora workspace owner access required';
+  END IF;
+
+  SELECT * INTO v_order
+  FROM public.store_orders o
+  WHERE o.id=p_order_id AND o.status='paid'
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE insufficient_privilege USING MESSAGE='Only a paid order can be fulfilled';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.global_revenue_ledger l
+    WHERE l.organization_id=v_workspace_id
+      AND l.store_order_id=v_order.id
+      AND l.entry_type='receipt'
+      AND l.status='verified'
+      AND l.verified_by IS NULL
+      AND l.payment_reference=v_order.paystack_reference
+      AND l.amount=(v_order.amount_kobo::numeric/100)
+      AND l.currency_code=v_order.currency_code
+      AND CASE WHEN pg_input_is_valid(l.evidence_notes,'jsonb') THEN
+        (l.evidence_notes::jsonb->>'provider'='Paystack'
+         AND l.evidence_notes::jsonb->>'verification'='paystack_webhook_signature'
+         AND l.evidence_notes::jsonb->>'paystack_domain'='live')
+        ELSE false END
+  ) THEN
+    RAISE insufficient_privilege USING MESSAGE='A matching signed-webhook-verified Paystack receipt is required before fulfilment';
+  END IF;
+
+  INSERT INTO public.store_order_fulfilments(
+    order_id,user_id,fulfilment_type,delivery_status,delivery_summary,delivery_url,
+    tracking_reference,due_at,delivered_at,accepted_at,internal_notes,updated_at
+  ) VALUES (
+    v_order.id,v_order.user_id,p_fulfilment_type,p_delivery_status,
+    nullif(btrim(p_delivery_summary),''),nullif(btrim(p_delivery_url),''),
+    nullif(btrim(p_tracking_reference),''),p_due_at,
+    CASE WHEN p_delivery_status IN ('delivered','accepted') THEN v_now ELSE NULL END,
+    CASE WHEN p_delivery_status='accepted' THEN v_now ELSE NULL END,
+    nullif(btrim(p_internal_notes),''),v_now
+  )
+  ON CONFLICT (order_id) DO UPDATE SET
+    fulfilment_type=EXCLUDED.fulfilment_type,
+    delivery_status=EXCLUDED.delivery_status,
+    delivery_summary=EXCLUDED.delivery_summary,
+    delivery_url=EXCLUDED.delivery_url,
+    tracking_reference=EXCLUDED.tracking_reference,
+    due_at=EXCLUDED.due_at,
+    delivered_at=EXCLUDED.delivered_at,
+    accepted_at=EXCLUDED.accepted_at,
+    internal_notes=EXCLUDED.internal_notes,
+    updated_at=EXCLUDED.updated_at
+  RETURNING to_jsonb(public.store_order_fulfilments) INTO v_result;
+
+  RETURN v_result;
+END;
+$function$;
+
+ALTER FUNCTION public.velora_update_store_order_fulfilment(uuid,text,text,text,text,text,timestamptz,text)
+  OWNER TO velora_fulfilment_admin_executor;
+REVOKE CREATE ON SCHEMA public FROM velora_fulfilment_admin_executor;
+REVOKE ALL ON FUNCTION public.velora_update_store_order_fulfilment(uuid,text,text,text,text,text,timestamptz,text)
+  FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.velora_update_store_order_fulfilment(uuid,text,text,text,text,text,timestamptz,text)
+  TO authenticated;
+COMMENT ON ROLE velora_fulfilment_admin_executor IS
+  'NOLOGIN isolated owner of the workspace-owner-only fulfilment update RPC; API roles cannot assume this identity.';
+COMMENT ON FUNCTION public.velora_update_store_order_fulfilment(uuid,text,text,text,text,text,timestamptz,text) IS
+  'Updates fulfilment details only for a paid order with a matching receipt issued by the signed Paystack webhook verifier.';
+
+
 COMMIT;
