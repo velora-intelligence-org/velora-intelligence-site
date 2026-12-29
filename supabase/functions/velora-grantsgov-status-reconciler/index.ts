@@ -72,12 +72,15 @@ export default {
     const requestedBatch = Number(body.batch_size ?? MAX_BATCH);
     const batchSize = Math.max(1, Math.min(MAX_BATCH, Number.isFinite(requestedBatch) ? Math.floor(requestedBatch) : MAX_BATCH));
 
+    const freshnessCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const checkedNow = new Date().toISOString();
     const { data: records, error: readError } = await db.from("sector_opportunities")
       .select("id,source_record_id,title,deadline_at,evidence_excerpt,match_explanation,current_status_verification,current_status_checked_at")
       .eq("organization_id", ORG_ID)
       .eq("source_name", SOURCE)
-      .eq("current_status_verification", "unverified")
-      .is("current_status_checked_at", null)
+      .in("current_status_verification", ["unverified", "verified_open", "verified_not_open"])
+      .or(`and(current_status_verification.eq.unverified,current_status_checked_at.is.null),and(current_status_verification.in.(verified_open,verified_not_open),current_status_checked_at.lt.${freshnessCutoff}),and(current_status_verification.in.(verified_open,verified_not_open),current_status_checked_at.gt.${checkedNow})`)
+      .order("current_status_checked_at", { ascending: true, nullsFirst: true })
       .order("created_at", { ascending: true })
       .limit(batchSize);
     if (readError) return Response.json({ ok: false, error: "opportunity_query_failed" }, { status: 500 });
@@ -184,7 +187,7 @@ export default {
         grantsgov_status_reconciliation: evidence
       };
       if (!dryRun) {
-        const { error: updateError } = await db.from("sector_opportunities").update({
+        let updateQuery = db.from("sector_opportunities").update({
           current_status_verification: verification,
           // Only conclusive official outcomes are authoritative checks. Transient, identity,
           // title, forecast, and ambiguous outcomes remain eligible for a later retry.
@@ -192,7 +195,11 @@ export default {
           match_explanation: nextExplanation,
           updated_at: checkedAt
         }).eq("id", record.id).eq("organization_id", ORG_ID)
-          .eq("current_status_verification", "unverified");
+          .eq("current_status_verification", record.current_status_verification);
+        updateQuery = record.current_status_checked_at == null
+          ? updateQuery.is("current_status_checked_at", null)
+          : updateQuery.eq("current_status_checked_at", record.current_status_checked_at);
+        const { error: updateError } = await updateQuery;
         if (updateError) {
           outcomes.push({ id: record.id, outcome: "write_failed", error: "evidence_write_failed" });
           return;
