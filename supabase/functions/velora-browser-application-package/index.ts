@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import fontkit from "npm:@pdf-lib/fontkit@1.1.1";
-import { extractApplicationMessage } from "./core.mjs";
+import { extractApplicationMessage, resolveVerifiedSubmissionTarget } from "./core.mjs";
 
 const allowedOrigins = new Set([
   "https://odorhenry002.github.io",
@@ -111,9 +111,8 @@ Deno.serve(async (req: Request) => {
       !app.application_draft || String(app.application_draft).trim().length < 250) {
     return reply({ error: "The linked CV, tailored CV, cover letter and application answers must all be complete." }, 409, origin);
   }
-  let target: URL;
-  try { target = new URL(String(app.verified_submission_url || app.source_url || "")); } catch { return reply({ error: "The official application URL is missing or invalid." }, 422, origin); }
-  if (target.protocol !== "https:" || target.username || target.password) return reply({ error: "Only credential-free HTTPS application URLs are accepted." }, 422, origin);
+  const target = resolveVerifiedSubmissionTarget(app.submission_route_verified, app.verified_submission_url);
+  if (!target) return reply({ error: "A verified, credential-free HTTPS submission route is required before exporting an application package." }, 422, origin);
 
   const { data: doc, error: docError } = await db.from("application_documents")
     .select("id,user_id,document_type,title,storage_path,mime_type,file_size_bytes")
