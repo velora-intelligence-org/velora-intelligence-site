@@ -3,7 +3,9 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - fix/restrict-service-role-vault-access
   workflow_dispatch:
 permissions:
   contents: read
