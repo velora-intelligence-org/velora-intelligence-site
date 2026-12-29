@@ -1,10 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
-const ALLOWED_ORIGINS = new Set([
-  "https://velora-intelligence-site.vercel.app",
-  "https://odorhenry002.github.io",
-]);
+const ORIGIN = "https://velora-intelligence-site.vercel.app";
 const cors = {
   "Access-Control-Allow-Origin": "https://velora-intelligence-site.vercel.app",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -20,7 +17,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply(405, { error: "POST required" });
   const origin = req.headers.get("origin") || "";
-  if (!ALLOWED_ORIGINS.has(origin)) return reply(403, { error: "Origin not allowed" });
+  if (origin !== ORIGIN) return reply(403, { error: "Origin not allowed" });
 
   const url = Deno.env.get("SUPABASE_URL") || "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
