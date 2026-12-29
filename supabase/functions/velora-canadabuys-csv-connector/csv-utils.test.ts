@@ -23,19 +23,25 @@ Deno.test("matches official references and titles; marks closed or past-deadline
   const records=[
     {referenceNumber:"REF-100",solicitationNumber:"SOL-100",title:"Road maintenance, phase 2",deadline:"2027-01-20T17:00:00-05:00",status:"Open",published:"2026-12-20",url:null,buyer:"Public Works",category:"Construction"},
     {referenceNumber:"REF-200",solicitationNumber:"SOL-200",title:"Bridge repair",deadline:"2026-12-01T17:00:00-05:00",status:"Open",published:"2026-11-01",url:null,buyer:"Transport",category:"Construction"},
-    {referenceNumber:"REF-300",solicitationNumber:"SOL-300",title:"Closed supply notice",deadline:"2027-01-20T17:00:00-05:00",status:"Closed",published:"2026-12-20",url:null,buyer:"Health",category:"Goods"}
+    {referenceNumber:"REF-300",solicitationNumber:"SOL-300",title:"Closed supply notice",deadline:"2027-01-20T17:00:00-05:00",status:"Closed",published:"2026-12-20",url:null,buyer:"Health",category:"Goods"},
+    {referenceNumber:"REF-400",solicitationNumber:"SOL-400",title:"Date-only close notice",deadline:"2027-01-20",status:"Open",published:"2026-12-20",url:null,buyer:"Works",category:"Construction"},
+    {referenceNumber:"REF-500",solicitationNumber:"SOL-500",title:"Unknown status notice",deadline:"2027-01-20T17:00:00-05:00",status:"Pending",published:"2026-12-20",url:null,buyer:"Works",category:"Construction"}
   ];
   const existing=[
     {id:"1",source_record_id:"REF-100",source_reference_id:"SOL-100",title:"Road maintenance, phase 2"},
     {id:"2",source_record_id:"REF-200",source_reference_id:"SOL-200",title:"Bridge repair"},
     {id:"3",source_record_id:"REF-300",source_reference_id:"SOL-300",title:"Closed supply notice"},
     {id:"4",source_record_id:"REF-400",source_reference_id:null,title:"Unmatched"},
-    {id:"5",source_record_id:"REF-100",source_reference_id:null,title:"Different title"}
+    {id:"5",source_record_id:"REF-100",source_reference_id:null,title:"Different title"},
+    {id:"6",source_record_id:"REF-400",source_reference_id:"SOL-400",title:"Date-only close notice"},
+    {id:"7",source_record_id:"REF-500",source_reference_id:"SOL-500",title:"Unknown status notice"}
   ];
   const result=reconcileExistingRecords(existing,records,Date.parse("2026-12-29T12:00:00Z"));
   const byId=new Map(result.matches.map(x=>[x.opportunity_id,x]));
   if(byId.get("1")?.is_open!==true)throw new Error("Future open notice should be verified open.");
   if(byId.get("2")?.is_open!==false)throw new Error("Past deadline must not be verified open.");
   if(byId.get("3")?.is_open!==false)throw new Error("Closed status must not be verified open.");
+  if(byId.has("6")||byId.has("7")||result.inconclusive!==2)
+    throw new Error("Ambiguous close dates and unknown statuses must remain inconclusive.");
   if(result.unmatched!==1||result.titleMismatches!==1)throw new Error("Unmatched and title-mismatch counts are incorrect.");
 });
