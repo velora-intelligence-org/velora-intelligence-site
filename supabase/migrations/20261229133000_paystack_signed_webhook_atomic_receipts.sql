@@ -16,6 +16,13 @@ begin
   ) then
     raise exception 'Verified receipt rows exist; audit them before enabling signed-webhook-only receipt verification';
   end if;
+  if exists (
+    select 1
+    from public.store_orders
+    where status = 'paid'
+  ) then
+    raise exception 'Paid store orders exist; audit them before enabling signed-webhook-only paid transitions';
+  end if;
 end
 $legacy_receipt_guard$;
 
