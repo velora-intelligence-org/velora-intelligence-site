@@ -10,10 +10,10 @@ Velora accepts a paid-order transition only when PostgreSQL validates the timest
 3. Sign in to Velora using the workspace owner/admin account and open `paystack-webhook-settings.html`.
 4. Enter a label such as `live-primary` and paste the signing secret directly into the password field. The database checks owner/admin membership and stores the secret in Vault. The value is not returned to the browser.
 5. Send a Paystack test webhook (test mode must not mark a live order paid) and confirm the live webhook delivery uses the timestamped `Paystack-Signature` header. Configure the live signing secret before accepting live payments.
-6. During key rotation, add the new key under a new label first. Keep both labels active during the provider overlap, then deactivate the old label after Paystack has switched to the new key.
+6. During key rotation, add the new key under a new label first. Keep both labels active during the provider overlap (Paystack sends two `v1` signatures), then deactivate the old label after the overlap ends.
 
 ## Security behaviour
-- Only the timestamped `Paystack-Signature` header is accepted. The deprecated `X-Paystack-Signature` fallback is not trusted.
+- Only the timestamped `Paystack-Signature` header is accepted. The deprecated `X-Paystack-Signature` fallback is not trusted. Do not deploy this handler until Paystack deliveries are confirmed to include `Paystack-Signature`; keep the Paystack API secret key until that confirmation and until other API workflows no longer need it.
 - PostgreSQL checks the exact raw UTF-8 body, timestamp tolerance, key ID, HMAC-SHA512 signature, live domain, transaction status, reference, amount and currency.
 - The paid-order transition, verified revenue receipt and fulfilment queue row are committed in one database transaction. Signed test-mode events are acknowledged but ignored; they never change live order, revenue or fulfilment state.
 - Browser return checks and owner reconciliation are read-only with respect to the paid status. They cannot promote a transaction to paid.
