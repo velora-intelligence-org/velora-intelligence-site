@@ -64,6 +64,8 @@ test("modern Paystack-Signature is the only accepted isolated HMAC format", () =
   assert.match(migration, /provider_key_id text NOT NULL UNIQUE/);
   assert.match(migration, /v_key_ids\[v_sig_index\]<>v_secret\.provider_key_id/);
   assert.match(sqlTest, /whk_test_next/);
+  assert.match(sqlTest, /rotation_second_signature_accepted/);
+  assert.match(sqlTest, /regexp_replace\(:'modern_signature','v1=whk_test:\[0-9a-f\]\{128\}'/);
   assert.match(sqlTest, /stale_timestamp_status/);
   assert.match(sqlTest, /test_mode_processed/);
   assert.match(migration, /legacy_state_guard/);
