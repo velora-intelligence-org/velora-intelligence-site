@@ -95,6 +95,7 @@ test("only verified database authority can mark orders paid or verify provider r
   assert.match(migration, /GRANT UPDATE\(status,paid_at,updated_at\) ON public\.store_orders TO velora_paystack_verifier/);
   assert.match(migration, /CREATE ROLE velora_fulfilment_admin_executor NOLOGIN/);
   assert.match(migration, /OWNER TO velora_fulfilment_admin_executor/);
+  assert.match(migration, /GRANT UPDATE\(updated_at\) ON public\.store_orders TO velora_fulfilment_admin_executor/);
   assert.match(migration, /velora_update_store_order_fulfilment/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.velora_update_store_order_fulfilment[\s\S]*TO authenticated/);
 });
