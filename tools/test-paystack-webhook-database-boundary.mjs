@@ -88,7 +88,6 @@ test("Edge webhook forwards untouched raw bytes and modern signature only", () =
   assert.doesNotMatch(handler, /p_legacy_signature/);
   assert.match(handler, /bytesToBase64\(rawBytes\)/);
   assert.match(handler, /admin\.rpc\("velora_process_paystack_webhook"/);
-  assert.match(handler, /p_legacy_signature: legacySignature \|\| null/);
   assert.doesNotMatch(handler, /PAYSTACK_SECRET_KEY/);
   assert.doesNotMatch(handler, /api\.paystack\.co\/transaction\/verify/);
   assert.doesNotMatch(handler, /\.from\("store_orders"\)/);
