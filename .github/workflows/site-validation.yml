@@ -159,6 +159,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/vault_service_role_isolation_test.sql
+      - name: Test Paystack signed webhook proof and atomic order/receipt reconciliation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/paystack_signed_webhook_atomicity_test.sql
 
   validate-shopify-migration:
     runs-on: ubuntu-latest
