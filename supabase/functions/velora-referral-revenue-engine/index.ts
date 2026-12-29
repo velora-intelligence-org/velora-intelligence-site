@@ -12,27 +12,29 @@ const corsHeaders = (origin: string) => ({
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
   ...(ALLOWED_ORIGINS.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
-});
+}
+
+if (import.meta.main) Deno.serve(handleRequest);
 const reply = (status: number, body: Record<string, unknown>, origin: string) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } });
 const clean = (v: unknown, max = 1000) => String(v ?? "").trim().slice(0, max);
 const validUrl = (v: string) => { try { const u = new URL(v); return u.protocol === "https:"; } catch { return false; } };
 
-Deno.serve(async (req: Request) => {
+export async function handleRequest(req: Request): Promise<Response> {
   const origin = req.headers.get("Origin") || "";
   const send = (status: number, body: Record<string, unknown>) => reply(status, body, origin);
   if (!ALLOWED_ORIGINS.has(origin)) return new Response("Origin not allowed", { status: 403, headers: corsHeaders(origin) });
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
   if (req.method !== "POST") return send(405, { error: "POST required" });
 
+  const auth = req.headers.get("Authorization") || "";
+  if (!auth.startsWith("Bearer ")) return send(401, { error: "Sign-in required." });
+  const token = auth.slice(7);
+
   const url = Deno.env.get("SUPABASE_URL") || "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY") || "";
   if (!url || !anon || !service) return send(503, { error: "Revenue engine credentials are not configured." });
-
-  const auth = req.headers.get("Authorization") || "";
-  if (!auth.startsWith("Bearer ")) return send(401, { error: "Sign-in required." });
-  const token = auth.slice(7);
   const userClient = createClient(url, anon, { global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: userData, error: userError } = await userClient.auth.getUser(token);
   const actor = userData?.user;
