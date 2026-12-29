@@ -44,3 +44,8 @@ Free-text tender descriptions and personal contact details are deliberately not 
 - A successful source reconciliation is not an applicant-side receipt or revenue event.
 
 The forward migration `20261229170000_canadabuys_single_fetch_rights_gate.sql` adds the narrowly required action and field permissions and aligns the source-intake refresh interval to 1,440 minutes. It does not enable or modify cron schedules. Apply only after independent review and staging/rollback validation.
+
+
+## System-importer attribution
+
+The `sector_opportunities.created_by` column is nullable in the production schema. CanadaBuys source-imported rows therefore set `created_by = NULL` to represent system-owned ingestion rather than falsely attributing records to a human account. The connector must not embed a user UUID. Existing historical CanadaBuys rows are not rewritten by this change; their attribution requires a separately reviewed data-reconciliation plan and must not be silently modified by this source connector.
