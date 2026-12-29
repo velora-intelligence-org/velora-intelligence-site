@@ -56,7 +56,7 @@ WHERE r.active=true
   AND r.secret_name IN ('VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT')
   AND left(d.decrypted_secret,6)='whsec_';
 
-ALTER VIEW private.velora_paystack_live_webhook_secrets OWNER TO postgres;
+ALTER VIEW private.velora_paystack_live_webhook_secrets OWNER TO supabase_admin;
 REVOKE ALL ON private.velora_paystack_live_webhook_secrets FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON private.velora_paystack_live_webhook_secrets TO velora_paystack_verifier;
 
