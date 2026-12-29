@@ -17,7 +17,7 @@ assert.match(connector,/permitted_fields/);
 assert.match(connector,/refresh_interval_minutes/);
 assert.match(connector,/next_check_at/);
 assert.match(connector,/assertSourceRightsAndClaim\(db\)/);
-assert.ok(connector.indexOf("assertSourceRightsAndClaim(db)")<connector.indexOf("fetchDataset()"),
+assert.ok(connector.indexOf("assertSourceRightsAndClaim(db)")<connector.indexOf("const dataset=await fetchDataset()"),
   "rights and refresh preflight must run before the official CSV fetch");
 assert.equal((connector.match(/await fetch\(/g)||[]).length,1,
   "daily CanadaBuys adapter must perform exactly one external fetch");
