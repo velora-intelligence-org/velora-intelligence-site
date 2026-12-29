@@ -110,6 +110,8 @@ GRANT TRUNCATE,TRIGGER ON public.global_revenue_ledger TO PUBLIC,anon,authentica
 SELECT 1 / (NOT has_schema_privilege('service_role','vault','USAGE'))::int;
 SELECT 1 / (NOT has_table_privilege('service_role','vault.decrypted_secrets','SELECT'))::int;
 SELECT 1 / (NOT pg_has_role('service_role','velora_paystack_verifier','MEMBER'))::int;
+SELECT 1 / (NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member=(SELECT oid FROM pg_roles WHERE rolname='velora_paystack_verifier')))::int;
+SELECT 1 / ((SELECT count(*)=1 FROM pg_proc WHERE proowner=(SELECT oid FROM pg_roles WHERE rolname='velora_paystack_verifier') AND prosecdef)::int);
 SELECT 1 / ((SELECT NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND NOT rolcanlogin AND rolbypassrls FROM pg_roles WHERE rolname='velora_paystack_verifier')::int);
 SELECT 1 / (NOT has_function_privilege('service_role','private.velora_process_paystack_webhook_core(text,text)','EXECUTE'))::int;
 SELECT 1 / (NOT has_column_privilege('velora_fulfilment_admin_executor','public.store_orders','updated_at','UPDATE'))::int;
