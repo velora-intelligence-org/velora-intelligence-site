@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main, fix/referral-revenue-origin-allowlist]
   pull_request:
-    branches: [main]
+    branches: [main, fix/disable-unverified-referral-receipts]
   workflow_dispatch:
 permissions:
   contents: read
