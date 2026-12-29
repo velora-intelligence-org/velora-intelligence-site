@@ -6,7 +6,7 @@ const _secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPAB
 
 
 const cors = {
-  "Access-Control-Allow-Origin": "https://odorhenry002.github.io",
+  "Access-Control-Allow-Origin": "https://velora-intelligence-site.vercel.app",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Vary": "Origin"
@@ -17,7 +17,7 @@ const json = (body: unknown, status = 200) =>
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (!["GET","POST"].includes(req.method)) return json({error:"Method not allowed"},405);
-  if ((req.headers.get("origin") || "") !== "https://odorhenry002.github.io") return json({error:"Origin not allowed"},403);
+  if ((req.headers.get("origin") || "") !== "https://velora-intelligence-site.vercel.app") return json({error:"Origin not allowed"},403);
   const auth = req.headers.get("Authorization") || "";
   const url = Deno.env.get("SUPABASE_URL");
   const anon = _publishable;
