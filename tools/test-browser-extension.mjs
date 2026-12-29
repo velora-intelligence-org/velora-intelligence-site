@@ -101,6 +101,8 @@ test("browser execution requires a verified official HTTPS route and a prepared 
   assert.match(queueEndpoint, /permissionIsExplicit/);
   assert.match(queueEndpoint, /adapterPassed/);
   assert.match(consolePage, /Save candidate route \(not verified\)/);
+  assert.match(consolePage, /Add candidate application routes/);
+  assert.match(consolePage, /This entry is not independent verification/);
   assert.match(consolePage, /candidate_submission_url/);
   assert.match(consolePage, /submission_route_verified:false/);
   assert.doesNotMatch(consolePage, /submission_route_verified:true/);
