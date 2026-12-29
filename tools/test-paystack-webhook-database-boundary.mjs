@@ -6,6 +6,10 @@ const migration = await readFile(
   new URL("../supabase/migrations/20261229200000_paystack_webhook_trust_boundary_v2.sql", import.meta.url),
   "utf8",
 );
+const sqlTest = await readFile(
+  new URL("../supabase/tests/paystack_webhook_trust_boundary_test.sql", import.meta.url),
+  "utf8",
+);
 const handler = await readFile(
   new URL("../supabase/functions/paystack-webhook/index.ts", import.meta.url),
   "utf8",
@@ -59,6 +63,9 @@ test("modern Paystack-Signature is the only accepted isolated HMAC format", () =
   assert.match(migration, /v_key_id ~ '\^whk_/);
   assert.match(migration, /provider_key_id text NOT NULL UNIQUE/);
   assert.match(migration, /v_key_ids\[v_sig_index\]<>v_secret\.provider_key_id/);
+  assert.match(sqlTest, /whk_test_next/);
+  assert.match(sqlTest, /stale_timestamp_status/);
+  assert.match(sqlTest, /test_mode_processed/);
   assert.match(migration, /legacy_state_guard/);
   assert.match(migration, /v_sig_hex ~\* '\^\[0-9a-f\]\{128\}\$'/);
 });
