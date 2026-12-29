@@ -76,10 +76,13 @@ async function withMockedSupabase(userId: string, workspaceOwner: string, run: (
     if (url.includes("/rest/v1/organizations")) {
       return Response.json({ id: "fe577b61-ce5a-4a47-9663-32cf9a19b2d7", owner_id: workspaceOwner });
     }
+    if (url.includes("/rest/v1/global_revenue_ledger")) {
+      throw new Error("Dashboard must not query the untrusted revenue ledger for receipts");
+    }
     if (url.includes("/rest/v1/global_sales_prospects") || url.includes("/rest/v1/commercial_deals")) {
       return Response.json([]);
     }
-    return Response.json({ message: "Unexpected mocked Supabase request" }, { status: 500 });
+    throw new Error("Unexpected mocked Supabase request: " + url);
   };
   try {
     await run();
@@ -98,7 +101,7 @@ Deno.test("valid CORS origin does not authorize a signed-in non-owner", async ()
   await withMockedSupabase("00000000-0000-4000-8000-000000000001", "b07f388c-71a4-42d4-9656-71167f21a8fc", async () => {
     const response = await handleRequest(new Request("https://edge.test", {
       method: "POST",
-      headers: { Origin: allowedOrigins[2], Authorization: "Bearer test-user-token", "Content-Type": "application/json" },
+      headers: { Origin: allowedOrigins[0], Authorization: "Bearer test-user-token", "Content-Type": "application/json" },
       body: JSON.stringify({ action: "dashboard" }),
     }));
     if (response.status !== 403) throw new Error(`Expected non-owner 403, got ${response.status}`);
@@ -109,7 +112,7 @@ Deno.test("configured owner is rejected when organization owner differs", async 
   await withMockedSupabase("b07f388c-71a4-42d4-9656-71167f21a8fc", "00000000-0000-4000-8000-000000000001", async () => {
     const response = await handleRequest(new Request("https://edge.test", {
       method: "POST",
-      headers: { Origin: allowedOrigins[2], Authorization: "Bearer test-owner-token", "Content-Type": "application/json" },
+      headers: { Origin: allowedOrigins[0], Authorization: "Bearer test-owner-token", "Content-Type": "application/json" },
       body: JSON.stringify({ action: "dashboard" }),
     }));
     if (response.status !== 403) throw new Error(`Expected workspace-owner mismatch 403, got ${response.status}`);
@@ -120,7 +123,7 @@ Deno.test("owner with matching workspace passes both authorization checks", asyn
   await withMockedSupabase("b07f388c-71a4-42d4-9656-71167f21a8fc", "b07f388c-71a4-42d4-9656-71167f21a8fc", async () => {
     const response = await handleRequest(new Request("https://edge.test", {
       method: "POST",
-      headers: { Origin: allowedOrigins[2], Authorization: "Bearer test-owner-token", "Content-Type": "application/json" },
+      headers: { Origin: allowedOrigins[0], Authorization: "Bearer test-owner-token", "Content-Type": "application/json" },
       body: JSON.stringify({ action: "unsupported-test-action" }),
     }));
     if (response.status !== 400) throw new Error(`Expected authorized request to reach action validation (400), got ${response.status}`);
@@ -131,7 +134,7 @@ Deno.test("dashboard withholds every receipt until trusted verifier evidence exi
   await withMockedSupabase("b07f388c-71a4-42d4-9656-71167f21a8fc", "b07f388c-71a4-42d4-9656-71167f21a8fc", async () => {
     const response = await handleRequest(new Request("https://edge.test", {
       method: "POST",
-      headers: { Origin: allowedOrigins[2], Authorization: "Bearer test-owner-token", "Content-Type": "application/json" },
+      headers: { Origin: allowedOrigins[0], Authorization: "Bearer test-owner-token", "Content-Type": "application/json" },
       body: JSON.stringify({ action: "dashboard" }),
     }));
     if (response.status !== 200) throw new Error(`Expected dashboard 200, got ${response.status}`);
