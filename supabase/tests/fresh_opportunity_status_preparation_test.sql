@@ -66,24 +66,28 @@ insert into public.sector_opportunities(
 ) values
  ('10000000-0000-4000-8000-000000000001','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','CanadaBuys — Open Tender Notices CSV',true,'verified_open',now()-interval '1 hour',now()+interval '10 days','unassessed','https://canadabuys.canada.ca/notices/1','Fresh official tender','Official CSV evidence','Not assessed','Buyer A','Canada',now()-interval '2 days','REF-1'),
  ('20000000-0000-4000-8000-000000000002','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','CanadaBuys — Open Tender Notices CSV',true,'verified_open',now()-interval '25 hours',now()+interval '10 days','unassessed','https://canadabuys.canada.ca/notices/2','Stale official tender','Official CSV evidence','Not assessed','Buyer B','Canada',now()-interval '2 days','REF-2'),
- ('30000000-0000-4000-8000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','CanadaBuys — Open Tender Notices CSV',true,'verified_open',now()+interval '1 hour',now()+interval '10 days','unassessed','https://canadabuys.canada.ca/notices/3','Future-dated official tender','Official CSV evidence','Not assessed','Buyer C','Canada',now()-interval '2 days','REF-3');
+ ('30000000-0000-4000-8000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','CanadaBuys — Open Tender Notices CSV',true,'verified_open',now()+interval '1 hour',now()+interval '10 days','unassessed','https://canadabuys.canada.ca/notices/3','Future-dated official tender','Official CSV evidence','Not assessed','Buyer C','Canada',now()-interval '2 days','REF-3'),
+ ('40000000-0000-4000-8000-000000000004','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','CanadaBuys — Open Tender Notices CSV',true,'verified_open',null,now()+interval '10 days','unassessed','https://canadabuys.canada.ca/notices/4','Missing-check official tender','Official CSV evidence','Not assessed','Buyer D','Canada',now()-interval '2 days','REF-4');
 
 insert into public.automation_jobs(
  id,organization_id,source_opportunity_id,task_family,status,input_refs,instructions,available_at,last_error
 ) values
  ('a0000000-0000-4000-8000-000000000001','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','10000000-0000-4000-8000-000000000001','source_opportunity_triage','queued','[{"source_verified":true,"current_status_verification":"verified_open"}]','Review source_verified value (false).','2099-12-31T23:59:59Z','WAITING_FOR_OFFICIAL_CANADABUYS_OPEN_STATUS: current tender status is not verified open.'),
  ('a0000000-0000-4000-8000-000000000002','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','20000000-0000-4000-8000-000000000002','source_opportunity_triage','queued','[{"source_verified":true,"current_status_verification":"verified_open"}]','Review source_verified value (true).',now(),null),
- ('a0000000-0000-4000-8000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','30000000-0000-4000-8000-000000000003','source_opportunity_triage','queued','[{"source_verified":true,"current_status_verification":"verified_open"}]','Review source_verified value (true).',now(),null);
+ ('a0000000-0000-4000-8000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','30000000-0000-4000-8000-000000000003','source_opportunity_triage','queued','[{"source_verified":true,"current_status_verification":"verified_open"}]','Review source_verified value (true).',now(),null),
+ ('a0000000-0000-4000-8000-000000000004','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','40000000-0000-4000-8000-000000000004','source_opportunity_triage','queued','[{"source_verified":true,"current_status_verification":"verified_open"}]','Review source_verified value (true).',now(),null);
 
 insert into public.job_applications(id,organization_id,created_by,status,source_opportunity_id) values
  ('b0000000-0000-4000-8000-000000000001','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','b07f388c-71a4-42d4-9656-71167f21a8fc','Queued','10000000-0000-4000-8000-000000000001'),
  ('b0000000-0000-4000-8000-000000000002','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','b07f388c-71a4-42d4-9656-71167f21a8fc','Queued','20000000-0000-4000-8000-000000000002'),
- ('b0000000-0000-4000-8000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','b07f388c-71a4-42d4-9656-71167f21a8fc','Queued','30000000-0000-4000-8000-000000000003');
+ ('b0000000-0000-4000-8000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','b07f388c-71a4-42d4-9656-71167f21a8fc','Queued','30000000-0000-4000-8000-000000000003'),
+ ('b0000000-0000-4000-8000-000000000004','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','b07f388c-71a4-42d4-9656-71167f21a8fc','Queued','40000000-0000-4000-8000-000000000004');
 
 insert into public.application_preparation_jobs(id,application_id,organization_id,status,available_at,last_error) values
  ('c0000000-0000-4000-8000-000000000001','b0000000-0000-4000-8000-000000000001','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION'),
  ('c0000000-0000-4000-8000-000000000002','b0000000-0000-4000-8000-000000000002','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION'),
- ('c0000000-0000-4000-8000-000000000003','b0000000-0000-4000-8000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION');
+ ('c0000000-0000-4000-8000-000000000003','b0000000-0000-4000-8000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION'),
+ ('c0000000-0000-4000-8000-000000000004','b0000000-0000-4000-8000-000000000004','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION');
 
 set role service_role;
 select public.velora_refresh_canadabuys_triage_tasks();
@@ -101,6 +105,9 @@ begin
   if not exists(select 1 from public.automation_jobs where id='a0000000-0000-4000-8000-000000000003' and available_at >= '2099-01-01'::timestamptz and last_error like '%stale%') then
     raise exception 'FAIL: future-dated CanadaBuys triage task was released';
   end if;
+  if not exists(select 1 from public.automation_jobs where id='a0000000-0000-4000-8000-000000000004' and available_at >= '2099-01-01'::timestamptz and last_error like '%missing or stale%') then
+    raise exception 'FAIL: CanadaBuys triage task with missing check timestamp was released';
+  end if;
 
   if not exists(select 1 from public.application_preparation_jobs where id='c0000000-0000-4000-8000-000000000001' and available_at <= now() and last_error is null) then
     raise exception 'FAIL: fresh application preparation job was not released';
@@ -110,6 +117,9 @@ begin
   end if;
   if not exists(select 1 from public.application_preparation_jobs where id='c0000000-0000-4000-8000-000000000003' and available_at >= '2099-01-01'::timestamptz) then
     raise exception 'FAIL: future-dated application preparation job was released';
+  end if;
+  if not exists(select 1 from public.application_preparation_jobs where id='c0000000-0000-4000-8000-000000000004' and available_at >= '2099-01-01'::timestamptz) then
+    raise exception 'FAIL: application preparation job with missing check timestamp was released';
   end if;
 end
 $freshness$;
