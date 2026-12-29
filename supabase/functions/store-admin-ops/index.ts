@@ -71,7 +71,7 @@ Deno.serve(async (req: Request) => {
         .eq("id",orderId).maybeSingle();
       if(orderError) throw orderError;
       if(!order) return json({error:"Order not found."},404);
-      if(order.status!=="pending" && order.status!=="paid") return json({error:"Only pending or already-paid orders can be reconciled."},409);
+      if(order.status!=="pending" && order.status!=="failed" && order.status!=="paid") return json({error:"Only pending, failed or already-paid orders can be reconciled."},409);
       if(!/^VELORA-[A-F0-9]{32}$/.test(order.paystack_reference||"")) return json({error:"Order has no valid Paystack reference."},409);
       const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(order.paystack_reference),{
         headers:{Authorization:"Bearer "+paystackKey}
