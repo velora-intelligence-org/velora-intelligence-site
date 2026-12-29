@@ -109,6 +109,9 @@ $function$;
 REVOKE ALL ON FUNCTION private.constant_time_bytea_equal(bytea,bytea) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION private.constant_time_bytea_equal(bytea,bytea) TO velora_paystack_verifier;
 
+-- Remove any earlier two-argument draft signature so it cannot remain as an overload.
+DROP FUNCTION IF EXISTS public.velora_register_paystack_webhook_secret(text,text);
+
 -- The secret is submitted directly by the signed-in workspace owner through the
 -- owner-only settings page. The value is stored in Vault and never returned or logged.
 CREATE OR REPLACE FUNCTION public.velora_register_paystack_webhook_secret(
