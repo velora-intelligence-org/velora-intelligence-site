@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - main
+      - fix/disable-unverified-referral-receipts
       - fix/velora-application-workflow-boundary
       - fix/velora-canadabuys-status-tristate
       - feat/velora-tender-readiness-screen
@@ -13,7 +14,6 @@ on:
       - fix/receipt-candidate-integrity-current-main
       - fix/submission-case-owner-isolation-current
       - fix/grantsgov-field-scope-on-atomic-reservations
-      - fix/disable-unverified-referral-receipts
   workflow_dispatch:
 permissions:
   contents: read
