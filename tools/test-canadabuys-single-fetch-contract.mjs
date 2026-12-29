@@ -20,6 +20,16 @@ assert.match(connector,/permitted_actions/);
 assert.match(connector,/permitted_fields/);
 assert.match(connector,/refresh_interval_minutes/);
 assert.match(connector,/next_check_at/);
+assert.match(connector,/connector_state:"running"/,
+  "an atomic source reservation must enter the explicit running state");
+assert.match(connector,/leaseExpiresAt/);
+assert.match(connector,/async function renewClaim/);
+assert.match(connector,/\.eq\("connector_state","running"\)\.eq\("next_check_at",claim\.leaseExpiresAt\)/,
+  "success and failure finalization must be conditional on retaining the same lease");
+assert.match(utils,/input\.connectorState==="running"/);
+assert.match(utils,/nextCheck<=input\.nowMs/,
+  "an expired running lease must be reclaimable even after last_checked_at was advanced");
+
 assert.match(connector,/assertSourceRightsAndClaim\(db\)/);
 assert.ok(connector.indexOf("assertSourceRightsAndClaim(db)")<connector.indexOf("const dataset=await fetchDataset()"),
   "rights and refresh preflight must run before the official CSV fetch");
