@@ -65,7 +65,6 @@ async function withMockedSupabase(userId: string, workspaceOwner: string, run: (
   mockedSupabaseQueue = new Promise<void>((resolve) => { release = resolve; });
   await previousQueue;
   const originalFetch = globalThis.fetch;
-  const originalFetch = globalThis.fetch;
   const envKeys = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"] as const;
   const previous = envKeys.map((key) => Deno.env.get(key));
   Deno.env.set("SUPABASE_URL", "https://velora-test.supabase.co");
@@ -78,6 +77,9 @@ async function withMockedSupabase(userId: string, workspaceOwner: string, run: (
     }
     if (url.includes("/rest/v1/organizations")) {
       return Response.json({ id: "fe577b61-ce5a-4a47-9663-32cf9a19b2d7", owner_id: workspaceOwner });
+    }
+    if (url.includes("/rest/v1/global_sales_prospects") || url.includes("/rest/v1/commercial_deals")) {
+      return Response.json([]);
     }
     return Response.json({ message: "Unexpected mocked Supabase request" }, { status: 500 });
   };
