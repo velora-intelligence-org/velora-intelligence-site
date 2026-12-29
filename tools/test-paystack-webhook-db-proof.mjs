@@ -41,13 +41,13 @@ test("admin API reconciliation admits failed-order recovery but cannot promote p
 });
 
 test("Paystack webhook migration has one transaction and balanced unique SQL function bodies", () => {
-  assert.equal((webhookMigration.match(/^\\s*begin\\s*;/gim) || []).length, 1, "migration must open exactly one transaction");
-  assert.equal((webhookMigration.match(/^\\s*commit\\s*;/gim) || []).length, 1, "migration must commit exactly once");
-  const dollarTags = [...webhookMigration.matchAll(/(\\$[A-Za-z_][A-Za-z0-9_]*\\$|\\$\\$)/g)].map((match) => match[1]);
+  assert.equal((webhookMigration.match(/^\s*begin\s*;/gim) || []).length, 1, "migration must open exactly one transaction");
+  assert.equal((webhookMigration.match(/^\s*commit\s*;/gim) || []).length, 1, "migration must commit exactly once");
+  const dollarTags = [...webhookMigration.matchAll(/(\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$)/g)].map((match) => match[1]);
   const tagCounts = new Map();
   for (const tag of dollarTags) tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
   for (const [tag, count] of tagCounts) assert.equal(count % 2, 0, "unbalanced dollar-quoted body: " + tag);
-  const functionNames = [...webhookMigration.matchAll(/^\\s*create\\s+(?:or\\s+replace\\s+)?function\\s+([\\w.]+)/gim)].map((match) => match[1].toLowerCase());
+  const functionNames = [...webhookMigration.matchAll(/^\s*create\s+(?:or\s+replace\s+)?function\s+([\w.]+)/gim)].map((match) => match[1].toLowerCase());
   assert.equal(new Set(functionNames).size, functionNames.length, "migration must not define a function more than once");
   assert.equal(functionNames.filter((name) => name === "public.velora_process_paystack_webhook").length, 1);
 });
