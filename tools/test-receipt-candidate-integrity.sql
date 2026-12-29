@@ -195,6 +195,34 @@ BEGIN
   PERFORM public.velora_heartbeat_browser_application_task('70000000-0000-0000-0000-000000000001','worker-c');
   PERFORM public.velora_heartbeat_submission_task('80000000-0000-0000-0000-000000000001','worker-d');
 END $test$;
+DO $test$
+BEGIN
+  UPDATE public.automation_jobs SET input_refs='[
+    {"entity_type":"job_application","entity_id":"30000000-0000-0000-0000-000000000002"},
+    {"entity_type":"job_application","entity_id":"30000000-0000-0000-0000-000000000002"}
+  ]'::jsonb WHERE id='90000000-0000-0000-0000-000000000001';
+  BEGIN
+    PERFORM public.velora_report_browser_application_task('90000000-0000-0000-0000-000000000001','worker-e','{}'::jsonb,'filled');
+    RAISE EXCEPTION 'browser report accepted multiple linked applications';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  UPDATE public.automation_jobs SET input_refs='[
+    {"entity_type":"job_application","entity_id":"30000000-0000-0000-0000-000000000002"}
+  ]'::jsonb WHERE id='90000000-0000-0000-0000-000000000001';
+
+  UPDATE public.automation_jobs SET input_refs='[
+    {"entity_type":"submission_case","entity_id":"40000000-0000-0000-0000-000000000005"},
+    {"entity_type":"submission_case","entity_id":"40000000-0000-0000-0000-000000000005"}
+  ]'::jsonb WHERE id='a0000000-0000-0000-0000-000000000001';
+  BEGIN
+    PERFORM public.velora_report_submission_task('a0000000-0000-0000-0000-000000000001','worker-f','filled','{}'::jsonb);
+    RAISE EXCEPTION 'submission report accepted multiple linked cases';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  UPDATE public.automation_jobs SET input_refs='[
+    {"entity_type":"submission_case","entity_id":"40000000-0000-0000-0000-000000000005"}
+  ]'::jsonb WHERE id='a0000000-0000-0000-0000-000000000001';
+END $test$;
 RESET ROLE;
 
 
