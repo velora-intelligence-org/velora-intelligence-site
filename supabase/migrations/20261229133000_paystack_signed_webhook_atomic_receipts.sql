@@ -1629,7 +1629,7 @@ end;
 $function$;
 
 revoke all on function public.velora_get_store_order_trust_status(uuid)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function public.velora_get_store_order_trust_status(uuid)
   to service_role;
 
