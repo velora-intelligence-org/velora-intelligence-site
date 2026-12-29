@@ -361,13 +361,14 @@ RETURNING id AS blocked_order_id \gset
 
 -- Pending order identity is immutable too; a service-role caller cannot swap the
 -- amount/reference/customer/product before a genuine provider webhook arrives.
+SELECT set_config('velora.test_blocked_order_id', :'blocked_order_id', false);
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
 DO $pending_identity$
 BEGIN
   BEGIN
     UPDATE public.store_orders SET amount_kobo=1
-    WHERE id=:'blocked_order_id';
+    WHERE id=current_setting('velora.test_blocked_order_id')::uuid;
     RAISE EXCEPTION 'pending order payment identity unexpectedly mutable';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM='pending order payment identity unexpectedly mutable' THEN RAISE; END IF;
