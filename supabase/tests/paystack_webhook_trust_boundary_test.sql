@@ -150,6 +150,35 @@ RESET ROLE;
 RESET request.jwt.claim.role;
 RESET request.jwt.claim.sub;
 
+-- A non-owner authenticated user cannot register or retire live webhook secrets.
+SET ROLE authenticated;
+SET request.jwt.claim.role='authenticated';
+SET request.jwt.claim.sub='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+DO $non_owner_secret_admin$
+BEGIN
+  BEGIN
+    PERFORM public.velora_register_paystack_webhook_secret(
+      ('whsec_' || 'attacker_supplied_test_secret_value_0123456789'),
+      'whk_attacker',
+      'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_ATTACK'
+    );
+    RAISE EXCEPTION 'non-owner unexpectedly registered a Paystack secret';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='non-owner unexpectedly registered a Paystack secret' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.velora_retire_paystack_webhook_secret('VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET');
+    RAISE EXCEPTION 'non-owner unexpectedly retired a Paystack secret';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='non-owner unexpectedly retired a Paystack secret' THEN RAISE; END IF;
+  END;
+END
+$non_owner_secret_admin$;
+RESET ROLE;
+RESET request.jwt.claim.role;
+RESET request.jwt.claim.sub;
+SELECT 1 / ((SELECT count(*)=2 FROM private.paystack_webhook_secret_registry WHERE active=true)::int);
+
 SELECT vault.create_secret('unrelated-test-secret','unrelated-test-secret','Must not be exposed to verifier view',NULL);
 SET ROLE velora_paystack_verifier;
 SELECT 1 / ((SELECT count(*)=2 FROM private.velora_paystack_live_webhook_secrets)::int);
