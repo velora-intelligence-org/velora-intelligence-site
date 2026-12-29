@@ -78,9 +78,14 @@ VALUES ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa
 INSERT INTO public.store_products(id,slug,product_type)
 VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','velora-starter','digital');
 
--- Match the production grants before applying the proposed revocations/triggers.
-GRANT SELECT,INSERT,UPDATE ON public.store_orders TO service_role;
+-- Recreate the risky API-role grants in this disposable fixture before
+-- applying the migration. Include DELETE on orders and inherited/explicit
+-- TRUNCATE + TRIGGER privileges so the revocation assertions prove the
+-- migration removes real bypasses rather than passing on an unprivileged fixture.
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.store_orders TO service_role;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.global_revenue_ledger TO service_role;
+GRANT TRUNCATE,TRIGGER ON public.store_orders,public.global_revenue_ledger,
+  public.store_order_fulfilments TO PUBLIC,anon,authenticated,service_role;
 
 \ir ../migrations/20261229200000_paystack_webhook_trust_boundary_v2.sql
 
@@ -341,12 +346,28 @@ $negative$;
 RESET ROLE;
 
 -- Shared service_role must not be able to bypass row guards by truncating payment tables or creating triggers.
-SELECT 1 / (NOT has_table_privilege('service_role','public.store_orders','TRUNCATE'))::int;
-SELECT 1 / (NOT has_table_privilege('service_role','public.store_orders','TRIGGER'))::int;
-SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','TRUNCATE'))::int;
-SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','TRIGGER'))::int;
-SELECT 1 / (NOT has_table_privilege('service_role','public.store_order_fulfilments','TRUNCATE'))::int;
-SELECT 1 / (NOT has_table_privilege('service_role','public.store_order_fulfilments','TRIGGER'))::int;
+DO $privilege_matrix$
+DECLARE
+  v_role text;
+  v_table text;
+  v_privilege text;
+BEGIN
+  FOREACH v_role IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    FOREACH v_table IN ARRAY ARRAY[
+      'public.store_orders',
+      'public.global_revenue_ledger',
+      'public.store_order_fulfilments'
+    ] LOOP
+      FOREACH v_privilege IN ARRAY ARRAY['TRUNCATE','TRIGGER'] LOOP
+        IF has_table_privilege(v_role,v_table,v_privilege) THEN
+          RAISE EXCEPTION 'FAIL: % retains % on % after payment-boundary migration',
+            v_role,v_privilege,v_table;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END
+$privilege_matrix$;
 
 -- The service role cannot read the filtered secret view either.
 SELECT 1 / (NOT has_table_privilege('service_role','private.velora_paystack_live_webhook_secrets','SELECT'))::int;
