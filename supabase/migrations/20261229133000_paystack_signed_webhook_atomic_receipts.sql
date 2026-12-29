@@ -1574,7 +1574,7 @@ $function$;
 revoke all on function private.velora_receipt_has_signed_paystack_proof(text)
   from public, anon, authenticated, service_role;
 revoke all on function public.velora_get_customer_order_status(text)
-  from public, anon, service_role;
+  from public, anon, authenticated, service_role;
 grant execute on function public.velora_get_customer_order_status(text)
   to authenticated;
 
