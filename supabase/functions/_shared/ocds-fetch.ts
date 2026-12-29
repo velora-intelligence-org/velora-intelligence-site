@@ -27,7 +27,7 @@ export async function fetchOcdsJson(
       continue;
     }
     if (!response.ok) {
-      throw new Error("UPSTREAM_HTTP_ERROR");
+      throw new Error("UPSTREAM_HTTP_ERROR_" + response.status);
     }
     let payload: unknown;
     try { payload = await response.json(); } catch { throw new Error("UPSTREAM_INVALID_JSON"); }
