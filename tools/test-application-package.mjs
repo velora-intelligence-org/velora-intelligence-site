@@ -45,3 +45,21 @@ test("browser package uses the safe extractor instead of passing the whole inter
   assert.match(endpoint, /applicationText:\s*extractApplicationMessage\(String\(app\.application_draft \|\| ""\)\)/);
   assert.doesNotMatch(endpoint, /applicationText:\s*app\.application_draft/);
 });
+
+test("browser package target requires the verified route flag and verified URL", async () => {
+  const { resolveVerifiedSubmissionTarget } = await import("../supabase/functions/velora-browser-application-package/core.mjs");
+  assert.equal(resolveVerifiedSubmissionTarget(false, "https://jobs.example/app"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, ""), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "not a URL"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "http://jobs.example/app"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "https://user:pass@jobs.example/app"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "https://jobs.example/app?x=1").toString(), "https://jobs.example/app?x=1");
+});
+
+test("browser package never falls back to the ordinary source URL", () => {
+  assert.match(endpoint, /resolveVerifiedSubmissionTarget\(app\.submission_route_verified, app\.verified_submission_url\)/);
+  assert.doesNotMatch(endpoint, /verified_submission_url\s*\|\|\s*app\.source_url/);
+  assert.match(endpoint, /A verified, credential-free HTTPS submission route is required/);
+  assert.match(endpoint, /autoSubmitAllowed:\s*false/);
+  assert.match(endpoint, /routeMode:\s*"fill_and_review"/);
+});
