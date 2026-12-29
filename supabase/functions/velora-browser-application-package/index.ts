@@ -111,9 +111,16 @@ Deno.serve(async (req: Request) => {
       !app.application_draft || String(app.application_draft).trim().length < 250) {
     return reply({ error: "The linked CV, tailored CV, cover letter and application answers must all be complete." }, 409, origin);
   }
+  // A source/discovery URL is not an application route. Export only when the
+  // route-verification flag and its dedicated URL are both present.
+  if (app.submission_route_verified !== true || !String(app.verified_submission_url || "").trim()) {
+    return reply({ error: "The official application route has not been verified. Verify the application URL before exporting this package." }, 409, origin);
+  }
   let target: URL;
-  try { target = new URL(String(app.verified_submission_url || app.source_url || "")); } catch { return reply({ error: "The official application URL is missing or invalid." }, 422, origin); }
-  if (target.protocol !== "https:" || target.username || target.password) return reply({ error: "Only credential-free HTTPS application URLs are accepted." }, 422, origin);
+  try { target = new URL(String(app.verified_submission_url)); } catch { return reply({ error: "The verified official application URL is invalid." }, 422, origin); }
+  if (target.protocol !== "https:" || target.username || target.password || !target.hostname) {
+    return reply({ error: "Only credential-free HTTPS application URLs are accepted." }, 422, origin);
+  }
 
   const { data: doc, error: docError } = await db.from("application_documents")
     .select("id,user_id,document_type,title,storage_path,mime_type,file_size_bytes")
