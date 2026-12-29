@@ -454,8 +454,7 @@ check("scheduled application preparation checks a service-role-only profile gate
 });
 
 check("stacked pull-request validation has a finite explicit base-branch allowlist", () => {
-  assert.match(validationWorkflow, /pull_request:\\s*\\n\\s*branches:\\s*\\[main, fix\\/referral-engine-cannot-verify-receipts, fix\\/grantsgov-ted-source-authorization-gates, fix\\/grantsgov-detail-error-redaction\\]/);
-  assert.doesNotMatch(validationWorkflow, /pull_request:\\s*\\n\\s*workflow_dispatch:/);
+  assert.ok(validationWorkflow.includes("  pull_request:\\n    branches: [main, fix/referral-engine-cannot-verify-receipts, fix/grantsgov-ted-source-authorization-gates, fix/grantsgov-detail-error-redaction]\\n  workflow_dispatch:"));
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
