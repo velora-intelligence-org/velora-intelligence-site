@@ -46,6 +46,7 @@ INSERT INTO public.organizations(id,owner_id)
 VALUES ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111');
 
 \i supabase/migrations/20261229210000_manual_revenue_owner_rpc.sql
+\i supabase/migrations/20261229220000_verified_receipt_read_completeness.sql
 
 SELECT 1 / has_function_privilege('authenticated',
   'public.velora_record_manual_revenue(text,text,numeric,text,text,numeric,date,date,text,text)',
@@ -89,7 +90,25 @@ INSERT INTO public.global_revenue_ledger(
    'https://payments.example.test/verified',now(),NULL),
   ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
    'receipt','Reported payment',125,'NGN','reported',current_date,'PAY-REPORTED',
-   'https://payments.example.test/reported',NULL,NULL);
+   'https://payments.example.test/reported',NULL,NULL),
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   'receipt','Missing payment reference',10,'NGN','verified',current_date,NULL,
+   'https://payments.example.test/missing-reference',now(),NULL),
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   'receipt','Missing evidence URL',11,'NGN','verified',current_date,'PAY-MISSING-URL',
+   NULL,now(),NULL),
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   'receipt','Missing verification time',12,'NGN','verified',current_date,'PAY-MISSING-TIME',
+   'https://payments.example.test/missing-time',NULL,NULL),
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   'receipt','Malformed evidence URL',13,'NGN','verified',current_date,'PAY-BAD-URL',
+   'javascript:alert(1)',now(),NULL),
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   'receipt','Duplicate reference A',14,'NGN','verified',current_date,'PAY-DUPLICATE',
+   'https://payments.example.test/duplicate-a',now(),NULL),
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   'receipt','Duplicate reference B',15,'NGN','verified',current_date,'PAY-DUPLICATE',
+   'https://payments.example.test/duplicate-b',now(),NULL);
 SET ROLE authenticated;
 
 SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts())=1)::int;
@@ -130,7 +149,7 @@ END
 $receipt_denied$;
 RESET ROLE;
 
-SELECT 1 / ((SELECT count(*)=5 FROM public.global_revenue_ledger)::int);
+SELECT 1 / ((SELECT count(*)=11 FROM public.global_revenue_ledger)::int);
 SELECT 1 / ((SELECT count(*)=3 AND bool_and(payment_reference IS NULL AND evidence_url IS NULL AND verified_at IS NULL AND verified_by IS NULL AND store_order_id IS NULL) FROM public.global_revenue_ledger WHERE entry_type<>'receipt')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='expected_commission' AND status='forecast')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='commission_agreement' AND status='agreed')::int);
