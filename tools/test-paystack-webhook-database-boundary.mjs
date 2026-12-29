@@ -96,7 +96,7 @@ test("only verified database authority can mark orders paid or verify provider r
   assert.match(migration, /CREATE ROLE velora_fulfilment_admin_executor NOLOGIN/);
   assert.match(migration, /OWNER TO velora_fulfilment_admin_executor/);
   assert.match(migration, /velora_update_store_order_fulfilment/);
-  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\\.velora_update_store_order_fulfilment[\\s\\S]*TO authenticated/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.velora_update_store_order_fulfilment[\s\S]*TO authenticated/);
 });
 
 test("signed events are bound to a real pending or failed order and idempotent transaction", () => {
@@ -146,11 +146,11 @@ test("other Paystack API verification paths cannot bypass signed webhook reconci
 });
 
 test("workspace owner fulfilment updates use a dedicated isolated RPC", () => {
-  assert.match(adminOps, /userClient\\.rpc\\("velora_update_store_order_fulfilment"/);
-  assert.doesNotMatch(adminOps, /admin\\.from\\("store_order_fulfilments"\\)\\s*\\.upsert/);
+  assert.match(adminOps, /userClient\.rpc\("velora_update_store_order_fulfilment"/);
+  assert.doesNotMatch(adminOps, /admin\.from\("store_order_fulfilments"\\)\\s*\\.upsert/);
   assert.match(sqlTest, /owner_fulfilment_status/);
   assert.match(sqlTest, /non_owner_fulfilment/);
-  assert.match(sqlTest, /has_table_privilege\\('service_role','public\\.store_order_fulfilments','UPDATE'\\)/);
+  assert.match(sqlTest, /has_table_privilege\\('service_role','public\.store_order_fulfilments','UPDATE'\\)/);
 });
 
 test("Edge webhook forwards untouched raw bytes and modern signature only", () => {
