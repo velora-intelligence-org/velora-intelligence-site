@@ -9,6 +9,10 @@ const config=read("../supabase/config.toml");
 const migration=read("../supabase/migrations/20261229170000_canadabuys_single_fetch_rights_gate.sql");
 
 assert.match(connector,/REQUIRED_ACTIONS=.*verify_current_status/);
+assert.doesNotMatch(connector,/created_by:\s*["'][0-9a-f-]{36}["']/i,
+  "source-imported opportunities must not be attributed to a human account");
+assert.match(connector,/organization_id:ORG_ID,created_by:null/,
+  "source-imported opportunities use the nullable system-owned creator representation");
 assert.match(connector,/REQUIRED_FIELDS=.*reference_number.*solicitation_number.*tender_status.*procurement_category/);
 assert.match(connector,/rights_status/);
 assert.match(connector,/automation_allowed/);
