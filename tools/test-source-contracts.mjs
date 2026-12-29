@@ -454,11 +454,14 @@ check("scheduled application preparation checks a service-role-only profile gate
 });
 
 check("Grants.gov detail enrichment requires exact enabled, open-data, healthy registry authorization before run creation and publisher detail requests", () => {
-  const lookup = grantsGovDetailEnrichment.indexOf('.select("id,enabled,rights_status,health_status")');
-  const guard = grantsGovDetailEnrichment.indexOf('if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy")');
+  const lookup = grantsGovDetailEnrichment.indexOf('.select("id,enabled,rights_status,health_status,permitted_fields")');
+  const guard = grantsGovDetailEnrichment.indexOf('if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy" || !permitsDetailFields(registry.permitted_fields))');
   const runInsert = grantsGovDetailEnrichment.indexOf('db.from("sector_source_runs").insert');
   const detailRequest = grantsGovDetailEnrichment.indexOf('const detail = await fetchDetail(id)');
   assert.match(grantsGovDetailEnrichment, /const SOURCE_URL = "https:\/\/api\.grants\.gov\/v1\/api\/search2"/);
+  assert.match(grantsGovDetailEnrichment, /function permitsDetailFields\(value: unknown\): boolean/);
+  assert.match(grantsGovDetailEnrichment, /DETAIL_PERMITTED_FIELDS\.every\(\(field\) => permitted\.has\(field\)\)/);
+  assert.match(grantsGovDetailEnrichment, /typeof payload\.data !== "object" \|\| Array\.isArray\(payload\.data\)/);
   assert.ok(lookup >= 0 && guard > lookup, "detail worker must read the exact source authorization fields before its fail-closed guard");
   assert.ok(runInsert > guard, "blocked attempts must not create a running source-run row");
   assert.ok(detailRequest > guard, "publisher detail requests must occur only after authorization");

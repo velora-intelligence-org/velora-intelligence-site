@@ -5,6 +5,12 @@ const SOURCE = "Grants.gov Applicant Search API";
 const SOURCE_URL = "https://api.grants.gov/v1/api/search2";
 const DETAIL_API = "https://api.grants.gov/v1/api/fetchOpportunity";
 const DETAIL_MARKER = "GRANTSGOV_DETAIL_CAPTURED";
+const DETAIL_PERMITTED_FIELDS = [
+  "opportunity_number", "opportunity_title", "agency_name", "applicant_types",
+  "applicant_eligibility", "funding_instruments", "funding_categories",
+  "assistance_listing_numbers", "award_floor", "award_ceiling",
+  "estimated_funding", "response_date", "synopsis_description"
+] as const;
 
 function txt(v: unknown): string {
   if (v == null) return "";
@@ -58,6 +64,11 @@ function safeErrorSummary(e: unknown): string {
   if (e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError")) return "timeout";
   return "unknown_error";
 }
+function permitsDetailFields(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  const permitted = new Set(value.filter((field): field is string => typeof field === "string"));
+  return DETAIL_PERMITTED_FIELDS.every((field) => permitted.has(field));
+}
 async function fetchDetail(id: string) {
   let response: Response;
   try {
@@ -93,13 +104,13 @@ export default {
     let runId: string | null = null;
     try {
       const { data: registry, error: registryError } = await db.from("sector_source_registry")
-        .select("id,enabled,rights_status,health_status")
+        .select("id,enabled,rights_status,health_status,permitted_fields")
         .eq("organization_id", ORG_ID)
         .eq("source_name", SOURCE)
         .eq("source_url", SOURCE_URL)
         .maybeSingle();
       if (registryError) throw registryError;
-      if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy") {
+      if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy" || !permitsDetailFields(registry.permitted_fields)) {
         return Response.json({
           ok: false,
           importer: "Grants.gov detail enrichment",
