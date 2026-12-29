@@ -10,7 +10,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
   const now=new Date().toISOString();
   const {error}=await db.from("velora_source_connector_runs").insert({
     organization_id:"fe577b61-ce5a-4a47-9663-32cf9a19b2d7",
-    source_id:"74766e20-30b4-48e5-9360-f59a970c10c3",
+    source_id:source.id,
     run_kind:"csv_reconcile",
     integration_method:"csv",
     outcome:"blocked",
