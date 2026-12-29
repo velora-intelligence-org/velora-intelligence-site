@@ -307,7 +307,7 @@ REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM service_role;
 -- TRUNCATE bypasses row triggers; shared Edge Functions must not be able to erase payment history.
 REVOKE DELETE,TRUNCATE,TRIGGER ON public.store_orders FROM PUBLIC, anon, authenticated, service_role;
 REVOKE TRUNCATE,TRIGGER ON public.global_revenue_ledger FROM PUBLIC, anon, authenticated, service_role;
-REVOKE TRUNCATE,TRIGGER ON public.store_order_fulfilments FROM PUBLIC, anon, authenticated, service_role;
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER ON public.store_order_fulfilments FROM PUBLIC, anon, authenticated, service_role;
 
 -- The core routine executes as the NOLOGIN verifier role. The public SECURITY DEFINER
 -- wrapper preserves request JWT claims while keeping direct access to the core revoked.
