@@ -342,7 +342,7 @@ check("separate CanadaBuys reconciliation endpoint cannot make a duplicate CSV r
   assert.match(canadaBuysReconcile, /outcome:\s*"blocked"/);
   assert.match(canadaBuysReconcile, /blocked_single_fetch_policy/);
   assert.match(canadaBuysReconcile, /external_fetch_performed:false/);
-  assert.doesNotMatch(canadaBuysReconcile, /\\bfetch\\s*\\(/);
+  assert.doesNotMatch(canadaBuysReconcile, /\bfetch\s*\(/);
   assert.doesNotMatch(canadaBuysReconcile, /outcome:\s*"(?:success|failed)"/);
 });
 
