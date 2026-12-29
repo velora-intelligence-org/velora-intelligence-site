@@ -187,6 +187,8 @@ begin
 end;
 $function$;
 
+drop function if exists public.velora_configure_paystack_webhook_secret(text,text,boolean);
+
 create or replace function public.velora_configure_paystack_webhook_secret(
   p_label text,
   p_provider_key_id text,
