@@ -625,6 +625,18 @@ begin
   from public.store_products p
   where p.id = v_order.product_id;
 
+  insert into public.store_order_fulfilments(
+    order_id, user_id, fulfilment_type, delivery_status, delivery_summary, updated_at
+  ) values (
+    v_order.id,
+    v_order.user_id,
+    case when v_product_type = 'digital' then 'digital' else 'service' end,
+    'not_started',
+    'Payment confirmed by a database-verified signed Paystack webhook. Awaiting manual fulfilment.',
+    now()
+  )
+  on conflict (order_id) do nothing;
+
   return jsonb_build_object(
     'received', true,
     'paid', true,
