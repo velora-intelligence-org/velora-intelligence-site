@@ -324,16 +324,34 @@ SELECT 1 / ((SELECT count(*)=0 FROM public.global_revenue_ledger WHERE store_ord
 
 -- A generic service_role caller cannot promote an order or write a verified receipt.
 SELECT set_config('test.blocked_order_id',:'blocked_order_id',false);
+SELECT set_config('test.paid_order_id',:'modern_order_id',false);
 SET ROLE service_role;
 DO $negative$
 DECLARE
   v_blocked_order_id uuid := current_setting('test.blocked_order_id')::uuid;
+  v_paid_order_id uuid := current_setting('test.paid_order_id')::uuid;
 BEGIN
   BEGIN
     UPDATE public.store_orders SET status='paid' WHERE id=v_blocked_order_id;
     RAISE EXCEPTION 'service_role unexpectedly marked an order paid';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM='service_role unexpectedly marked an order paid' THEN RAISE; END IF;
+  END;
+  BEGIN
+    UPDATE public.store_orders SET amount_kobo=amount_kobo+1 WHERE id=v_paid_order_id;
+    RAISE EXCEPTION 'service_role unexpectedly changed a paid order payment identity';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='service_role unexpectedly changed a paid order payment identity' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO public.store_orders(
+      user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status
+    ) SELECT user_id,product_id,customer_email,amount_kobo,currency_code,
+             'FORGED-'||substr(gen_random_uuid()::text,1,20),'paid'
+      FROM public.store_orders WHERE id=v_paid_order_id;
+    RAISE EXCEPTION 'service_role unexpectedly created an order as paid';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='service_role unexpectedly created an order as paid' THEN RAISE; END IF;
   END;
   BEGIN
     INSERT INTO public.global_revenue_ledger(
