@@ -92,7 +92,6 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
-ALTER FUNCTION public.guard_independent_submission_route_verification() OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.guard_independent_submission_route_verification() FROM PUBLIC,anon,authenticated,service_role;
 
 DROP TRIGGER IF EXISTS guard_job_application_submission_route_verification ON public.job_applications;
