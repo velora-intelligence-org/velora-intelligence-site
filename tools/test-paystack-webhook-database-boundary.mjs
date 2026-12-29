@@ -52,6 +52,9 @@ test("modern Paystack-Signature is the only accepted isolated HMAC format", () =
   assert.match(migration, /signature_timestamp_out_of_window/);
   assert.match(migration, /private\.constant_time_bytea_equal/);
   assert.match(migration, /v_key_id ~ '\^whk_/);
+  assert.match(migration, /provider_key_id text NOT NULL UNIQUE/);
+  assert.match(migration, /v_key_ids\[v_sig_index\]<>v_secret\.provider_key_id/);
+  assert.match(migration, /legacy_state_guard/);
   assert.match(migration, /v_sig_hex ~\* '\^\[0-9a-f\]\{128\}\$'/);
 });
 
@@ -88,6 +91,8 @@ test("owner settings page registers and retires Vault secrets without browser pe
   assert.match(settingsPage, /supabase\.rpc\('velora_register_paystack_webhook_secret'/);
   assert.match(settingsPage, /supabase\.rpc\('velora_retire_paystack_webhook_secret'/);
   assert.match(settingsPage, /whsec_/);
+  assert.match(settingsPage, /providerKeyId/);
+  assert.match(settingsPage, /p_provider_key_id:providerKeyId/);
   assert.match(settingsPage, /document\.getElementById\('secret'\)\.value=''/);
   assert.doesNotMatch(settingsPage, /localStorage|sessionStorage|console\.log/);
   assert.match(revenuePage, /paystack-webhook-settings\.html/);
