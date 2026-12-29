@@ -84,3 +84,51 @@ REVOKE ALL ON FUNCTION public.velora_record_manual_revenue(
 GRANT EXECUTE ON FUNCTION public.velora_record_manual_revenue(
   text,text,numeric,text,text,numeric,date,date,text,text
 ) TO authenticated;
+
+-- Read-only dashboard access is also owner-authenticated; the shared service_role
+-- intentionally has no SELECT privilege on the revenue ledger after PR #220.
+CREATE OR REPLACE FUNCTION public.velora_list_verified_revenue_receipts()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_result jsonb;
+BEGIN
+  IF v_actor IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.organizations o
+    WHERE o.id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+      AND o.owner_id=v_actor
+  ) THEN
+    RAISE EXCEPTION 'Workspace ownership verification failed.' USING ERRCODE='42501';
+  END IF;
+
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id',l.id,'amount',l.amount,'currency_code',l.currency_code,
+        'payment_reference',l.payment_reference,'evidence_url',l.evidence_url,
+        'verified_at',l.verified_at,'title',l.title
+      ) ORDER BY l.verified_at DESC
+    ),
+    '[]'::jsonb
+  )
+  INTO v_result
+  FROM (
+    SELECT id,amount,currency_code,payment_reference,evidence_url,verified_at,title
+    FROM public.global_revenue_ledger
+    WHERE organization_id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+      AND entry_type='receipt' AND status='verified'
+    ORDER BY verified_at DESC
+    LIMIT 100
+  ) l;
+
+  RETURN v_result;
+END;
+$function$;
+
+ALTER FUNCTION public.velora_list_verified_revenue_receipts() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.velora_list_verified_revenue_receipts() FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.velora_list_verified_revenue_receipts() TO authenticated;
