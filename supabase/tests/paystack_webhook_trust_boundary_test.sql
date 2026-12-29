@@ -85,8 +85,9 @@ VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','velora-starter','digital');
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.store_orders TO service_role;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.global_revenue_ledger TO service_role;
 GRANT DELETE,TRUNCATE,TRIGGER ON public.store_orders TO PUBLIC,anon,authenticated,service_role;
-GRANT TRUNCATE,TRIGGER ON public.global_revenue_ledger,
-  public.store_order_fulfilments TO PUBLIC,anon,authenticated,service_role;
+GRANT INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER ON public.store_order_fulfilments
+  TO PUBLIC,anon,authenticated,service_role;
+GRANT TRUNCATE,TRIGGER ON public.global_revenue_ledger TO PUBLIC,anon,authenticated,service_role;
 
 \ir ../migrations/20261229200000_paystack_webhook_trust_boundary_v2.sql
 
@@ -376,7 +377,7 @@ END
 $negative$;
 RESET ROLE;
 
--- Shared service_role must not be able to bypass row guards by truncating payment tables or creating triggers.
+-- Shared API roles must not mutate fulfilment evidence or bypass row guards by truncating payment tables/creating triggers.
 DO $privilege_matrix$
 DECLARE
   v_role text;
@@ -392,7 +393,7 @@ BEGIN
       'public.global_revenue_ledger',
       'public.store_order_fulfilments'
     ] LOOP
-      FOREACH v_privilege IN ARRAY ARRAY['TRUNCATE','TRIGGER'] LOOP
+      FOREACH v_privilege IN ARRAY ARRAY['INSERT','UPDATE','DELETE','TRUNCATE','TRIGGER'] LOOP
         IF has_table_privilege(v_role,v_table,v_privilege) THEN
           RAISE EXCEPTION 'FAIL: % retains % on % after payment-boundary migration',
             v_role,v_privilege,v_table;
