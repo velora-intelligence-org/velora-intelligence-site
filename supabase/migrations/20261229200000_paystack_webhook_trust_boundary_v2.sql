@@ -148,6 +148,9 @@ BEGIN
     RAISE EXCEPTION 'A valid Paystack live webhook signing secret is required.';
   END IF;
 
+  -- Serialize concurrent owner rotations so a losing transaction cannot orphan a Vault secret.
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_secret_name,0));
+
   IF EXISTS (SELECT 1 FROM vault.decrypted_secrets WHERE name=p_secret_name)
      OR EXISTS (SELECT 1 FROM private.paystack_webhook_secret_registry WHERE secret_name=p_secret_name) THEN
     RAISE EXCEPTION 'That Paystack webhook secret name is already registered; rotation requires a new name.';
