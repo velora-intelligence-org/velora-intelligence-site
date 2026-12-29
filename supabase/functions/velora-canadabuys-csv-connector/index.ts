@@ -1,5 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
-import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords } from "./csv-utils.ts";
+import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords, isCanadaBuysClaimDue } from "./csv-utils.ts";
 
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
@@ -46,7 +46,7 @@ async function loadExisting(db:any) {
 
 async function assertSourceRightsAndClaim(db:any) {
   const {data:intake,error:intakeError}=await db.from("velora_global_source_intake")
-    .select("id,organization_id,source_name,source_url,source_kind,access_mode,auth_required,rights_status,automation_allowed,permitted_actions,refresh_interval_minutes,status,consecutive_failures,last_checked_at,next_check_at")
+    .select("id,organization_id,source_name,source_url,source_kind,access_mode,auth_required,rights_status,automation_allowed,permitted_actions,refresh_interval_minutes,status,connector_state,consecutive_failures,last_checked_at,next_check_at")
     .eq("organization_id",ORG_ID).eq("source_name",SOURCE_NAME).eq("source_url",CSV_URL).maybeSingle();
   if(intakeError||!intake)throw new Error("CanadaBuys source-intake authorization record is unavailable.");
   const actions=new Set<string>(Array.isArray(intake.permitted_actions)?intake.permitted_actions:[]);
@@ -75,21 +75,33 @@ async function assertSourceRightsAndClaim(db:any) {
   if(registryHost!=="canadabuys.canada.ca")throw new Error("CanadaBuys registry host does not match the official source.");
 
   const now=Date.now();
-  const nextCheck=intake.next_check_at?Date.parse(intake.next_check_at):Number.NaN;
-  const lastCheck=intake.last_checked_at?Date.parse(intake.last_checked_at):Number.NaN;
-  if((Number.isFinite(nextCheck)&&nextCheck>now)||
-     (Number.isFinite(lastCheck)&&now-lastCheck<refreshMinutes*60_000)){
+  if(!isCanadaBuysClaimDue({connectorState:intake.connector_state,nextCheckAt:intake.next_check_at,
+    lastCheckedAt:intake.last_checked_at,refreshMinutes,nowMs:now})){
     return {due:false,intake,registry,refreshMinutes,sourceId:intake.id};
   }
   const startedAt=new Date(now).toISOString();
-  const nextCheckAt=new Date(now+refreshMinutes*60_000).toISOString();
+  const leaseExpiresAt=new Date(now+30*60_000).toISOString();
+  const scheduledNextCheckAt=new Date(now+refreshMinutes*60_000).toISOString();
   let claim=db.from("velora_global_source_intake").update({
-    last_checked_at:startedAt,next_check_at:nextCheckAt,last_error:null,updated_at:startedAt
+    connector_state:"running",last_checked_at:startedAt,next_check_at:leaseExpiresAt,last_error:null,updated_at:startedAt
   }).eq("id",intake.id).eq("organization_id",ORG_ID);
   claim=claim.or("next_check_at.is.null,next_check_at.lte."+startedAt);
   const {data:claimed,error:claimError}=await claim.select("id").maybeSingle();
   if(claimError||!claimed)return {due:false,intake,registry,refreshMinutes};
-  return {due:true,intake,registry,refreshMinutes,startedAt,nextCheckAt,sourceId:intake.id};
+  return {due:true,intake,registry,refreshMinutes,startedAt,leaseExpiresAt,scheduledNextCheckAt,sourceId:intake.id};
+}
+
+
+async function renewClaim(db:any,claim:any) {
+  const renewedAt=new Date();
+  const nextLease=new Date(renewedAt.getTime()+30*60_000).toISOString();
+  const {data,error}=await db.from("velora_global_source_intake").update({
+    next_check_at:nextLease,updated_at:renewedAt.toISOString()
+  }).eq("id",claim.sourceId).eq("organization_id",ORG_ID)
+    .eq("connector_state","running").eq("next_check_at",claim.leaseExpiresAt)
+    .select("id").maybeSingle();
+  if(error||!data)throw new Error("CanadaBuys claim lease was lost; the worker stopped before further writes.");
+  claim.leaseExpiresAt=nextLease;
 }
 
 async function fetchDataset() {
@@ -148,9 +160,11 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     if(!claim.due)return json({ok:true,dry_run:false,external_fetch_performed:false,outcome:"not_due",
       next_check_at:claim.intake?.next_check_at||null,refresh_interval_minutes:claim.refreshMinutes||null,
       note:"The approved source refresh interval has not elapsed; no external request was made."});
+    await renewClaim(db,claim);
     externalFetchPerformed=true;
     const dataset=await fetchDataset();
     const parsed=parseCanadaBuysCsv(dataset.text);
+    await renewClaim(db,claim);
     const nowMs=Date.now();
     const open=parsed.records.filter(record=>{
       const deadline=parseCanadaBuysDeadline(record.deadline);
@@ -178,6 +192,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     });
     let inserted=0;
     for(let offset=0;offset<rows.length;offset+=100){
+      await renewClaim(db,claim);
       const batch=rows.slice(offset,offset+100);
       const {data,error}=await db.from("sector_opportunities")
         .upsert(batch,{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
@@ -189,6 +204,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     const reconciliation=reconcileExistingRecords(existing,parsed.records,Date.now());
     let updated=0,verifiedOpen=0,verifiedNotOpen=0;
     for(let offset=0;offset<reconciliation.matches.length;offset+=BATCH_SIZE){
+      await renewClaim(db,claim);
       const batch=reconciliation.matches.slice(offset,offset+BATCH_SIZE);
       const {data,error}=await db.rpc("velora_reconcile_canadabuys_records",{
         p_rows:batch,p_http_status:dataset.status,p_content_type:dataset.contentType
@@ -205,15 +221,17 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,inconclusive_records:reconciliation.inconclusive,
       title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,current_status_reconciliation_performed:true,
       external_fetch_count:1,source_rights_preflight:true,source_action_verified:true,licence:LICENCE};
-    const {error:intakeUpdateError}=await db.from("velora_global_source_intake").update({
+    await renewClaim(db,claim);
+    const {data:intakeUpdated,error:intakeUpdateError}=await db.from("velora_global_source_intake").update({
       status:"connected",connector_state:"connected",detected_integration_method:"csv",
       last_success_at:completedAt,last_http_status:dataset.status,last_content_type:dataset.contentType,
       last_probe_bytes:dataset.bytes,last_error:null,consecutive_failures:0,adapter_tested_at:completedAt,
-      last_import_at:completedAt,last_import_count:inserted,next_check_at:claim.nextCheckAt,updated_at:completedAt,
-      adapter_config:{format:"csv",parser:"canadabuys_csv_v2_single_fetch",licence:"Open Government Licence - Canada",
+      last_import_at:completedAt,last_import_count:inserted,next_check_at:claim.scheduledNextCheckAt,updated_at:completedAt
+      ,adapter_config:{format:"csv",parser:"canadabuys_csv_v2_single_fetch",licence:"Open Government Licence - Canada",
         last_reconciliation:metadata}
-    }).eq("id",claim.sourceId).eq("organization_id",ORG_ID);
-    if(intakeUpdateError)throw new Error("Source-intake success state could not be saved: "+intakeUpdateError.message);
+    }).eq("id",claim.sourceId).eq("organization_id",ORG_ID)
+      .eq("connector_state","running").eq("next_check_at",claim.leaseExpiresAt).select("id").maybeSingle();
+    if(intakeUpdateError||!intakeUpdated)throw new Error("Source-intake success state could not be saved because the claim lease was lost or the update failed.");
     const {error:registryUpdateError}=await db.from("sector_source_registry")
       .update({last_checked_at:claim.startedAt,last_success_at:completedAt,updated_at:completedAt}).eq("id",claim.registry.id);
     if(registryUpdateError)throw new Error("Source-registry success state could not be saved: "+registryUpdateError.message);
@@ -240,11 +258,12 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       const retryAfterMinutes=Math.min(1440,15*2**Math.min(failureCount-1,7));
       const failedAt=new Date();
       const retryAt=new Date(failedAt.getTime()+retryAfterMinutes*60_000).toISOString();
-      await db.from("velora_global_source_intake").update({
+      const {data:failedClaim}=await db.from("velora_global_source_intake").update({
         connector_state:"error",last_error:message,consecutive_failures:failureCount,
         last_checked_at:null,next_check_at:retryAt,updated_at:failedAt.toISOString()
-      }).eq("id",claim.sourceId).eq("organization_id",ORG_ID);
-      await db.from("velora_source_connector_runs").insert({
+      }).eq("id",claim.sourceId).eq("organization_id",ORG_ID)
+        .eq("connector_state","running").eq("next_check_at",claim.leaseExpiresAt).select("id").maybeSingle();
+      if(failedClaim)await db.from("velora_source_connector_runs").insert({
         organization_id:ORG_ID,source_id:claim.sourceId,run_kind:"csv_import_reconcile",
         integration_method:"csv",outcome:"error",http_status:null,content_type:null,probe_bytes:null,
         error_message:message,started_at:claim.startedAt||startedAt,completed_at:failedAt.toISOString(),
