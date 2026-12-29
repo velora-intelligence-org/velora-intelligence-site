@@ -84,7 +84,8 @@ VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','velora-starter','digital');
 -- migration removes real bypasses rather than passing on an unprivileged fixture.
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.store_orders TO service_role;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.global_revenue_ledger TO service_role;
-GRANT TRUNCATE,TRIGGER ON public.store_orders,public.global_revenue_ledger,
+GRANT DELETE,TRUNCATE,TRIGGER ON public.store_orders TO PUBLIC,anon,authenticated,service_role;
+GRANT TRUNCATE,TRIGGER ON public.global_revenue_ledger,
   public.store_order_fulfilments TO PUBLIC,anon,authenticated,service_role;
 
 \ir ../migrations/20261229200000_paystack_webhook_trust_boundary_v2.sql
@@ -353,6 +354,9 @@ DECLARE
   v_privilege text;
 BEGIN
   FOREACH v_role IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    IF has_table_privilege(v_role,'public.store_orders','DELETE') THEN
+      RAISE EXCEPTION 'FAIL: % retains DELETE on store_orders after payment-boundary migration',v_role;
+    END IF;
     FOREACH v_table IN ARRAY ARRAY[
       'public.store_orders',
       'public.global_revenue_ledger',
