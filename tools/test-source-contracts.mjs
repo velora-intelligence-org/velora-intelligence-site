@@ -153,7 +153,7 @@ check("Paystack initialization and verification allow the deployed origins", () 
     assert.match(source, /corsHeadersFor\(req\)/);
     assert.match(source, /Origin not allowed/);
   }
-  assert.match(paystackInit, /requestOrigin === "https:\/\/odorhenry002\.github\.io" \? "\/velora-intelligence-site" : ""/);
+  assert.doesNotMatch(paystackInit, /odorhenry002\.github\.io|velora-intelligence-site\.netlify\.app/);
   assert.match(paystackInit, /callback_url:\s*origin\s*\+\s*"\/payment-return\.html"/);
 });
 
