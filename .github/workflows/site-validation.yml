@@ -129,6 +129,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Check restored opportunity worker source-rights contracts
         run: node tools/test-deployed-opportunity-worker-parity.mjs
+      - name: Check restored worker upstream error redaction
+        run: node tools/test-restored-worker-error-redaction.mjs
       - name: Test bounded South Africa eTenders HTTP retry behavior
         run: deno test --no-check supabase/functions/_shared/ocds-fetch.test.ts
       - name: Test scheduled source-rights preflight contracts
