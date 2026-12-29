@@ -57,3 +57,28 @@ test("Gemini CV fallback is disabled unless the explicit opt-in is exactly true"
  assert.match(source,/shouldUseGeminiCvFallback/);
  assert.match(routing,/return value === "true"/);
 });
+
+test("prepared drafts continue to automated checks; human intervention is limited to genuine exceptions",()=>{
+ const nextAction="Continue automated eligibility, source-freshness, official-route and provider-permission checks. Escalate only missing candidate facts, legally required declarations or signatures, contracts or spending, provider-required human steps, or genuine exceptions. This preparation worker does not submit.";
+ assert.ok(source.includes(`next_action: "${nextAction}"`),"scheduled preparer next_action must route into automated checks");
+ const manual=readFileSync(new URL("../supabase/functions/velora-application-preparer/index.ts",import.meta.url),"utf8");
+ assert.ok(manual.includes(nextAction),"manual preparation endpoint must not reinstate routine review as a gate");
+ assert.doesNotMatch(source,/Review the draft, verify the listing is still open and confirm all eligibility facts/);
+ assert.doesNotMatch(manual,/Review every CV fact and employer requirement/);
+ assert.doesNotMatch(source,/ORG_ID|OWNER_ID|fe577b61-ce5a-4a47-9663-32cf9a19b2d7|b07f388c-71a4-42d4-9656-71167f21a8fc|HENRY/);
+ assert.match(source,/job\.organization_id/);
+ assert.match(source,/app\.created_by/);
+ assert.match(source,/organization_members/);
+ assert.match(source,/auto_prepare_enabled/);
+ assert.match(source,/OWNER_DISABLED_PREPARATION/);
+ const deferredQueueTransitions=source.match(/status: "queued",\s*available_at: "2099-12-31T23:59:59\.000Z"/g)||[];
+ assert.equal(deferredQueueTransitions.length,2,"source-verification and owner-opt-out deferrals must release the claim back to queued");
+ const noJobsIndex=source.indexOf("if (claimed.length === 0)");
+ const providerCheckIndex=source.indexOf("if (!groqKey && !geminiKey)");
+ assert.ok(noJobsIndex>=0 && providerCheckIndex>noJobsIndex,"empty queues must return successfully before provider configuration is required");
+ assert.match(source,/NO_AI_PROVIDER_CONFIGURED/);
+ assert.match(source,/released: claimed\.length/);
+
+
+
+});

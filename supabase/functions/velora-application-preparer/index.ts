@@ -187,7 +187,7 @@ Deno.serve(async (req) => {
         tailored_cv_draft: tailoredCv,
         application_draft: output,
         status: "Ready for review",
-        next_action: "Review every CV fact and employer requirement, confirm the vacancy is open, then submit through the original platform if permitted.",
+        next_action: "Continue automated eligibility, source-freshness, official-route and provider-permission checks. Escalate only missing candidate facts, legally required declarations or signatures, contracts or spending, provider-required human steps, or genuine exceptions. This preparation worker does not submit.",
         updated_at: new Date().toISOString(),
       }).eq("id", id).eq("organization_id", organizationId).eq("created_by", userId);
       if (saveError) throw new Error("Draft generated but could not be saved: " + saveError.message);
@@ -208,10 +208,9 @@ Deno.serve(async (req) => {
         const shortMessage = section(output, "Short application message");
         const emailBody = shortMessage || cover;
         if (tailoredCv.length >= 250 && emailBody.length >= 80) {
-          const { error: routeUpdateError } = await supabase.from("job_applications")
-            .update({ application_route: "Official email", updated_at: new Date().toISOString() })
-            .eq("id", id).eq("organization_id", organizationId).eq("created_by", userId);
-          if (routeUpdateError) throw new Error("Draft saved, but verified email route could not be recorded: " + routeUpdateError.message);
+          // Keep application_route and provider attestations server-controlled.
+          // The action request carries the verified email destination and its
+          // evidence; do not mutate the protected application classification here.
           const idempotencyKey = "job-application-email-v1:" + id;
           const { error: queueError } = await supabase.from("velora_action_requests").upsert({
             organization_id: organizationId,

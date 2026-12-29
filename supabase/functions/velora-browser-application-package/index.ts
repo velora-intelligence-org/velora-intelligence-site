@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
   if (!uuid.test(organizationId) || !uuid.test(applicationId)) return reply({ error: "Valid workspace and application IDs are required." }, 400, origin);
 
   const { data: app, error: appError } = await db.from("job_applications")
-    .select("id,organization_id,created_by,role_title,organisation,country,source_url,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,supporting_document_ids,status,cv_document_id,tailored_cv_draft,cover_letter_draft,application_draft")
+    .select("id,organization_id,created_by,role_title,organisation,country,source_url,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,adapter_verified,supporting_document_ids,status,cv_document_id,tailored_cv_draft,cover_letter_draft,application_draft")
     .eq("id", applicationId).eq("organization_id", organizationId).maybeSingle();
   if (appError || !app) return reply({ error: "Application not found or access denied." }, 404, origin);
   if (app.created_by !== authData.user.id) return reply({ error: "Only the application owner can export this package." }, 403, origin);
@@ -111,9 +111,29 @@ Deno.serve(async (req: Request) => {
       !app.application_draft || String(app.application_draft).trim().length < 250) {
     return reply({ error: "The linked CV, tailored CV, cover letter and application answers must all be complete." }, 409, origin);
   }
+  // Never export a CV or supporting documents to an opportunity/source URL.
+  // Only a trusted, explicitly verified application route may receive a package.
+  if (app.submission_route_verified !== true || !String(app.verified_submission_url || "").trim()) {
+    return reply({ error: "A trusted verified official application route is required before exporting personal application documents." }, 409, origin);
+  }
+
+  // Re-check append-only route, adapter and provider-permission evidence immediately
+  // before releasing private documents. A revocation after queue claim must stop release.
+  const { data: providerEvidenceActive, error: providerEvidenceError } = await db.rpc("velora_check_provider_attestations", {
+    p_subject_type: "job_application",
+    p_subject_id: app.id,
+    p_organization_id: app.organization_id,
+    p_owner_id: app.created_by,
+    p_provider_key: app.portal_provider,
+    p_exact_url: app.verified_submission_url,
+    p_require_permission: true
+  });
+  if (providerEvidenceError || providerEvidenceActive !== true) {
+    return reply({ error: "Private document release is blocked: current append-only provider attestations are missing, expired, mismatched or revoked." }, 409, origin);
+  }
   let target: URL;
-  try { target = new URL(String(app.verified_submission_url || app.source_url || "")); } catch { return reply({ error: "The official application URL is missing or invalid." }, 422, origin); }
-  if (target.protocol !== "https:" || target.username || target.password) return reply({ error: "Only credential-free HTTPS application URLs are accepted." }, 422, origin);
+  try { target = new URL(String(app.verified_submission_url)); } catch { return reply({ error: "The verified official application URL is missing or invalid." }, 422, origin); }
+  if (target.protocol !== "https:" || target.username || target.password) return reply({ error: "Only credential-free HTTPS verified application URLs are accepted." }, 422, origin);
 
   const { data: doc, error: docError } = await db.from("application_documents")
     .select("id,user_id,document_type,title,storage_path,mime_type,file_size_bytes")
@@ -171,6 +191,16 @@ Deno.serve(async (req: Request) => {
   try {
     const pdf = await makePdf(String(app.tailored_cv_draft));
     const role = String(app.role_title || "Application").replace(/[^a-z0-9._ -]/gi, " ").trim().replace(/\s+/g, "_").slice(0, 70) || "Application";
+    // Last possible recheck after private files and the PDF are prepared, immediately
+    // before returning any document bytes to the browser worker.
+    const {data:releaseStillAuthorized,error:releaseCheckError}=await db.rpc("velora_check_provider_attestations",{
+      p_subject_type:"job_application",p_subject_id:app.id,p_organization_id:app.organization_id,
+      p_owner_id:app.created_by,p_provider_key:app.portal_provider,p_exact_url:app.verified_submission_url,
+      p_require_permission:true
+    });
+    if(releaseCheckError||releaseStillAuthorized!==true){
+      return reply({error:"Private document release was cancelled because provider attestations changed during package preparation."},409,origin);
+    }
     return reply({
       applicationId: app.id,
       sourceUrl: target.toString(),

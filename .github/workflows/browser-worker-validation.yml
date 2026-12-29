@@ -48,8 +48,8 @@ jobs:
           assert.match(agent,/pkg\.autoSubmitAllowed\s*===\s*true/);
           assert.match(submit,/pkg\.autoSubmitAllowed\s*!==\s*true/);
           assert.match(submit,/VELORA_LOCK_SUBMISSION_ATTEMPT/);
-          assert.match(queue,/permissionIsExplicit/);
-          assert.match(queue,/adapterPassed/);
+          assert.match(queue,/applicationPackage.autoSubmitAllowed=false/);
+          assert.match(queue,/applicationPackage.routeMode="fill_and_human_review"/);
           assert.match(queue,/confirmation_phrase/);
           assert.match(queue,/receiptUrl\.protocol!==\"https:\"/);
           console.log('Browser worker safety contracts passed.');

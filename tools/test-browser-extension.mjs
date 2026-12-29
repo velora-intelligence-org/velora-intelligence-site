@@ -98,10 +98,18 @@ test("durable browser queue uses authenticated atomic claims and worker leases",
 test("browser execution requires a verified official HTTPS route and a prepared application", () => {
   assert.match(queueMigration, /submission_route_verified=true/);
   assert.match(queueMigration, /status='Ready for review'/);
-  assert.match(queueEndpoint, /permissionIsExplicit/);
-  assert.match(queueEndpoint, /adapterPassed/);
-  assert.match(consolePage, /Save and verify this official route/);
+  assert.match(queueEndpoint, /applicationPackage.autoSubmitAllowed=false/);
+  assert.match(queueEndpoint, /applicationPackage.routeMode="fill_and_human_review"/);
+  assert.match(consolePage, /Trusted route verification unavailable/);
+  assert.match(consolePage, /trusted server-side verification/);
+  assert.doesNotMatch(consolePage, /submission_route_verified\s*:\s*true|verified_submission_url\s*:\s*parsed\.href|portal_provider\s*:\s*provider\.value/);
   assert.match(consolePage, /https:/);
+});
+test("application package refuses to export personal documents to an unverified source URL", () => {
+  assert.match(packageEndpoint, /app\.submission_route_verified !== true/);
+  assert.match(packageEndpoint, /trusted verified official application route is required/);
+  assert.match(packageEndpoint, /new URL\(String\(app\.verified_submission_url\)\)/);
+  assert.doesNotMatch(packageEndpoint, /app\.verified_submission_url \|\| app\.source_url/);
 });
 test("application package includes private user-owned supporting documents", () => {
   assert.match(packageEndpoint, /supporting_document_ids/);
@@ -151,6 +159,20 @@ test("unified submission cases normalize jobs, grants, tenders, freelance and su
  assert.match(hub, /Freelance/);
  assert.match(hub, /Suppliers/);
  assert.match(hub, /VELORA_EXPORT_APPLICATION_TO_EXTENSION/);
+});
+
+test("owner-facing submission UIs cannot mint protected provider attestations", () => {
+  const hub = read("submission-hub.html");
+  assert.match(hub, /Save draft/);
+  assert.match(hub, /Route and provider authorization remain unverified/);
+  assert.ok(hub.includes('status:"draft"'));
+  for (const forbidden of ["verified_submission_url:u.href", "submission_route_verified:true", "portal_provider:provider.value", "adapter_verification_evidence:{}"]) {
+    assert.ok(!hub.includes(forbidden), "submission hub must not write " + forbidden);
+  }
+  assert.match(consolePage, /Trusted route verification unavailable/);
+  for (const forbidden of ["submission_route_verified:true", "verified_submission_url:parsed.href", "portal_provider:provider.value"]) {
+    assert.ok(!consolePage.includes(forbidden), "browser console must not write " + forbidden);
+  }
 });
 
 test("one-time submission lock is persistent per application and cannot be cleared with the package", () => {
@@ -208,4 +230,26 @@ test("queue refuses to open an application without a verified official HTTPS sub
   assert.match(queueEndpoint, /submission_route_verified/);
   assert.match(queueEndpoint, /verified official HTTPS submission route/);
   assert.match(queueEndpoint, /lease_released:true/);
+});
+
+test("browser queue fails closed to human review until provider authorization is independently verifiable", () => {
+  assert.match(queueEndpoint, /velora_check_provider_attestations/);
+  assert.match(queueEndpoint, /applicationPackage\.autoSubmitAllowed=false/);
+  assert.match(queueEndpoint, /applicationPackage\.autoSubmitPermission=null/);
+  assert.match(queueEndpoint, /applicationPackage\.routeMode="fill_and_human_review"/);
+  assert.doesNotMatch(queueEndpoint, /const permission=evidence\.automation_permission/);
+  assert.match(queueEndpoint, /if\(blockError\).*lease_released:false/s);
+});;
+
+
+test("submission agent queue allows the canonical production Vercel origin", () => {
+ const endpoint = read("supabase/functions/velora-submission-agent-queue/index.ts");
+ assert.ok(endpoint.includes('"https://velora-intelligence-site.vercel.app"'));
+ assert.ok(endpoint.includes("if(origin&&!allowedOrigins.has(origin))"));
+});
+
+
+test("browser queue allows only the registered Velora extension origin", () => {
+ assert.ok(queueEndpoint.includes('"chrome-extension://ddpfghmbngclefjkmgfbpbogjmoipceg"'));
+ assert.ok(queueEndpoint.includes("if(origin&&!origins.has(origin))"));
 });

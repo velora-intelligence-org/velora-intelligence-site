@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-const allowedOrigins=new Set(["https://odorhenry002.github.io","https://velora-intelligence-site.netlify.app"]);
+const allowedOrigins=new Set(["https://odorhenry002.github.io","https://velora-intelligence-site.netlify.app","https://velora-intelligence-site.vercel.app"]);
 const cors=(origin:string)=>({"Access-Control-Allow-Origin":allowedOrigins.has(origin)?origin:"https://odorhenry002.github.io","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Vary":"Origin"});
 const reply=(data:unknown,status=200,origin="")=>new Response(JSON.stringify(data),{status,headers:cors(origin)});
 const env=(key:string)=>Deno.env.get(key)||"";
@@ -36,6 +36,23 @@ Deno.serve(async(req:Request)=>{
   if(!ref?.entity_id)return reply({error:"Claimed task has no normalized case reference",job_id:job.id},500,origin);
   const {data:c,error:caseError}=await db.from("velora_submission_cases").select("*").eq("id",ref.entity_id).eq("created_by",who.user.id).maybeSingle();
   if(caseError||!c)return reply({error:"Submission case is unavailable"},404,origin);
+  // Re-check append-only route and adapter provenance immediately before
+  // releasing private documents to the submission browser worker.
+  const {data:providerEvidenceActive,error:providerEvidenceError}=await db.rpc("velora_check_provider_attestations",{
+   p_subject_type:"submission_case",p_subject_id:c.id,p_organization_id:c.organization_id,
+   p_owner_id:who.user.id,p_provider_key:c.portal_provider,p_exact_url:c.verified_submission_url,
+   p_require_permission:false
+  });
+  if(providerEvidenceError||providerEvidenceActive!==true){
+   const {error:blockError}=await db.rpc("velora_report_submission_task",{
+    p_job_id:job.id,p_worker_id:worker,p_outcome:"blocked",
+    p_report:{reason:"Append-only route or adapter attestations are missing, expired, mismatched or revoked. No private documents were released.",stage:"append_only_provider_attestation_revalidation"}
+   });
+   if(blockError)return reply({error:"Provider attestation revalidation failed and the lease could not be safely released.",job_id:job.id,lease_released:false},500,origin);
+   return reply({error:"Submission case is blocked: append-only route and adapter attestations are not currently valid.",job_id:job.id,lease_released:true},409,origin);
+  }
+  const {data:profile}=await db.from("application_profiles")
+   .select("full_name,email,phone,location").eq("user_id",who.user.id).maybeSingle();
   const ids=[...(c.cv_document_id?[c.cv_document_id]:[]),...(c.supporting_document_ids||[])].filter((x:string,i:number,a:string[])=>a.indexOf(x)===i).slice(0,5);
   let docs:any[]=[];
   if(ids.length){
@@ -62,6 +79,19 @@ Deno.serve(async(req:Request)=>{
    portalProvider:c.portal_provider||"generic",portalAdapterVersion:c.portal_adapter_version||"",adapterVerified:c.adapter_verified===true,
    autoSubmitAllowed:false,routeMode:"fill_and_review",note:"Normalized application package. No submission has been made."
   };
+  const {data:releaseStillAuthorized,error:releaseCheckError}=await db.rpc("velora_check_provider_attestations",{
+   p_subject_type:"submission_case",p_subject_id:c.id,p_organization_id:c.organization_id,
+   p_owner_id:who.user.id,p_provider_key:c.portal_provider,p_exact_url:c.verified_submission_url,
+   p_require_permission:false
+  });
+  if(releaseCheckError||releaseStillAuthorized!==true){
+   const {error:blockError}=await db.rpc("velora_report_submission_task",{
+    p_job_id:job.id,p_worker_id:worker,p_outcome:"blocked",
+    p_report:{reason:"Provider route or adapter attestation was revoked or expired during document preparation; no package was released.",stage:"final_document_release_revalidation"}
+   });
+   if(blockError)return reply({error:"Final provider attestation check failed and the task lease could not be safely released.",job_id:job.id,lease_released:false},500,origin);
+   return reply({error:"Submission document release was cancelled because provider attestations changed during package preparation.",job_id:job.id,lease_released:true},409,origin);
+  }
   return reply({ok:true,claimed:true,job_id:job.id,worker_id:worker,package:pkg},200,origin);
  }
  if(action==="heartbeat"){
