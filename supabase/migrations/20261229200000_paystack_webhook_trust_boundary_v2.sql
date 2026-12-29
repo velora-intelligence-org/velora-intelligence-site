@@ -51,7 +51,8 @@ FROM vault.decrypted_secrets AS d
 JOIN private.paystack_webhook_secret_registry AS r
   ON r.secret_name=d.name
 WHERE r.active=true
-  AND ((r.secret_name IN ('VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT') AND left(d.decrypted_secret,6)='whsec_') OR (r.secret_name='VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY' AND left(d.decrypted_secret,8)='sk_live_'));
+  AND r.secret_name IN ('VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT')
+  AND left(d.decrypted_secret,6)='whsec_';
 
 ALTER VIEW private.velora_paystack_live_webhook_secrets OWNER TO postgres;
 REVOKE ALL ON private.velora_paystack_live_webhook_secrets FROM PUBLIC, anon, authenticated, service_role;
@@ -117,16 +118,13 @@ BEGIN
   IF p_secret_name NOT IN (
     'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET',
     'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD',
-    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT',
-    'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY'
+    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT'
   ) THEN
     RAISE EXCEPTION 'Unsupported Paystack live webhook secret name.';
   END IF;
 
-  IF p_secret IS NULL OR length(p_secret)<30 OR p_secret ~ '\s'
-     OR (p_secret_name='VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY' AND left(p_secret,8)<>'sk_live_')
-     OR (p_secret_name<>'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY' AND left(p_secret,6)<>'whsec_') THEN
-    RAISE EXCEPTION 'The secret prefix does not match the registered Paystack live secret type.';
+  IF p_secret IS NULL OR length(p_secret)<30 OR left(p_secret,6)<>'whsec_' OR p_secret ~ '\s' THEN
+    RAISE EXCEPTION 'A valid Paystack live webhook signing secret is required.';
   END IF;
 
   IF EXISTS (SELECT 1 FROM vault.decrypted_secrets WHERE name=p_secret_name)
@@ -166,8 +164,7 @@ BEGIN
   IF p_secret_name NOT IN (
     'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET',
     'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD',
-    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT',
-    'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY'
+    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT'
   ) THEN
     RAISE EXCEPTION 'Unsupported Paystack live webhook secret name.';
   END IF;
@@ -273,8 +270,7 @@ REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM service_role;
 -- wrapper preserves request JWT claims while keeping direct access to the core revoked.
 CREATE OR REPLACE FUNCTION private.velora_process_paystack_webhook_core(
   p_raw_body_base64 text,
-  p_signature text,
-  p_legacy_signature text DEFAULT NULL
+  p_signature text
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -319,9 +315,7 @@ BEGIN
     RETURN jsonb_build_object('ok',false,'http_status',403,'code','service_role_required');
   END IF;
 
-  IF p_raw_body_base64 IS NULL OR length(p_raw_body_base64)>200000
-     OR coalesce(length(p_signature),0)>4096 OR coalesce(length(p_legacy_signature),0)>256
-     OR (coalesce(p_signature,'')='' AND coalesce(p_legacy_signature,'')='') THEN
+  IF p_raw_body_base64 IS NULL OR length(p_raw_body_base64)>200000 OR p_signature IS NULL OR length(p_signature)>4096 THEN
     RETURN jsonb_build_object('ok',false,'http_status',400,'code','invalid_webhook_input');
   END IF;
 
@@ -335,45 +329,37 @@ BEGIN
     RETURN jsonb_build_object('ok',false,'http_status',400,'code','invalid_raw_json');
   END;
 
-  IF coalesce(p_signature,'')<>'' THEN
-    FOR v_part IN
-      SELECT btrim(part) FROM regexp_split_to_table(p_signature,',') AS parts(part)
-    LOOP
-      v_equal:=strpos(v_part,'=');
-      IF v_equal<2 THEN CONTINUE; END IF;
-      v_key:=btrim(substr(v_part,1,v_equal-1));
-      v_value:=btrim(substr(v_part,v_equal+1));
-      IF v_key='t' THEN
-        IF v_timestamp_text IS NOT NULL OR v_value !~ '^[0-9]{10,}$' THEN
-          RETURN jsonb_build_object('ok',false,'http_status',401,'code','invalid_signature_header');
-        END IF;
-        v_timestamp_text:=v_value;
-      ELSIF v_key='v1' THEN
-        v_colon:=strpos(v_value,':');
-        IF v_colon>1 THEN
-          v_key_id:=substr(v_value,1,v_colon-1);
-          v_sig_hex:=substr(v_value,v_colon+1);
-          IF v_key_id ~ '^whk_[A-Za-z0-9_-]+$' AND v_sig_hex ~* '^[0-9a-f]{128}$' THEN
-            v_signatures:=array_append(v_signatures,v_sig_hex);
-          END IF;
+  FOR v_part IN
+    SELECT btrim(part) FROM regexp_split_to_table(p_signature,',') AS parts(part)
+  LOOP
+    v_equal:=strpos(v_part,'=');
+    IF v_equal<2 THEN CONTINUE; END IF;
+    v_key:=btrim(substr(v_part,1,v_equal-1));
+    v_value:=btrim(substr(v_part,v_equal+1));
+    IF v_key='t' THEN
+      IF v_timestamp_text IS NOT NULL OR v_value !~ '^[0-9]{10,}$' THEN
+        RETURN jsonb_build_object('ok',false,'http_status',401,'code','invalid_signature_header');
+      END IF;
+      v_timestamp_text:=v_value;
+    ELSIF v_key='v1' THEN
+      v_colon:=strpos(v_value,':');
+      IF v_colon>1 THEN
+        v_key_id:=substr(v_value,1,v_colon-1);
+        v_sig_hex:=substr(v_value,v_colon+1);
+        IF v_key_id ~ '^whk_[A-Za-z0-9_-]+$' AND v_sig_hex ~* '^[0-9a-f]{128}$' THEN
+          v_signatures:=array_append(v_signatures,v_sig_hex);
         END IF;
       END IF;
-    END LOOP;
-  END IF;
-  IF p_legacy_signature IS NOT NULL AND p_legacy_signature !~* '^[0-9a-f]{128}$' THEN
-    RETURN jsonb_build_object('ok',false,'http_status',401,'code','invalid_legacy_signature');
-  END IF;
-  IF cardinality(v_signatures)=0 AND p_legacy_signature IS NULL THEN
+    END IF;
+  END LOOP;
+
+  IF v_timestamp_text IS NULL OR cardinality(v_signatures)=0 THEN
     RETURN jsonb_build_object('ok',false,'http_status',401,'code','signature_missing');
   END IF;
-  IF cardinality(v_signatures)>0 THEN
-    IF v_timestamp_text IS NULL THEN
-      RETURN jsonb_build_object('ok',false,'http_status',401,'code','signature_timestamp_missing');
-    END IF;
-    v_timestamp:=v_timestamp_text::bigint;
-    IF abs(extract(epoch FROM clock_timestamp())::bigint-v_timestamp)>300 THEN
-      RETURN jsonb_build_object('ok',false,'http_status',401,'code','signature_timestamp_out_of_window');
-    END IF;
+
+  v_timestamp:=v_timestamp_text::bigint;
+  IF abs(extract(epoch FROM clock_timestamp())::bigint-v_timestamp)>300 THEN
+    RETURN jsonb_build_object('ok',false,'http_status',401,'code','signature_timestamp_out_of_window');
   END IF;
 
   SELECT count(*) INTO v_secret_count
@@ -385,20 +371,18 @@ BEGIN
   FOR v_secret IN
     SELECT decrypted_secret FROM private.velora_paystack_live_webhook_secrets
   LOOP
-    IF left(v_secret,6)='whsec_' AND cardinality(v_signatures)>0 THEN
-      v_expected:=extensions.hmac(convert_to(v_timestamp_text||'.','UTF8')||v_raw_body,convert_to(v_secret,'UTF8'),'sha512');
-      FOREACH v_sig_hex IN ARRAY v_signatures LOOP
-        v_received:=decode(lower(v_sig_hex),'hex');
-        IF private.constant_time_bytea_equal(v_expected,v_received) THEN
-          v_signature_valid:=true;
-          EXIT;
-        END IF;
-      END LOOP;
-    ELSIF left(v_secret,8)='sk_live_' AND p_legacy_signature IS NOT NULL THEN
-      v_expected:=extensions.hmac(v_raw_body,convert_to(v_secret,'UTF8'),'sha512');
-      v_received:=decode(lower(p_legacy_signature),'hex');
-      v_signature_valid:=private.constant_time_bytea_equal(v_expected,v_received);
-    END IF;
+    v_expected:=extensions.hmac(
+      convert_to(v_timestamp_text||'.','UTF8')||v_raw_body,
+      convert_to(v_secret,'UTF8'),
+      'sha512'
+    );
+    FOREACH v_sig_hex IN ARRAY v_signatures LOOP
+      v_received:=decode(lower(v_sig_hex),'hex');
+      IF private.constant_time_bytea_equal(v_expected,v_received) THEN
+        v_signature_valid:=true;
+        EXIT;
+      END IF;
+    END LOOP;
     IF v_signature_valid THEN EXIT; END IF;
   END LOOP;
 
@@ -587,7 +571,7 @@ BEGIN
 END;
 $function$;
 
-ALTER FUNCTION private.velora_process_paystack_webhook_core(text,text,text) OWNER TO velora_paystack_verifier;
+ALTER FUNCTION private.velora_process_paystack_webhook_core(text,text) OWNER TO velora_paystack_verifier;
 REVOKE CREATE ON SCHEMA private FROM velora_paystack_verifier;
 
 GRANT SELECT ON public.store_orders,public.store_products,public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
@@ -596,24 +580,23 @@ GRANT INSERT ON public.global_revenue_ledger,public.store_order_fulfilments TO v
 GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text) TO velora_paystack_verifier;
 GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO velora_paystack_verifier;
 
-REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text,text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text,text) FROM service_role;
 
 CREATE OR REPLACE FUNCTION public.velora_process_paystack_webhook(
   p_raw_body_base64 text,
-  p_signature text,
-  p_legacy_signature text DEFAULT NULL
+  p_signature text
 )
 RETURNS jsonb
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path=''
 AS $function$
-  SELECT private.velora_process_paystack_webhook_core(p_raw_body_base64,p_signature,p_legacy_signature);
+  SELECT private.velora_process_paystack_webhook_core(p_raw_body_base64,p_signature);
 $function$;
 
-REVOKE ALL ON FUNCTION public.velora_process_paystack_webhook(text,text,text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.velora_process_paystack_webhook(text,text,text) TO service_role;
+REVOKE ALL ON FUNCTION public.velora_process_paystack_webhook(text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.velora_process_paystack_webhook(text,text) TO service_role;
 
 -- Only the database verifier role can write verified receipts or mark orders paid.
 REVOKE UPDATE ON public.store_orders FROM authenticated;
