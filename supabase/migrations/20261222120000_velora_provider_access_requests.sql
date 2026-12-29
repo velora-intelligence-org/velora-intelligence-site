@@ -32,7 +32,10 @@ create table if not exists public.velora_provider_access_requests (
   constraint velora_provider_access_requests_response_check check (response_status in ('not_requested','pending','approved','rejected','more_information','not_eligible')),
   constraint velora_provider_access_requests_urls_check check (official_request_url like 'https://%' and (developer_docs_url is null or developer_docs_url like 'https://%')),
   constraint velora_provider_access_requests_metadata_check check (jsonb_typeof(metadata)='object' and jsonb_typeof(provider_requirements)='object'),
-  constraint velora_provider_access_requests_vault_ref_check check (credential_secret_ref is null or credential_secret_ref ~ '^vault:[A-Za-z0-9_.-]{1,120}  constraint velora_provider_access_requests_approval_check check (
+  constraint velora_provider_access_requests_vault_ref_check check (
+    credential_secret_ref is null or credential_secret_ref ~ '^vault:[A-Za-z0-9_.-]{1,120}$'
+  ),
+  constraint velora_provider_access_requests_approval_check check (
     status not in ('approved_to_submit','submitted_by_owner','awaiting_response','approved','rejected')
     or (owner_approved_by is not null and owner_approved_at is not null)
   ),
