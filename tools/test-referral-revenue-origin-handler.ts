@@ -128,3 +128,22 @@ Deno.test("owner with matching workspace passes both authorization checks", asyn
     if (response.status !== 400) throw new Error(`Expected authorized request to reach action validation (400), got ${response.status}`);
   });
 });
+
+Deno.test("dashboard withholds every receipt until trusted verifier evidence exists", async () => {
+  await withMockedSupabase("b07f388c-71a4-42d4-9656-71167f21a8fc", "b07f388c-71a4-42d4-9656-71167f21a8fc", async () => {
+    const response = await handleRequest(new Request("https://edge.test", {
+      method: "POST",
+      headers: { Origin: allowedOrigins[2], Authorization: "Bearer test-owner-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "dashboard" }),
+    }));
+    if (response.status !== 200) throw new Error(`Expected dashboard 200, got ${response.status}`);
+    const payload = await response.json();
+    if (payload.totals?.verified_receipts !== 0) throw new Error("Dashboard must not count untrusted verified-status ledger rows");
+    if (!Array.isArray(payload.verified_receipts) || payload.verified_receipts.length !== 0) {
+      throw new Error("Dashboard must withhold receipt rows until a trusted verifier exists");
+    }
+    if (payload.receipt_verification_status !== "withheld_pending_trusted_verifier") {
+      throw new Error("Dashboard must disclose that receipt verification is withheld");
+    }
+  });
+});
