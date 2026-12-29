@@ -209,6 +209,13 @@ CREATE TRIGGER guard_store_order_paid_transition
 BEFORE INSERT OR UPDATE ON public.store_orders
 FOR EACH ROW EXECUTE FUNCTION public.guard_store_order_paid_transition();
 
+DROP TRIGGER IF EXISTS guard_global_revenue_verification ON public.global_revenue_ledger;
+CREATE TRIGGER guard_global_revenue_verification
+BEFORE INSERT OR UPDATE ON public.global_revenue_ledger
+FOR EACH ROW EXECUTE FUNCTION public.guard_global_revenue_verification();
+
+REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM service_role;
+
 CREATE OR REPLACE FUNCTION public.guard_global_revenue_verification()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -460,6 +467,8 @@ BEGIN
         AND l.payment_reference=v_reference
         AND l.amount=(v_amount_minor::numeric/100)
         AND l.currency_code=v_currency
+        AND pg_input_is_valid(l.evidence_notes,'jsonb')
+        AND (l.evidence_notes::jsonb->>'transaction_id')=v_transaction_id
     ) THEN
       INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
       VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'duplicate','order_already_reconciled',now())
@@ -530,6 +539,8 @@ BEGIN
       AND l.payment_reference=v_reference
       AND l.amount=(v_amount_minor::numeric/100)
       AND l.currency_code=v_currency
+      AND pg_input_is_valid(l.evidence_notes,'jsonb')
+      AND (l.evidence_notes::jsonb->>'transaction_id')=v_transaction_id
   ) THEN
     RAISE EXCEPTION 'Verified Paystack receipt could not be reconciled to the store order.';
   END IF;
