@@ -22,6 +22,12 @@ assert.ok(connector.indexOf("assertSourceRightsAndClaim(db)")<connector.indexOf(
 assert.equal((connector.match(/await fetch\(/g)||[]).length,1,
   "daily CanadaBuys adapter must perform exactly one external fetch");
 assert.match(connector,/external_fetch_count:1/);
+assert.match(connector,/last_checked_at:null,next_check_at:retryAt/,
+  "a failed daily run must clear the attempt timestamp and schedule a bounded retry");
+assert.match(connector,/retryAfterMinutes=Math\.min\(1440,15\*2\*\*Math\.min\(failureCount-1,7\)\)/,
+  "failure retries must use bounded exponential backoff capped at 24 hours");
+assert.match(connector,/retry_after_minutes:retryAfterMinutes/,
+  "the retry delay must be recorded in the source-run audit metadata");
 assert.match(connector,/hostname\.toLowerCase\(\)!=="canadabuys\.canada\.ca"/,
   "notice URLs must remain on the official CanadaBuys host");
 assert.match(connector,/velora_reconcile_canadabuys_records/);
