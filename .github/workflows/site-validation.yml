@@ -12,6 +12,7 @@ on:
       - feat/velora-ai-finance-context
       - fix/receipt-candidate-integrity-current-main
       - fix/submission-case-owner-isolation-current
+      - fix/grantsgov-field-scope-on-atomic-reservations
   workflow_dispatch:
 permissions:
   contents: read
