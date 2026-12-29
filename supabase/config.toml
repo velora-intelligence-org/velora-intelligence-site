@@ -52,3 +52,14 @@ verify_jwt = true
 
 [functions.velora-action-dispatcher]
 verify_jwt = true
+
+# These scheduled opportunity workers authenticate with the dedicated scheduler secret.
+# Their source-rights preflight must succeed before any provider request.
+[functions.velora-grantsgov-eligibility-retry]
+verify_jwt = false
+
+[functions.velora-grantsgov-status-reconciler]
+verify_jwt = false
+
+[functions.velora-south-africa-etenders-discovery]
+verify_jwt = false
