@@ -118,8 +118,19 @@ Deno.serve(async (req: Request) => {
       updated_at:new Date().toISOString()
     };
     if(patch.delivery_url && !/^https:\/\//i.test(patch.delivery_url)) return json({error:"Delivery URL must use HTTPS."},400);
-    const {data:fulfilment,error:saveError}=await admin.from("store_order_fulfilments")
-      .upsert(patch,{onConflict:"order_id"}).select("*").single();
+    // The shared service-role credential is read-only for fulfilment evidence.
+    // The authenticated owner RPC re-checks paid order + signed-webhook receipt
+    // and performs the narrowly scoped upsert under its isolated NOLOGIN executor.
+    const {data:fulfilment,error:saveError}=await userClient.rpc("velora_update_store_order_fulfilment",{
+      p_order_id:order.id,
+      p_fulfilment_type:patch.fulfilment_type,
+      p_delivery_status:patch.delivery_status,
+      p_delivery_summary:patch.delivery_summary,
+      p_delivery_url:patch.delivery_url,
+      p_tracking_reference:patch.tracking_reference,
+      p_due_at:patch.due_at,
+      p_internal_notes:patch.internal_notes
+    });
     if(saveError) throw saveError;
     return json({success:true,fulfilment});
   } catch(e) {
