@@ -258,8 +258,8 @@ FOR EACH ROW EXECUTE FUNCTION public.guard_global_revenue_verification();
 
 REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM service_role;
 
--- The core routine executes as the NOLOGIN verifier role. The public RPC below is
--- an invoker wrapper so auth.role() continues to reflect the calling service_role JWT.
+-- The core routine executes as the NOLOGIN verifier role. The public SECURITY DEFINER
+-- wrapper preserves request JWT claims while keeping direct access to the core revoked.
 CREATE OR REPLACE FUNCTION private.velora_process_paystack_webhook_core(
   p_raw_body_base64 text,
   p_signature text,
@@ -586,7 +586,7 @@ GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text) TO velora_paystack_v
 GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO velora_paystack_verifier;
 
 REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text,text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION private.velora_process_paystack_webhook_core(text,text,text) TO service_role;
+REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text,text) FROM service_role;
 
 CREATE OR REPLACE FUNCTION public.velora_process_paystack_webhook(
   p_raw_body_base64 text,
@@ -595,7 +595,7 @@ CREATE OR REPLACE FUNCTION public.velora_process_paystack_webhook(
 )
 RETURNS jsonb
 LANGUAGE sql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path=''
 AS $function$
   SELECT private.velora_process_paystack_webhook_core(p_raw_body_base64,p_signature,p_legacy_signature);
