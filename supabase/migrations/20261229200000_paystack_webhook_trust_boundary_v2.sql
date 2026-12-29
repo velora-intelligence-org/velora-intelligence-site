@@ -61,7 +61,7 @@ GRANT SELECT ON private.velora_paystack_live_webhook_secrets TO velora_paystack_
 -- Prevent ordinary Edge Functions (service_role) from reading or managing any Vault secret.
 -- SECURITY DEFINER database routines owned by postgres (e.g. Shopify OAuth and pg_cron)
 -- continue to work without granting Vault access to the shared service_role credential.
-REVOKE USAGE ON SCHEMA vault FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON SCHEMA vault FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON vault.decrypted_secrets FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA vault FROM PUBLIC, anon, authenticated, service_role;
 
