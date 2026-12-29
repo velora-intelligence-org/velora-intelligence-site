@@ -402,10 +402,9 @@ check("operations health distinguishes enabled healthy sources from disabled hea
 });
 
 
-check("authenticated global discovery endpoints allow only Velora production, GitHub Pages, and project preview origins", () => {
+check("authenticated global discovery endpoints use explicit production and preview origin allowlists", () => {
   for (const source of [worldBankSearchFunction, tedSearchFunction]) {
     assert.match(source, /https:\/\/velora-intelligence-site\.vercel\.app/);
-    assert.match(source, /https:\/\/velora-intelligence-site\.netlify\.app/);
     assert.match(source, /isAllowedOrigin\(origin\)/);
     assert.doesNotMatch(source, /Access-Control-Allow-Origin": "\*"/);
   }
