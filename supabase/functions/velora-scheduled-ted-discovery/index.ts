@@ -82,10 +82,34 @@ export default {
     const now = new Date().toISOString();
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
+    let registryId: string | null = null;
 
     try {
+      const { data: registry, error: registryError } = await db.from("sector_source_registry")
+        .select("id,enabled,rights_status,health_status")
+        .eq("organization_id", ORG_ID)
+        .eq("source_name", SOURCE)
+        .eq("source_url", SOURCE_URL)
+        .maybeSingle();
+      if (registryError) throw registryError;
+      if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy") {
+        return Response.json({
+          ok: false,
+          importer: "TED",
+          blocked: true,
+          reason: "Source is not explicitly enabled, rights-approved and healthy in the source registry. No publisher request was made."
+        }, { status: 409 });
+      }
+      registryId = registry.id;
+
+      const { error: checkedError } = await db.from("sector_source_registry").update({
+        last_checked_at: now,
+        last_error: null
+      }).eq("id", registryId);
+      if (checkedError) throw checkedError;
+
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
-        organization_id: ORG_ID, source_name: SOURCE, importer_key: "ted",
+        organization_id: ORG_ID, source_registry_id: registryId, source_name: SOURCE, importer_key: "ted",
         trigger_type: "scheduled", status: "running", idempotency_key: runKey,
         attempt_number: 1, started_at: now, created_by: null
       }).select("id").single();
@@ -103,15 +127,12 @@ export default {
       if (payload.timedOut) throw new Error("TED query timed out.");
       const notices: Record<string, unknown>[] = Array.isArray(payload.notices) ? payload.notices : [];
 
-      const { error: registryError } = await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID, created_by: null, sector: "public_sector",
-        source_name: SOURCE, source_type: "official_api", source_url: SOURCE_URL,
-        access_mode: "public_no_key", terms_url: TERMS_URL, enabled: true,
-        health_status: "healthy", last_checked_at: now, last_success_at: now,
-        last_error: null,
-        notes: "System-initiated scheduled import via TED Search API. Maximum 100 notices per run; eligibility is unassessed and source records are not independently verified."
-      }, { onConflict: "organization_id,source_name,source_url" });
-      if (registryError) throw registryError;
+      const { error: registryUpdateError } = await db.from("sector_source_registry").update({
+        last_checked_at: new Date().toISOString(),
+        last_success_at: new Date().toISOString(),
+        last_error: null
+      }).eq("id", registryId);
+      if (registryUpdateError) throw registryUpdateError;
 
       const rows = [];
       for (const notice of notices) {
@@ -192,12 +213,13 @@ export default {
           next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
         }).eq("id", runId);
       }
-      await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID, created_by: null, sector: "public_sector",
-        source_name: SOURCE, source_type: "official_api", source_url: SOURCE_URL,
-        access_mode: "public_no_key", terms_url: TERMS_URL, enabled: false,
-        health_status: "degraded", last_checked_at: now, last_error: message.slice(0, 1000)
-      }, { onConflict: "organization_id,source_name,source_url" });
+      if (registryId) {
+        await db.from("sector_source_registry").update({
+          health_status: "degraded",
+          last_checked_at: new Date().toISOString(),
+          last_error: message.slice(0, 1000)
+        }).eq("id", registryId);
+      }
       return Response.json({ ok: false, importer: "TED", error: message, checked_at: now }, { status: 502 });
     }
   })
