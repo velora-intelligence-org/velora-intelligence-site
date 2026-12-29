@@ -12,9 +12,7 @@ const corsHeaders = (origin: string) => ({
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
   ...(ALLOWED_ORIGINS.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
-}
-
-if (import.meta.main) Deno.serve(handleRequest);
+});
 const reply = (status: number, body: Record<string, unknown>, origin: string) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } });
 const clean = (v: unknown, max = 1000) => String(v ?? "").trim().slice(0, max);
@@ -140,4 +138,6 @@ export async function handleRequest(req: Request): Promise<Response> {
   }
 
   return send(400, { error: "Unsupported action. Use dashboard, create_prospect, update_prospect or record_revenue." });
-});
+}
+
+if (import.meta.main) Deno.serve(handleRequest);
