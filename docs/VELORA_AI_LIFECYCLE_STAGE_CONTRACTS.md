@@ -94,3 +94,4 @@ The corrected source is tracked at `supabase/functions/velora-referral-revenue-e
 - A Deno unit test guards the reported-only classification.
 
 This is a source-code correction only. The Edge Function has **not** been deployed. Previously created manual receipts with `status=verified` are not automatically downgraded by this change; they need a separate read-only audit, owner reconciliation and reviewed remediation migration before they can be trusted. Do not bulk-update historical ledger records based solely on this code change.
+

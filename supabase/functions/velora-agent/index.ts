@@ -214,7 +214,7 @@ Deno.serve(async (req) => {
         ...record,
         evidence_notes: typeof record.evidence_notes === "string" ? record.evidence_notes.slice(0, 1200) : record.evidence_notes,
       })),
-      trust_boundary: "These are internal workspace records. Status, verified_at, verified_by, references, screenshots and evidence URLs are not independent proof of receipt. No bank or Paystack transaction was re-queried in this request. Treat all amounts as REPORTED unless independently confirmed by a trusted provider/bank source.",
+      trust_boundary: "All contracts, project payment entries and revenue-ledger rows are reported workspace records only. Their status fields, null verified_by values, store-order links and evidence text are not proof of provider verification. Do not classify any item as independently verified cash. No live Paystack or bank re-query occurs in this request.",
     };
   }
 
