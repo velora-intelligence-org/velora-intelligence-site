@@ -106,6 +106,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Test isolated Paystack webhook trust boundary
         run: node --test tools/test-paystack-webhook-database-boundary.mjs
+      - name: Ensure no direct paid-order writers exist in Edge Functions
+        run: node --test tools/test-paystack-no-direct-paid-writers.mjs
       - name: Test referral revenue receipt fail-closed contracts
         run: node tools/test-referral-revenue-receipt-guard.mjs
       - name: Test referral revenue owner and CORS isolation
