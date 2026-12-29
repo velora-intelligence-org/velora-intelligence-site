@@ -275,6 +275,12 @@ END
 $negative$;
 RESET ROLE;
 
+-- Shared service_role must not be able to bypass row guards by truncating payment tables or creating triggers.
+SELECT 1 / (NOT has_table_privilege('service_role','public.store_orders','TRUNCATE'))::int;
+SELECT 1 / (NOT has_table_privilege('service_role','public.store_orders','TRIGGER'))::int;
+SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','TRUNCATE'))::int;
+SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','TRIGGER'))::int;
+
 -- The service role cannot read the filtered secret view either.
 SELECT 1 / (NOT has_table_privilege('service_role','private.velora_paystack_live_webhook_secrets','SELECT'))::int;
 
