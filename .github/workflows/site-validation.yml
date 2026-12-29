@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - main
+      - fix/restrict-service-role-vault-access
       - fix/disable-unverified-referral-receipts
       - fix/velora-application-workflow-boundary
       - fix/velora-canadabuys-status-tristate
