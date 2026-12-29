@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const migration = await readFile(
+  new URL("../supabase/migrations/20261229200000_paystack_webhook_trust_boundary_v2.sql", import.meta.url),
+  "utf8",
+);
+const handler = await readFile(
+  new URL("../supabase/functions/paystack-webhook/index.ts", import.meta.url),
+  "utf8",
+);
+
+test("Paystack verifier isolates Vault access from shared service_role", () => {
+  assert.match(migration, /CREATE ROLE velora_paystack_verifier NOLOGIN/);
+  assert.match(migration, /ALTER ROLE velora_paystack_verifier NOLOGIN NOINHERIT BYPASSRLS/);
+  assert.match(migration, /REVOKE USAGE ON SCHEMA vault FROM PUBLIC, anon, authenticated, service_role/);
+  assert.match(migration, /REVOKE ALL ON vault\.decrypted_secrets FROM PUBLIC, anon, authenticated, service_role/);
+  assert.match(migration, /REVOKE ALL ON ALL FUNCTIONS IN SCHEMA vault FROM PUBLIC, anon, authenticated, service_role/);
+  assert.match(migration, /ALTER VIEW private\.velora_paystack_live_webhook_secrets OWNER TO postgres/);
+  assert.match(migration, /GRANT SELECT ON private\.velora_paystack_live_webhook_secrets TO velora_paystack_verifier/);
+  assert.doesNotMatch(migration, /GRANT\s+.*vault\.decrypted_secrets\s+TO\s+service_role/i);
+});
+
+test("only explicitly registered live Paystack signing secrets are visible to verifier", () => {
+  assert.match(migration, /VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET/);
+  assert.match(migration, /VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY/);
+  assert.match(migration, /left\(d\.decrypted_secret,6\)='whsec_'/);
+  assert.match(migration, /left\(d\.decrypted_secret,8\)='sk_live_'/);
+  assert.match(migration, /Only the workspace owner can register the Paystack webhook signing secret/);
+  assert.match(migration, /Only the workspace owner can retire a Paystack webhook signing secret/);
+  assert.match(migration, /p_secret_name<>'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY' AND left\(p_secret,6\)<>'whsec_'/);
+});
+
+test("modern and deprecated Paystack signatures use their documented distinct HMAC inputs", () => {
+  assert.match(migration, /convert_to\(v_timestamp_text\|\|'\.'\|\|?v_raw_body/);
+  assert.match(migration, /extensions\.hmac\(convert_to\(v_timestamp_text\|\|'\.'\,?'UTF8'\)\|\|v_raw_body/);
+  assert.match(migration, /extensions\.hmac\(v_raw_body,convert_to\(v_secret,'UTF8'\),'sha512'\)/);
+  assert.match(migration, /signature_timestamp_out_of_window/);
+  assert.match(migration, /private\.constant_time_bytea_equal/);
+  assert.match(migration, /v_key_id ~ '\^whk_/);
+  assert.match(migration, /v_sig_hex ~\* '\^\[0-9a-f\]\{128\}\$'/);
+});
+
+test("only verified database authority can mark orders paid or verify provider receipts", () => {
+  assert.match(migration, /CREATE TRIGGER guard_store_order_paid_transition/);
+  assert.match(migration, /Only the trusted Paystack verifier can mark a store order paid/);
+  assert.match(migration, /Paid store orders are immutable outside the trusted Paystack verifier/);
+  assert.match(migration, /CREATE TRIGGER guard_global_revenue_verification/);
+  assert.match(migration, /Receipt verification must be performed by the trusted Paystack webhook verifier/);
+  assert.match(migration, /REVOKE INSERT,UPDATE,DELETE ON public\.global_revenue_ledger FROM service_role/);
+  assert.match(migration, /ALTER FUNCTION private\.velora_process_paystack_webhook_core\(text,text,text\) OWNER TO velora_paystack_verifier/);
+  assert.match(migration, /GRANT UPDATE\(status,paid_at,updated_at\) ON public\.store_orders TO velora_paystack_verifier/);
+});
+
+test("signed events are bound to a real pending order and idempotent transaction", () => {
+  assert.match(migration, /payload_sha256 text NOT NULL UNIQUE/);
+  assert.match(migration, /transaction_id text UNIQUE/);
+  assert.match(migration, /WHERE o\.id=v_order_id AND o\.paystack_reference=v_reference/);
+  assert.match(migration, /v_order\.amount_kobo IS DISTINCT FROM v_amount_minor/);
+  assert.match(migration, /v_order\.currency_code IS DISTINCT FROM v_currency/);
+  assert.match(migration, /v_order\.product_slug IS DISTINCT FROM v_product_slug/);
+  assert.match(migration, /v_order\.status='pending'/);
+  assert.match(migration, /coalesce\(v_data->>'domain',''\)<>'live'/);
+  assert.match(migration, /coalesce\(v_data->>'currency',''\)<>'NGN'/);
+  assert.match(migration, /ON CONFLICT \(organization_id,store_order_id\) DO NOTHING/);
+});
+
+test("Edge webhook forwards untouched raw bytes and both signature headers to database verifier", () => {
+  assert.match(handler, /new Uint8Array\(await req\.arrayBuffer\(\)\)/);
+  assert.match(handler, /paystack-signature/);
+  assert.match(handler, /x-paystack-signature/);
+  assert.match(handler, /bytesToBase64\(rawBytes\)/);
+  assert.match(handler, /admin\.rpc\("velora_process_paystack_webhook"/);
+  assert.match(handler, /p_legacy_signature: legacySignature \|\| null/);
+  assert.doesNotMatch(handler, /PAYSTACK_SECRET_KEY/);
+  assert.doesNotMatch(handler, /api\.paystack\.co\/transaction\/verify/);
+  assert.doesNotMatch(handler, /\.from\("store_orders"\)/);
+  assert.doesNotMatch(handler, /\.from\("global_revenue_ledger"\)/);
+});
