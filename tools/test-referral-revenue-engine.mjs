@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync("supabase/functions/velora-referral-revenue-engine/index.ts", "utf8");
 const migration = readFileSync("supabase/migrations/20261229210000_manual_revenue_owner_rpc.sql", "utf8");
+const sqlTest = readFileSync("supabase/tests/manual_revenue_owner_rpc_test.sql", "utf8");
 
 test("revenue engine cannot create collected receipts", () => {
   assert.match(source, /const allowedTypes = \["expected_commission", "commission_agreement", "invoice"\]/);
@@ -44,6 +45,10 @@ test("manual revenue writes use a narrow owner-authenticated database RPC, not s
   assert.ok(!source.includes('admin.from("global_revenue_ledger").select'));
   assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.velora_list_verified_revenue_receipts()"));
   assert.ok(migration.includes("FROM PUBLIC,anon,service_role"));
+  assert.ok(sqlTest.includes("SET ROLE authenticated"));
+  assert.ok(sqlTest.includes("non-owner unexpectedly recorded revenue"));
+  assert.ok(sqlTest.includes("manual RPC unexpectedly accepted a receipt"));
+  assert.ok(sqlTest.includes("NOT has_function_privilege('service_role'"));
 });
 
 test("manual revenue commission and date fields are validated before RPC", () => {
