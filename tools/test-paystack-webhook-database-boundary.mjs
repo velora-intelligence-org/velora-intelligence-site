@@ -60,7 +60,7 @@ test("signed events are bound to a real pending order and idempotent transaction
   assert.match(migration, /v_order\.amount_kobo IS DISTINCT FROM v_amount_minor/);
   assert.match(migration, /v_order\.currency_code IS DISTINCT FROM v_currency/);
   assert.match(migration, /v_order\.product_slug IS DISTINCT FROM v_product_slug/);
-  assert.match(migration, /v_order\.status='pending'/);
+  assert.match(migration, /v_order\.status<>'pending'/);
   assert.match(migration, /coalesce\(v_data->>'domain',''\)<>'live'/);
   assert.match(migration, /coalesce\(v_data->>'currency',''\)<>'NGN'/);
   assert.match(migration, /ON CONFLICT \(organization_id,store_order_id\) DO NOTHING/);
