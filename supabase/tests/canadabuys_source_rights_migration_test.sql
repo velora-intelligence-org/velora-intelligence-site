@@ -4,12 +4,12 @@ create table public.velora_global_source_intake (
   id uuid primary key, organization_id uuid not null, source_name text not null, source_url text not null,
   source_kind text not null, access_mode text not null, auth_required boolean not null,
   rights_status text not null, automation_allowed boolean not null, permitted_actions text[] not null,
-  refresh_interval_minutes integer not null, status text not null, review_notes text
+  refresh_interval_minutes integer not null, status text not null, review_notes text, updated_at timestamptz
 );
 create table public.sector_source_registry (
   id uuid primary key, organization_id uuid not null, source_name text not null, source_url text not null,
   access_mode text not null, terms_url text not null, enabled boolean not null, rights_status text not null,
-  permitted_fields text[] not null, refresh_interval_minutes integer not null, notes text
+  permitted_fields text[] not null, refresh_interval_minutes integer not null, notes text, updated_at timestamptz
 );
 
 insert into public.velora_global_source_intake(
