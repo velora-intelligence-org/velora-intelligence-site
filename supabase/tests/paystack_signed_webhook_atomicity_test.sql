@@ -55,6 +55,15 @@ create table public.store_orders (
   updated_at timestamptz not null default now()
 );
 
+create table public.store_order_fulfilments (
+  order_id uuid primary key,
+  user_id uuid not null,
+  fulfilment_type text not null,
+  delivery_status text not null,
+  delivery_summary text,
+  updated_at timestamptz not null default now()
+);
+
 create table public.global_revenue_ledger (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null,
@@ -172,6 +181,27 @@ select 't=' || :'webhook_timestamp' || ',v1=whk_testkey123:' || :'webhook_sig' a
 select set_config('request.jwt.claims','{"role":"service_role"}',false);
 set role service_role;
 
+-- Invalid provider signatures are rejected by the only permitted RPC.
+select set_config('test.invalid_body', :'webhook_body', false);
+select set_config(
+  'test.invalid_header',
+  't=' || :'webhook_timestamp' || ',v1=whk_testkey123:' || repeat('0',128),
+  false
+);
+do $invalid_signature$
+begin
+  begin
+    perform public.velora_process_paystack_webhook(
+      current_setting('test.invalid_body', true),
+      current_setting('test.invalid_header', true)
+    );
+    raise exception 'FAIL: invalid Paystack signature was accepted';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Invalid or expired Paystack webhook signature%' then raise; end if;
+  end;
+end
+$invalid_signature$;
+
 -- A generic service_role caller cannot set an order paid directly.
 do $negative_order$
 begin
@@ -201,6 +231,15 @@ begin
       and paid_at is not null
   ) then
     raise exception 'FAIL: signed webhook did not mark the matching order paid';
+  end if;
+  if not exists (
+    select 1 from public.store_order_fulfilments
+    where order_id='22222222-2222-4222-8222-222222222222'
+      and user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      and fulfilment_type='digital'
+      and delivery_status='not_started'
+  ) then
+    raise exception 'FAIL: signed webhook did not atomically queue fulfilment';
   end if;
   if not exists (
     select 1 from public.global_revenue_ledger
