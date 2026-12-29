@@ -52,3 +52,7 @@ verify_jwt = true
 
 [functions.velora-action-dispatcher]
 verify_jwt = true
+
+# The handler verifies the canonical origin and workspace-owner JWT itself.
+[functions.velora-referral-revenue-engine]
+verify_jwt = false
