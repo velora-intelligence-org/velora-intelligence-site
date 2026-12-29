@@ -217,10 +217,9 @@ BEGIN
        AND current_user<>'velora_paystack_verifier' THEN
       RAISE EXCEPTION 'Only the trusted Paystack verifier can mark a store order paid.';
     END IF;
-    IF OLD.status='paid' AND current_user<>'velora_paystack_verifier'
+    IF current_user<>'velora_paystack_verifier'
        AND (
          NEW.id IS DISTINCT FROM OLD.id
-         OR NEW.status IS DISTINCT FROM OLD.status
          OR NEW.paid_at IS DISTINCT FROM OLD.paid_at
          OR NEW.amount_kobo IS DISTINCT FROM OLD.amount_kobo
          OR NEW.currency_code IS DISTINCT FROM OLD.currency_code
@@ -229,7 +228,7 @@ BEGIN
          OR NEW.product_id IS DISTINCT FROM OLD.product_id
          OR NEW.customer_email IS DISTINCT FROM OLD.customer_email
        ) THEN
-      RAISE EXCEPTION 'Paid order payment identity is immutable outside the trusted Paystack verifier.';
+      RAISE EXCEPTION 'Store order payment identity is immutable outside the trusted Paystack verifier.';
     END IF;
   END IF;
 
