@@ -31,6 +31,7 @@ Free-text tender descriptions and personal contact details are deliberately not 
 - The dataset refresh cadence and registry policy are daily (1,440 minutes).
 - The scheduled CSV connector checks both registries and the `next_check_at` claim before making any external request.
 - A successful scheduled run performs exactly one CSV download. It uses that same parsed payload to import new open notices and reconcile current status on matching existing opportunities.
+- Only conclusive statuses are reconciled. An open notice with a missing/date-only/unparseable closing timestamp, or an unrecognized status value, remains inconclusive rather than being mislabeled verified-not-open.
 - The separate `velora-canadabuys-official-reconcile` endpoint is a no-fetch blocked stub. Its cron schedule remains disabled.
 - Dry-run requests return cached status only and do not download the CSV.
 - Redirects are blocked, the response is capped at 10 MB, and imported notice URLs must remain on `canadabuys.canada.ca`.
