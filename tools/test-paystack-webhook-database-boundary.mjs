@@ -127,6 +127,8 @@ test("other Paystack API verification paths cannot bypass signed webhook reconci
   assert.doesNotMatch(apiVerify, /\.from\("global_revenue_ledger"\)/);
   assert.doesNotMatch(apiVerify, /\.from\("store_order_fulfilments"\)/);
   assert.match(adminOps, /awaiting_signed_webhook/);
+  assert.match(adminOps, /tx\.domain!==\"live\"/);
+  assert.match(adminOps, /Number\.isSafeInteger\(Number\(tx\.amount\)\)/);
   assert.doesNotMatch(adminOps, /\.from\("store_orders"\)\.update\(\{\s*status:\s*"paid"/);
 });
 
