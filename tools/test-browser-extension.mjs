@@ -262,3 +262,12 @@ test("submission case source identity is creator-scoped to prevent cross-member 
   assert.match(read("tools/test-receipt-candidate-integrity.sql"), /Member B refreshed title/);
   assert.match(read("tools/test-receipt-candidate-integrity.sql"), /member B source sync overwrote member A case/);
 });
+
+test("creator-scoped migration recreates every source-sync upsert against the new unique key", () => {
+  const migration = read("supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql");
+  const syncFunction = migration.slice(migration.indexOf("create or replace function public.velora_sync_submission_cases()"));
+  assert.equal((syncFunction.match(/on conflict\\(organization_id,created_by,application_type,source_table,source_record_id\\)/gi) || []).length, 5);
+  assert.doesNotMatch(syncFunction, /on conflict\\(organization_id,application_type,source_table,source_record_id\\)/i);
+  assert.match(syncFunction, /revoke all on function public\\.velora_sync_submission_cases\\(\\) from public,anon;/i);
+  assert.match(syncFunction, /grant execute on function public\\.velora_sync_submission_cases\\(\\) to authenticated;/i);
+});
