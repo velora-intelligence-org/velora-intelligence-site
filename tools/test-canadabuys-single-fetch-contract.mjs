@@ -26,6 +26,9 @@ assert.match(connector,/hostname\.toLowerCase\(\)!=="canadabuys\.canada\.ca"/,
   "notice URLs must remain on the official CanadaBuys host");
 assert.match(connector,/velora_reconcile_canadabuys_records/);
 assert.match(connector,/reconcileExistingRecords/);
+assert.match(connector,/inconclusive_records:reconciliation\.inconclusive/);
+assert.match(utils,/inconclusive\+\+/,
+  "ambiguous status or close-date evidence must remain inconclusive");
 assert.match(connector,/body\.commit!==true/);
 assert.match(connector,/external_fetch_performed:false/);
 assert.doesNotMatch(connector,/record\.description/,
