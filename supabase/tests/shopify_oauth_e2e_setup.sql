@@ -86,6 +86,7 @@ grant execute on function vault.update_secret(uuid,text,text,text,uuid) to servi
 
 -- Apply the exact candidate migration; no private-schema API exposure is configured.
 \ir ../migrations/20261224180000_shopify_oauth_finalize.sql
+\ir ../migrations/20261229120000_restrict_service_role_vault_access.sql
 
 insert into public.organizations(id) values ('22222222-2222-4222-8222-222222222222');
 insert into auth.users(id) values ('33333333-3333-4333-8333-333333333333');
