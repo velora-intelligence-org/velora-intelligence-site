@@ -5,16 +5,25 @@ const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE
 const _secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY") || _secretKeys.default || "";
 
 
-const cors = {
-  "Access-Control-Allow-Origin": "https://odorhenry002.github.io",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Vary": "Origin"
+const allowedOrigins = new Set([
+  "https://velora-intelligence-site.vercel.app",
+  "https://velora-intelligence-org.github.io",
+  "https://odorhenry002.github.io",
+]);
+const corsFor = (req: Request) => {
+  const origin = req.headers.get("origin") || "";
+  return {
+    "Access-Control-Allow-Origin": allowedOrigins.has(origin) ? origin : "null",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Vary": "Origin"
+  };
 };
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 Deno.serve(async (req: Request) => {
+  const cors = corsFor(req);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (!["GET","POST"].includes(req.method)) return json({error:"Method not allowed"},405);
   if ((req.headers.get("origin") || "") !== "https://odorhenry002.github.io") return json({error:"Origin not allowed"},403);
