@@ -305,6 +305,38 @@ begin
 end
 $failed$;
 
+-- A later authentic provider event may recover a failed initialization; it still
+-- requires the exact signed reference, amount and currency.
+select jsonb_set(
+  :'webhook_body'::jsonb,
+  '{data,reference}',
+  '"VELORA-1123456789ABCDEF0123456789ABCDEF"'::jsonb
+)::text as failed_order_body \\gset
+select extract(epoch from clock_timestamp())::bigint::text as failed_order_timestamp \\gset
+select encode(extensions.hmac(
+  convert_to(:'failed_order_timestamp' || '.' || :'failed_order_body','UTF8'),
+  convert_to('whsec_test_secret_value_1234567890','UTF8'),
+  'sha512'
+),'hex') as failed_order_sig \\gset
+select 't=' || :'failed_order_timestamp' || ',v1=whk_testkey123:' || :'failed_order_sig' as failed_order_header \\gset
+set role service_role;
+select public.velora_process_paystack_webhook(:'failed_order_body', :'failed_order_header');
+reset role;
+
+do $failed_recovered$
+begin
+  if not exists(select 1 from public.store_orders where id='33333333-3333-4333-8333-333333333333' and status='paid') then
+    raise exception 'FAIL: signed webhook did not recover a failed order';
+  end if;
+  if not exists(select 1 from public.global_revenue_ledger where store_order_id='33333333-3333-4333-8333-333333333333' and status='verified') then
+    raise exception 'FAIL: recovered order has no verified receipt';
+  end if;
+  if not exists(select 1 from public.store_order_fulfilments where order_id='33333333-3333-4333-8333-333333333333') then
+    raise exception 'FAIL: recovered order has no fulfilment queue row';
+  end if;
+end
+$failed_recovered$;
+
 -- An authenticated owner still cannot self-verify a receipt from supplied text.
 select set_config('request.jwt.claims',
   '{"role":"authenticated","sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}', false);
