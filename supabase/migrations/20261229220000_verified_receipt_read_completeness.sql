@@ -34,7 +34,8 @@ BEGIN
         SELECT 1 FROM public.global_revenue_ledger duplicate
         WHERE duplicate.organization_id=r.organization_id
           AND duplicate.entry_type='receipt' AND duplicate.status='verified'
-          AND duplicate.payment_reference=r.payment_reference AND duplicate.id<>r.id
+          AND lower(btrim(duplicate.payment_reference))=lower(btrim(r.payment_reference))
+          AND duplicate.id<>r.id
       )
     ORDER BY r.verified_at DESC LIMIT 100
   ) l;
