@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { extractApplicationMessage } from "../supabase/functions/velora-browser-application-package/core.mjs";
+import { extractApplicationMessage, resolveVerifiedSubmissionTarget } from "../supabase/functions/velora-browser-application-package/core.mjs";
 
 const endpoint = readFileSync(new URL("../supabase/functions/velora-browser-application-package/index.ts", import.meta.url), "utf8");
 const browserConsole = readFileSync(new URL("../browser-agent-console.html", import.meta.url), "utf8");
@@ -91,4 +91,14 @@ test("database route verification is restricted to an isolated verifier identity
   assert.ok(routeSqlTest.includes("authenticated user unexpectedly self-verified a route"));
   assert.ok(routeSqlTest.includes("service_role unexpectedly self-verified a route"));
   assert.ok(routeSqlTest.includes("SET ROLE velora_route_verifier"));
+});
+
+
+test("verified submission target requires the database verifier flag and a safe HTTPS URL", () => {
+  assert.equal(resolveVerifiedSubmissionTarget(false, "https://jobs.example/app"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, ""), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "not a URL"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "http://jobs.example/app"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "https://user:pass@jobs.example/app"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "https://jobs.example/app?x=1").toString(), "https://jobs.example/app?x=1");
 });
