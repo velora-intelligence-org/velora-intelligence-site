@@ -323,6 +323,13 @@ declare
   v_event jsonb;
   v_paid_at text;
 begin
+  if tg_op = 'DELETE' then
+    if old.status = 'paid' then
+      raise exception 'Paid store orders cannot be deleted; use a separately verified refund or reversal workflow';
+    end if;
+    return old;
+  end if;
+
   if tg_op = 'INSERT' then
     if new.status = 'paid' or new.status = 'refunded' then
       raise exception 'Store orders must be created pending; provider-signed payment proof is required';
@@ -373,7 +380,7 @@ $function$;
 
 drop trigger if exists guard_store_order_payment_transition on public.store_orders;
 create trigger guard_store_order_payment_transition
-before insert or update on public.store_orders
+before insert or update or delete on public.store_orders
 for each row execute function public.guard_store_order_payment_transition();
 
 create or replace function public.guard_global_revenue_verification()
