@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const webhook = read("../supabase/functions/paystack-webhook/index.ts");
+const verify = read("../supabase/functions/paystack-verify/index.ts");
+const admin = read("../supabase/functions/store-admin-ops/index.ts");
+const migration = read("../supabase/migrations/20261229133000_paystack_signed_webhook_atomic_receipts.sql");
+const settings = read("../paystack-webhook-settings.html");
+
+test("public webhook forwards the exact raw body and timestamped signature to PostgreSQL", () => {
+  assert.match(webhook, /req\.arrayBuffer\(\)/);
+  assert.match(webhook, /new TextDecoder\("utf-8", \{ fatal: true \}\)/);
+  assert.match(webhook, /req\.headers\.get\("paystack-signature"\)/);
+  assert.match(webhook, /admin\.rpc\("velora_process_paystack_webhook"/);
+  assert.match(webhook, /p_raw_body: rawBody/);
+  assert.match(webhook, /p_signature: signature/);
+  assert.doesNotMatch(webhook, /PAYSTACK_(?:LIVE_)?WEBHOOK_SECRET|PAYSTACK_SECRET_KEY|x-paystack-signature/);
+  assert.doesNotMatch(webhook, /from\(["']store_orders["']\)\.update|from\(["']global_revenue_ledger["']\)/);
+});
+
+test("browser payment verifier is read-only and waits for the signed webhook", () => {
+  assert.match(verify, /from\("store_orders"\)\s*\.select/);
+  assert.match(verify, /awaiting_signed_webhook/);
+  assert.match(verify, /Only the database-verified, timestamped Paystack webhook can/);
+  assert.doesNotMatch(verify, /PAYSTACK_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY/);
+  assert.doesNotMatch(verify, /\.update\(|\.insert\(|\.upsert\(|from\(["']global_revenue_ledger["']\)/);
+});
+
+test("admin API reconciliation cannot promote paid status without the signed webhook", () => {
+  assert.match(admin, /awaiting_signed_webhook/);
+  assert.match(admin, /No paid status, revenue receipt or fulfilment record was created/);
+  assert.doesNotMatch(admin, /update\(\{\s*status:\s*["']paid["']/);
+  assert.match(admin, /tx\.domain!==["']live["']/);
+});
+
+test("database migration owns the provider proof, order transition and immutable receipt boundary", () => {
+  assert.match(migration, /extensions\.hmac/);
+  assert.match(migration, /private\.velora_verified_paystack_event/);
+  assert.match(migration, /guard_store_order_payment_transition/);
+  assert.match(migration, /create trigger guard_global_revenue_verification/);
+  assert.match(migration, /create trigger guard_verified_revenue_delete/);
+  assert.match(migration, /public\.velora_process_paystack_webhook/);
+  assert.match(migration, /status = 'verified'/);
+  assert.match(migration, /verification', 'signed_webhook'/);
+  assert.doesNotMatch(migration, /server_to_server_success/);
+});
+
+test("owner settings page sends the secret only to the authenticated Vault RPC", () => {
+  assert.match(settings, /type="password"/);
+  assert.match(settings, /velora_configure_paystack_webhook_secret/);
+  assert.match(settings, /velora_deactivate_paystack_webhook_secret/);
+  assert.match(settings, /autocomplete="new-password"/);
+  assert.match(settings, /document\.getElementById\('secret'\)\.value=''/);
+  assert.doesNotMatch(settings, /localStorage|sessionStorage/);
+});
