@@ -47,6 +47,8 @@ test("manual revenue writes use a narrow owner-authenticated database RPC, not s
   assert.ok(sqlTest.includes("SET ROLE authenticated"));
   assert.ok(sqlTest.includes("non-owner unexpectedly recorded revenue"));
   assert.ok(sqlTest.includes("manual RPC unexpectedly accepted a receipt"));
+  assert.ok(sqlTest.includes("non-owner unexpectedly read verified receipts"));
+  assert.ok(sqlTest.includes("PAY-VERIFIED"));
   assert.ok(sqlTest.includes("NOT has_function_privilege('service_role'"));
 });
 
