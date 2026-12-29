@@ -582,7 +582,6 @@ GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text) TO velora_paystack_v
 GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO velora_paystack_verifier;
 
 REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text,text) FROM service_role;
 
 CREATE OR REPLACE FUNCTION public.velora_process_paystack_webhook(
   p_raw_body_base64 text,
