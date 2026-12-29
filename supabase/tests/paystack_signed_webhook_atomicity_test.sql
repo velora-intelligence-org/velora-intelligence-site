@@ -358,6 +358,20 @@ begin
 end
 $positive$;
 
+-- A generic service_role caller cannot delete a paid order and orphan its
+-- immutable receipt or fulfilment evidence.
+do $paid_order_delete$
+begin
+  begin
+    delete from public.store_orders
+    where id='22222222-2222-4222-8222-222222222222';
+    raise exception 'FAIL: paid store order deletion succeeded';
+  exception when others then
+    if sqlerrm not like '%Paid store orders cannot be deleted%' then raise; end if;
+  end;
+end
+$paid_order_delete$;
+
 select set_config('request.jwt.claims','{"role":"service_role"}',false);
 set role service_role;
 do $internal_trust$
