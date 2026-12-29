@@ -25,3 +25,10 @@ test("invoice and agreement ledger statuses cannot be aggregated as collected ca
   assert.match(health, /Collected cash is intentionally withheld/);
   assert.doesNotMatch(health, /\['received','collected','paid'\]/);
 });
+
+test("sector revenue dashboard distinguishes user-reported receipts from independently confirmed cash", () => {
+  const sector = read("global-sector-revenue-engine.html");
+  assert.match(sector, /Cash reported as received \(unverified\)/);
+  assert.match(sector, /Received \(reported; unverified\)/);
+  assert.match(sector, /A “received” status is a user-reported commercial outcome, not independently confirmed cash/);
+});
