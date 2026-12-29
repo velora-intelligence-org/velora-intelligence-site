@@ -50,6 +50,7 @@ ALTER ROLE velora_route_verifier NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREA
 REVOKE velora_route_verifier FROM service_role,authenticated,anon;
 REVOKE service_role,authenticated,anon FROM velora_route_verifier;
 GRANT USAGE ON SCHEMA public TO velora_route_verifier;
+GRANT SELECT(id,candidate_submission_url) ON public.job_applications,public.velora_submission_cases TO velora_route_verifier;
 GRANT UPDATE(verified_submission_url,submission_route_verified,submission_route_verified_at)
   ON public.job_applications TO velora_route_verifier;
 GRANT UPDATE(verified_submission_url,submission_route_verified,route_verified_at)
