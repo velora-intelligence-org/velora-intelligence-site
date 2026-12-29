@@ -127,7 +127,7 @@ begin
      or has_function_privilege('anon','public.velora_get_store_order_trust_status(uuid)','EXECUTE') then
     raise exception 'FAIL: internal order trust status RPC grants are not restricted to service_role';
   end if;
-  if not has_function_privilege('authenticated','public.velora_configure_paystack_webhook_secret(text,text,boolean)','EXECUTE')
+  if not has_function_privilege('authenticated','public.velora_configure_paystack_webhook_secret(text,text,text,boolean)','EXECUTE')
      or has_function_privilege('service_role','public.velora_configure_paystack_webhook_secret(text,text,boolean)','EXECUTE')
      or has_function_privilege('anon','public.velora_configure_paystack_webhook_secret(text,text,boolean)','EXECUTE') then
     raise exception 'FAIL: signing secret configuration grants are not restricted to authenticated owners';
@@ -147,11 +147,13 @@ select set_config('test.is_owner_or_admin', 'true', false);
 set role authenticated;
 select public.velora_configure_paystack_webhook_secret(
   'live-test',
+  'whk_testkey123',
   ('whsec_' || 'test_secret_value_1234567890'),
   true
 );
 select public.velora_configure_paystack_webhook_secret(
   'live-rotation',
+  'whk_testkey456',
   ('whsec_' || 'rotation_secret_value_9876543210'),
   true
 );
@@ -249,6 +251,27 @@ begin
   end;
 end
 $invalid_signature$;
+
+-- A valid HMAC paired with a different provider key ID must be rejected.
+select set_config('test.mismatch_body', :'webhook_body', false);
+select set_config(
+  'test.mismatch_header',
+  't=' || :'webhook_timestamp' || ',v1=whk_wrongkey999:' || :'webhook_sig',
+  false
+);
+do $mismatched_key_id$
+begin
+  begin
+    perform public.velora_process_paystack_webhook(
+      current_setting('test.mismatch_body', true),
+      current_setting('test.mismatch_header', true)
+    );
+    raise exception 'FAIL: valid HMAC with mismatched provider key ID was accepted';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Invalid or expired Paystack webhook signature%' then raise; end if;
+  end;
+end
+$mismatched_key_id$;
 
 -- A valid HMAC outside the timestamp window is still rejected.
 select (:'webhook_timestamp'::bigint - 600)::text as stale_timestamp \gset
