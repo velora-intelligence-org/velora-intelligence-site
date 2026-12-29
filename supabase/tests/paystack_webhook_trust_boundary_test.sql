@@ -100,17 +100,13 @@ SELECT public.velora_register_paystack_webhook_secret(
   ('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),
   'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET'
 );
-SELECT public.velora_register_paystack_webhook_secret(
-  ('sk_' || 'live_' || 'test_api_secret_for_legacy_signature_ci_only_0123456789'),
-  'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY'
-);
 RESET ROLE;
 RESET request.jwt.claim.role;
 RESET request.jwt.claim.sub;
 
 SELECT vault.create_secret('unrelated-test-secret','unrelated-test-secret','Must not be exposed to verifier view',NULL);
 SET ROLE velora_paystack_verifier;
-SELECT 1 / ((SELECT count(*)=2 FROM private.velora_paystack_live_webhook_secrets)::int);
+SELECT 1 / ((SELECT count(*)=1 FROM private.velora_paystack_live_webhook_secrets)::int);
 RESET ROLE;
 
 -- Modern Paystack-Signature: timestamp + dot + exact raw body, HMAC-SHA512.
@@ -138,7 +134,7 @@ FROM p \gset
 
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
-SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',:'modern_signature',NULL)->>'paid')::boolean AS modern_paid \gset
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',:'modern_signature')->>'paid')::boolean AS modern_paid \gset
 SELECT 1 / (:'modern_paid'::boolean)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
@@ -155,35 +151,6 @@ SELECT 1 / (:'duplicate_paid'::boolean)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
 
--- Legacy X-Paystack-Signature: HMAC-SHA512 of the exact raw body with sk_live_ key.
-INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
-VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-        'buyer@example.com',250000,'NGN','VELORA-22222222222222222222222222222222','pending')
-RETURNING id AS legacy_order_id \gset
-
-WITH p AS (
-  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
-    'id',987650002,'status','success','domain','live',
-    'reference','VELORA-22222222222222222222222222222222',
-    'amount',250000,'currency','NGN',
-    'customer',jsonb_build_object('email','buyer@example.com'),
-    'metadata',jsonb_build_object('order_id',:'legacy_order_id','product_slug','velora-starter'),
-    'paid_at','2026-12-29T08:01:00Z'
-  ))::text AS raw
-)
-SELECT encode(convert_to(raw,'UTF8'),'base64') AS legacy_body_b64,
-       encode(extensions.hmac(convert_to(raw,'UTF8'),
-       convert_to(('sk_' || 'live_' || 'test_api_secret_for_legacy_signature_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS legacy_signature
-FROM p \gset
-
-SET ROLE service_role;
-SET request.jwt.claim.role='service_role';
-SELECT (public.velora_process_paystack_webhook(:'legacy_body_b64','',:'legacy_signature')->>'paid')::boolean AS legacy_paid \gset
-SELECT 1 / (:'legacy_paid'::boolean)::int;
-RESET ROLE;
-RESET request.jwt.claim.role;
-SELECT 1 / ((SELECT status='paid' FROM public.store_orders WHERE id=:'legacy_order_id')::int);
-
 -- An invalid HMAC cannot change a pending order.
 INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -191,7 +158,7 @@ VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb
 RETURNING id AS blocked_order_id \gset
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
-SELECT (public.velora_process_paystack_webhook(:'modern_body_b64','t=1,v1=whk_test:'||repeat('0',128),NULL)->>'http_status')::int AS invalid_status \gset
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64','t=1,v1=whk_test:'||repeat('0',128))->>'http_status')::int AS invalid_status \gset
 SELECT 1 / (:'invalid_status'::int=401)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
