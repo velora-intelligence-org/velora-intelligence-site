@@ -181,6 +181,29 @@ select 't=' || :'webhook_timestamp' || ',v1=whk_testkey123:' || :'webhook_sig' a
 select set_config('request.jwt.claims','{"role":"service_role"}',false);
 set role service_role;
 
+-- A correctly signed test-mode event is acknowledged but never credits a live order.
+select jsonb_set(
+  :'webhook_body'::jsonb,
+  '{data,domain}',
+  '"test"'::jsonb
+)::text as test_domain_body \gset
+select encode(extensions.hmac(
+  convert_to(:'webhook_timestamp' || '.' || :'test_domain_body','UTF8'),
+  convert_to('whsec_test_secret_value_1234567890','UTF8'),
+  'sha512'
+),'hex') as test_domain_sig \gset
+select 't=' || :'webhook_timestamp' || ',v1=whk_testkey123:' || :'test_domain_sig' as test_domain_header \gset
+select public.velora_process_paystack_webhook(:'test_domain_body', :'test_domain_header');
+do $test_domain$
+begin
+  if not exists(select 1 from public.store_orders where id='22222222-2222-4222-8222-222222222222' and status='pending')
+     or exists(select 1 from public.global_revenue_ledger where store_order_id='22222222-2222-4222-8222-222222222222')
+     or exists(select 1 from public.store_order_fulfilments where order_id='22222222-2222-4222-8222-222222222222') then
+    raise exception 'FAIL: test-mode webhook changed live payment, revenue or fulfilment state';
+  end if;
+end
+$test_domain$;
+
 -- Invalid provider signatures are rejected by the only permitted RPC.
 select set_config('test.invalid_body', :'webhook_body', false);
 select set_config(
