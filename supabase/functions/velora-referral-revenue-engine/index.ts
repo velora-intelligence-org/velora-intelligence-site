@@ -136,4 +136,4 @@ export async function handleRequest(req: Request): Promise<Response> {
   return send(400, { error: "Unsupported action. Use dashboard, create_prospect, update_prospect or record_revenue." });
 }
 
-if (import.meta.main) Deno.serve(handleRequest);
+if (import.meta.main) if (import.meta.main) Deno.serve(handleRequest);
