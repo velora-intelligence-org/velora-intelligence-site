@@ -25,7 +25,7 @@ test("revenue engine accepts only the canonical production origin", () => {
 });
 
 test("revenue dashboard reads only verified receipts through the owner-only RPC", () => {
-  assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts", { p_organization_id: ORG_ID })'));
+  assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts", { p_organization_id: organizationId })'));
   assert.ok(!source.includes('admin.from("global_revenue_ledger").select'));
   assert.ok(migration.includes("AND entry_type='receipt' AND status='verified'"));
 });
@@ -40,6 +40,10 @@ test("manual revenue writes use a narrow owner-authenticated database RPC, not s
   assert.ok(migration.includes("v_actor uuid := auth.uid()"));
   assert.ok(migration.includes("o.owner_id=v_actor"));
   assert.ok(migration.includes("o.id=p_organization_id"));
+  assert.ok(source.includes("const organizationId = clean(body.organization_id, 36)"));
+  assert.ok(source.includes(".eq(\"id\", organizationId)"));
+  assert.ok(source.includes("org.owner_id !== actor.id"));
+  assert.ok(!source.includes("fe577b61-ce5a-4a47-9663-32cf9a19b2d7"));
   assert.ok(migration.includes("organization_id=p_organization_id"));
   assert.ok(!migration.includes("fe577b61-ce5a-4a47-9663-32cf9a19b2d7"));
   assert.ok(migration.includes("p_entry_type NOT IN ('expected_commission','commission_agreement','invoice')"));
