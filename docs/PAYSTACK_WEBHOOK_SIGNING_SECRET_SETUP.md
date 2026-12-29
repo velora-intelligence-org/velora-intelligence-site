@@ -21,5 +21,9 @@ Velora accepts a paid-order transition only when PostgreSQL validates the timest
 - Verified revenue ledger entries cannot be edited or deleted; corrections require a separate reversal/adjustment entry. The migration aborts if any existing verified receipt rows or paid store orders are present, so legacy payment state must be audited before rollout.
 - No production payment is initiated by the configuration page or CI tests.
 
+## Scope
+
+This verifier covers Paystack store-order receipts only. Receipts from any other provider must remain unverified until that provider has its own independently authenticated server-to-server proof path; do not use a manual owner action or this Paystack RPC to verify another provider's receipt.
+
 ## Rollout
 Do not apply the migration or deploy Edge Functions until the dependent Vault-isolation PR and this PR receive independent security review and staging validation. After the signing secret is stored in Vault and the database-backed webhook has been staged, remove obsolete project-wide Edge Function variables `PAYSTACK_LIVE_WEBHOOK_SECRET` and `PAYSTACK_WEBHOOK_SECRET`. Do not remove the Paystack API secret key while other verified API workflows still require it.
