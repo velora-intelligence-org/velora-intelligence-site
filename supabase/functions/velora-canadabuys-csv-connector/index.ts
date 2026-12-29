@@ -204,12 +204,6 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
       title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,current_status_reconciliation_performed:true,
       external_fetch_count:1,source_rights_preflight:true,source_action_verified:true,licence:LICENCE};
-    const {error:logError}=await db.from("velora_source_connector_runs").insert({
-      organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",integration_method:"csv",
-      outcome:"connected",http_status:dataset.status,content_type:dataset.contentType,probe_bytes:dataset.bytes,
-      error_message:null,started_at:claim.startedAt,completed_at:completedAt,metadata
-    });
-    if(logError)throw new Error("Records were processed but source-run audit logging failed: "+logError.message);
     const {error:intakeUpdateError}=await db.from("velora_global_source_intake").update({
       status:"connected",connector_state:"connected",detected_integration_method:"csv",
       last_success_at:completedAt,last_http_status:dataset.status,last_content_type:dataset.contentType,
@@ -222,6 +216,12 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     const {error:registryUpdateError}=await db.from("sector_source_registry")
       .update({last_checked_at:claim.startedAt,last_success_at:completedAt,updated_at:completedAt}).eq("id",claim.registry.id);
     if(registryUpdateError)throw new Error("Source-registry success state could not be saved: "+registryUpdateError.message);
+    const {error:logError}=await db.from("velora_source_connector_runs").insert({
+      organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",integration_method:"csv",
+      outcome:"connected",http_status:dataset.status,content_type:dataset.contentType,probe_bytes:dataset.bytes,
+      error_message:null,started_at:claim.startedAt,completed_at:completedAt,metadata
+    });
+    if(logError)throw new Error("Records were processed but source-run audit logging failed: "+logError.message);
     return json({ok:true,dry_run:false,external_fetch_performed:true,external_fetch_count:1,outcome:"connected",
       http_status:dataset.status,bytes:dataset.bytes,records_parsed:parsed.records.length,open_rows:open.length,
       records_inserted:inserted,matched_records:reconciliation.matches.length,updated_records:updated,
