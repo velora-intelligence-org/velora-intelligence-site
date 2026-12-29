@@ -258,12 +258,14 @@ select encode(extensions.hmac(
   'sha512'
 ),'hex') as stale_sig \gset
 select 't=' || :'stale_timestamp' || ',v1=whk_testkey123:' || :'stale_sig' as stale_header \gset
+select set_config('test.stale_body', :'webhook_body', false);
+select set_config('test.stale_header', :'stale_header', false);
 do $stale_signature$
 begin
   begin
     perform public.velora_process_paystack_webhook(
-      :'webhook_body',
-      :'stale_header'
+      current_setting('test.stale_body', true),
+      current_setting('test.stale_header', true)
     );
     raise exception 'FAIL: stale Paystack signature was accepted';
   exception when insufficient_privilege then
