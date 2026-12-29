@@ -1,8 +1,26 @@
 -- Verify Paystack's timestamped webhook signature inside PostgreSQL and
--- atomically reconcile the order and revenue receipt. The signing secret is
+-- atomically reconcile the paid order, verified receipt and fulfilment queue. The signing secret is
 -- stored in Vault; the shared Edge Function service_role cannot read Vault
 -- after 20261229120000_restrict_service_role_vault_access.sql.
 begin;
+
+-- Do not silently grandfather pre-migration paid orders or self-verified receipts.
+do $legacy_state_guard$
+begin
+  if exists (
+    select 1 from public.global_revenue_ledger
+    where entry_type = 'receipt' and status = 'verified'
+  ) then
+    raise exception 'Verified receipt rows exist; audit them before enabling signed-webhook-only receipt verification';
+  end if;
+  if exists (
+    select 1 from public.store_orders
+    where status = 'paid'
+  ) then
+    raise exception 'Paid store orders exist; audit them before enabling signed-webhook-only paid transitions';
+  end if;
+end
+$legacy_state_guard$;
 
 create table if not exists private.velora_paystack_webhook_secrets (
   label text primary key,
