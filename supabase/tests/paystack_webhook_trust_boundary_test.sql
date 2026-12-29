@@ -152,6 +152,26 @@ SELECT 1 / (:'duplicate_paid'::boolean)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
 
+-- Workspace owners cannot delete a provider-verified receipt; corrections require a reversal.
+SET ROLE authenticated;
+SET request.jwt.claim.role='authenticated';
+SET request.jwt.claim.sub='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+DO $delete_guard$
+BEGIN
+  BEGIN
+    DELETE FROM public.global_revenue_ledger
+    WHERE store_order_id=:'modern_order_id' AND entry_type='receipt' AND status='verified';
+  EXCEPTION WHEN raise_exception THEN
+    NULL;
+  END;
+END
+$delete_guard$;
+RESET ROLE;
+RESET request.jwt.claim.role;
+RESET request.jwt.claim.sub;
+SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger
+  WHERE store_order_id=:'modern_order_id' AND entry_type='receipt' AND status='verified')::int);
+
 -- An invalid HMAC cannot change a pending order.
 INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
