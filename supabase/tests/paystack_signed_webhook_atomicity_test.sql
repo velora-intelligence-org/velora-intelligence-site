@@ -121,6 +121,11 @@ begin
      or has_function_privilege('anon','public.velora_process_paystack_webhook(text,text)','EXECUTE') then
     raise exception 'FAIL: Paystack processing RPC grants are not restricted to service_role';
   end if;
+  if not has_function_privilege('service_role','public.velora_get_store_order_trust_status(uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.velora_get_store_order_trust_status(uuid)','EXECUTE')
+     or has_function_privilege('anon','public.velora_get_store_order_trust_status(uuid)','EXECUTE') then
+    raise exception 'FAIL: internal order trust status RPC grants are not restricted to service_role';
+  end if;
   if not has_function_privilege('authenticated','public.velora_configure_paystack_webhook_secret(text,text,boolean)','EXECUTE')
      or has_function_privilege('service_role','public.velora_configure_paystack_webhook_secret(text,text,boolean)','EXECUTE')
      or has_function_privilege('anon','public.velora_configure_paystack_webhook_secret(text,text,boolean)','EXECUTE') then
@@ -285,6 +290,20 @@ begin
   end if;
 end
 $positive$;
+
+select set_config('request.jwt.claims','{"role":"service_role"}',false);
+set role service_role;
+do $internal_trust$
+declare
+  v_status jsonb;
+begin
+  v_status := public.velora_get_store_order_trust_status('22222222-2222-4222-8222-222222222222');
+  if v_status ->> 'found' <> 'true' or v_status ->> 'paid' <> 'true' then
+    raise exception 'FAIL: service-role trust status did not confirm the signed receipt';
+  end if;
+end
+$internal_trust$;
+reset role;
 
 -- Customer status is paid only when the matching signed receipt exists, and
 -- the RPC reveals no order belonging to another user.
