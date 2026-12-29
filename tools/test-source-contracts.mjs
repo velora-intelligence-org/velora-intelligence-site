@@ -156,13 +156,12 @@ check("Paystack initialization and verification allow the deployed origins", () 
   assert.match(paystackInit, /callback_url:\s*origin\s*\+\s*"\/payment-return\.html"/);
 });
 
-check("Paystack verification checks user, reference, live domain, amount and currency", () => {
-  assert.match(paystackVerify, /\.eq\("user_id", user\.id\)/);
-  assert.match(paystackVerify, /tx\?\.status === "success"/);
-  assert.match(paystackVerify, /tx\?\.domain === "live"/);
-  assert.match(paystackVerify, /tx\?\.reference === order\.paystack_reference/);
-  assert.match(paystackVerify, /Number\(tx\.amount\) === Number\(order\.amount_kobo\)/);
-  assert.match(paystackVerify, /tx\?\.currency === order\.currency_code/);
+check("Paystack browser verification is read-only and requires a signed receipt", () => {
+  assert.match(paystackVerify, /auth\.getUser\(\)/);
+  assert.match(paystackVerify, /rpc\(\s*"velora_get_customer_order_status"/);
+  assert.match(paystackVerify, /order\.paid === true/);
+  assert.match(paystackVerify, /reconciliation_pending/);
+  assert.doesNotMatch(paystackVerify, /PAYSTACK_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|\.update\(|\.insert\(|\.upsert\(/);
 });
 
 check("workspace RPC and owner RLS migrations remain least-privilege", () => {
