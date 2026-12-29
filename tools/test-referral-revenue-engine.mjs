@@ -40,7 +40,8 @@ test("manual revenue writes use a narrow owner-authenticated database RPC, not s
   assert.ok(migration.includes("v_actor uuid := auth.uid()"));
   assert.ok(migration.includes("o.owner_id=v_actor"));
   assert.ok(migration.includes("p_entry_type NOT IN ('expected_commission','commission_agreement','invoice')"));
-  assert.ok(migration.includes("evidence_url,evidence_notes,notes,verified_at,verified_by,store_order_id"));
+  assert.ok(migration.includes("commission_rate,status,event_date,due_date,invoice_reference,notes"));
+  assert.ok(!migration.includes("invoice_reference,payment_reference,evidence_url,evidence_notes,notes,verified_at,verified_by,store_order_id"));
   assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.velora_record_manual_revenue"));
   assert.ok(migration.includes("FROM PUBLIC,anon,service_role"));
   assert.ok(migration.includes("TO authenticated"));
