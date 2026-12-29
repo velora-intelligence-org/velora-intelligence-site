@@ -31,6 +31,8 @@ button.secondary{background:transparent;border:1px solid var(--line);color:var(-
     <form id="configure">
       <label for="label">Secret label</label>
       <input id="label" name="label" maxlength="40" pattern="[a-z0-9][a-z0-9_-]{0,39}" value="live-primary" autocomplete="off" required>
+      <label for="providerKeyId">Paystack webhook signing key ID (whk_…)</label>
+      <input id="providerKeyId" name="providerKeyId" maxlength="104" pattern="whk_[A-Za-z0-9_-]{1,100}" autocomplete="off" spellcheck="false" required>
       <label for="secret">Paystack live webhook signing secret</label>
       <input id="secret" name="secret" type="password" minlength="20" maxlength="1024" autocomplete="new-password" spellcheck="false" required>
       <button id="save" type="submit">Store securely in Vault</button>
@@ -70,10 +72,11 @@ configure.addEventListener('submit',async event=>{
   event.preventDefault();
   const label=document.getElementById('label').value.trim();
   const secret=document.getElementById('secret').value;
-  if(!/^whsec_[!-~]{14,1018}$/.test(secret)){show('Enter a valid Paystack webhook signing secret beginning with whsec_.',true);return;}
+  const providerKeyId=document.getElementById('providerKeyId').value.trim();
+  if(!/^whsec_[!-~]{14,1018}$/.test(secret)||!/^whk_[A-Za-z0-9_-]{1,100}$/.test(providerKeyId)){show('Enter the exact Paystack whk_ key ID and its matching whsec_ signing secret.',true);return;}
   save.disabled=true;show('Storing the signing secret in Vault…');
   try{
-    const {data,error}=await supabase.rpc('velora_configure_paystack_webhook_secret',{p_label:label,p_secret:secret,p_active:true});
+    const {data,error}=await supabase.rpc('velora_configure_paystack_webhook_secret',{p_label:label,p_provider_key_id:providerKeyId,p_secret:secret,p_active:true});
     document.getElementById('secret').value='';
     if(error) throw error;
     show('Vault configuration saved for label "'+String(data?.label||label)+'". The secret value was not returned.');
