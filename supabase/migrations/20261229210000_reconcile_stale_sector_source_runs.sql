@@ -53,6 +53,8 @@ begin
   )
   update public.sector_source_runs as r
   set status = 'failed',
+      next_retry_at = null,
+      updated_at = v_now,
       completed_at = greatest(v_now, r.started_at),
       error_summary = left(
         concat_ws(E'\n', nullif(r.error_summary, ''),
