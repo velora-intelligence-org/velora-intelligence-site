@@ -9,7 +9,7 @@ function collectFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return collectFiles(path);
-    return entry.isFile() && /\\.(?:ts|js|sql)$/.test(entry.name) ? [path] : [];
+    return entry.isFile() && /\.(?:ts|js|sql)$/.test(entry.name) ? [path] : [];
   });
 }
 
@@ -17,9 +17,9 @@ test("no Edge Function writes store_orders.status=paid outside the isolated data
   const violations = [];
   for (const path of collectFiles(root)) {
     const source = readFileSync(path, "utf8");
-    const directRestWrite = /\\.from\\(["']store_orders["']\\)\\s*\\.update\\s*\\(\\s*\\{[^}]{0,1200}\\bstatus\\s*:\\s*["']paid["']/is;
-    const directSqlUpdate = /\\bUPDATE\\s+(?:public\\.)?store_orders\\s+SET\\s+status\\s*=\\s*['"]paid['"]/i;
-    const directSqlInsertPaid = /\\bINSERT\\s+INTO\\s+(?:public\\.)?store_orders\\b[\\s\\S]{0,1600}\\bstatus\\b[\\s\\S]{0,500}['"]paid['"]/i;
+    const directRestWrite = /\.from\(["']store_orders["']\)\s*\.update\s*\(\s*\{[^}]{0,1200}\bstatus\s*:\s*["']paid["']/is;
+    const directSqlUpdate = /\bUPDATE\s+(?:public\.)?store_orders\s+SET\s+status\s*=\s*['"]paid['"]/i;
+    const directSqlInsertPaid = /\bINSERT\s+INTO\s+(?:public\.)?store_orders\b[\s\S]{0,1600}\bstatus\b[\s\S]{0,500}['"]paid['"]/i;
     if (directRestWrite.test(source) || directSqlUpdate.test(source) || directSqlInsertPaid.test(source)) {
       violations.push(path);
     }
