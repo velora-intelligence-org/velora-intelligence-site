@@ -25,6 +25,8 @@ const providerAccessMigration = read("supabase/migrations/20261222120000_velora_
 const supabaseConfig = read("supabase/config.toml");
 const paystackInit = read("supabase/functions/paystack-initialize/index.ts");
 const paystackVerify = read("supabase/functions/paystack-verify/index.ts");
+const paystackWebhook = read("supabase/functions/paystack-webhook/index.ts");
+const storeAdminOps = read("supabase/functions/store-admin-ops/index.ts");
 const rlsMigration = read("supabase/migrations/20261218180000_restrict_workspace_rpc_and_split_owner_policies.sql");
 const metadataMigration = read("backend/supabase/global-opportunity-metadata.sql");
 const collectionPolicy = read("docs/GLOBAL_OPPORTUNITY_COLLECTION_POLICY.md");
@@ -163,6 +165,16 @@ check("Paystack verification checks user, reference, live domain, amount and cur
   assert.match(paystackVerify, /tx\?\.reference === order\.paystack_reference/);
   assert.match(paystackVerify, /Number\(tx\.amount\) === Number\(order\.amount_kobo\)/);
   assert.match(paystackVerify, /tx\?\.currency === order\.currency_code/);
+});
+
+check("Only the signed Paystack webhook can reconcile successful payment state", () => {
+  for (const source of [paystackVerify, storeAdminOps]) {
+    assert.doesNotMatch(source, /\.from\(["']store_orders["']\)\.update\(\s*\{[^}]*status\s*:\s*["']paid["']/s);
+    assert.match(source, /awaiting_signed_webhook/);
+  }
+  assert.match(paystackWebhook, /headers\.get\(["']paystack-signature["']\)/i);
+  assert.doesNotMatch(paystackWebhook, /headers\.get\(["']x-paystack-signature["']\)/i);
+  assert.match(paystackWebhook, /velora_process_paystack_webhook/);
 });
 
 check("workspace RPC and owner RLS migrations remain least-privilege", () => {
