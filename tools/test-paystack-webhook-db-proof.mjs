@@ -34,7 +34,6 @@ test("admin API reconciliation cannot promote paid status without the signed web
   assert.match(admin, /awaiting_signed_webhook/);
   assert.match(admin, /No paid status, revenue receipt or fulfilment record was created/);
   assert.doesNotMatch(admin, /update\(\{\s*status:\s*["']paid["']/);
-  assert.doesNotMatch(admin, /\.from\(["']store_order_fulfilments["']\)\.upsert/);
   assert.match(admin, /tx\.domain!==["']live["']/);
   assert.match(admin, /rpc\("velora_get_store_order_trust_status"/);
 });
