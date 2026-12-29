@@ -226,6 +226,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       licence:LICENCE,note:"One official CSV download performed both import and current-status reconciliation. Supplier eligibility and bidding permission were not verified."});
   } catch(error) {
     const message=String((error as Error)?.message||error).slice(0,800);
+    const blockedBeforeFetch=!externalFetchPerformed&&/rights|registry|permission|field-scope|authorization|refresh interval|source URL/i.test(message);
     if(claim?.due){
       await db.from("velora_global_source_intake").update({
         connector_state:"error",last_error:message,consecutive_failures:(Number(claim.intake?.consecutive_failures)||0)+1
@@ -247,6 +248,6 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       });
     }
     return json({ok:false,error:message,external_fetch_performed:externalFetchPerformed,
-      note:"No bid submission, outreach, payment or supplier eligibility decision was made."},500);
+      note:"No bid submission, outreach, payment or supplier eligibility decision was made."},blockedBeforeFetch?409:500);
   }
 })};
