@@ -123,7 +123,11 @@ async function fetchDataset() {
 export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ctx)=>{
   if(req.method!=="POST")return json({error:"POST required."},405);
   const db=ctx.supabaseAdmin;
-  let body:{commit?:boolean}={};try{body=await req.json();}catch{/* empty body is a cached dry run */}
+  let body:{commit?:boolean}={};
+  try {
+    const parsed=await req.json();
+    if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))body=parsed as {commit?:boolean};
+  } catch {/* empty body is a cached dry run */}
   if(body.commit!==true){
     const {data:intake}=await db.from("velora_global_source_intake")
       .select("status,last_success_at,last_import_at,last_import_count,next_check_at,refresh_interval_minutes,adapter_config")
