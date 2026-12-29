@@ -103,15 +103,12 @@ Deno.serve(async (req: Request) => {
           message:"Paystack API reports a successful live transaction, but the order remains unpaid until its timestamped signed webhook is verified inside the database. No paid status, revenue receipt or fulfilment record was created. Do not pay again; allow webhook reconciliation or contact support with the reference."
         });
       }
-      const {error:fulfilmentError}=await admin.from("store_order_fulfilments").upsert({
-        order_id:order.id,user_id:order.user_id,
-        fulfilment_type:order.store_products?.product_type==="digital"?"digital":"service",
-        delivery_status:"not_started",
-        delivery_summary:"Payment already confirmed by the database-verified signed Paystack webhook. Awaiting fulfilment.",
-        updated_at:new Date().toISOString()
-      },{onConflict:"order_id",ignoreDuplicates:true});
-      if(fulfilmentError) throw fulfilmentError;
-      return json({success:true,paid:true,status:"paid",message:"The signed Paystack webhook has already reconciled this order. Fulfilment is queued."});
+      return json({
+        success:true,
+        paid:true,
+        status:"paid",
+        message:"The signed Paystack webhook has already reconciled this order. Fulfilment is managed by the same atomic database transaction; this API reconciliation endpoint makes no fulfilment or revenue changes."
+      });
     }
     const orderId=String(body.order_id||"");
     const status=String(body.delivery_status||"");
