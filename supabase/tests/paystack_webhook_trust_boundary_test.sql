@@ -88,7 +88,7 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON public.global_revenue_ledger TO service_rol
 SELECT 1 / (NOT has_schema_privilege('service_role','vault','USAGE'))::int;
 SELECT 1 / (NOT has_table_privilege('service_role','vault.decrypted_secrets','SELECT'))::int;
 SELECT 1 / (NOT pg_has_role('service_role','velora_paystack_verifier','MEMBER'))::int;
-SELECT 1 / (NOT has_function_privilege('service_role','private.velora_process_paystack_webhook_core(text,text,text)','EXECUTE'))::int;
+SELECT 1 / (NOT has_function_privilege('service_role','private.velora_process_paystack_webhook_core(text,text)','EXECUTE'))::int;
 SELECT 1 / has_function_privilege('service_role','public.velora_process_paystack_webhook(text,text,text)','EXECUTE')::int;
 
 -- Register ephemeral test secrets through the owner-only interface, not by granting
@@ -191,7 +191,7 @@ BEGIN
     NULL;
   END;
   BEGIN
-    PERFORM private.velora_process_paystack_webhook_core('e30=','',NULL);
+    PERFORM private.velora_process_paystack_webhook_core('e30=','');
     RAISE EXCEPTION 'service_role unexpectedly executed the private verifier core';
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
