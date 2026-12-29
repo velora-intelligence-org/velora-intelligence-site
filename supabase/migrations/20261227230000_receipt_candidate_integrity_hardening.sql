@@ -425,3 +425,114 @@ GRANT EXECUTE ON FUNCTION public.velora_confirm_submission_case_handoff(uuid,boo
 
 COMMENT ON FUNCTION public.velora_confirm_submission_case_handoff(uuid,boolean,text,text,text) IS
   'Case-creator-only explicit human handoff for a portal submission. Stores a user attestation and evidence reference; it does not independently verify the external receipt.';
+
+
+-- Preserve the existing authenticated human portal-confirmation workflow while
+-- the table trigger blocks direct authenticated writes to submission evidence.
+-- This narrowly scoped SECURITY DEFINER RPC keeps all actor/owner/handoff checks.
+CREATE OR REPLACE FUNCTION public.velora_confirm_portal_submission(
+  p_application_id uuid,
+  p_handoff_id uuid,
+  p_submission_reference text DEFAULT NULL,
+  p_submission_evidence_url text DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_app public.job_applications%rowtype;
+  v_handoff public.velora_application_portal_handoffs%rowtype;
+  v_reference text := nullif(btrim(coalesce(p_submission_reference,'')), '');
+  v_evidence text := nullif(btrim(coalesce(p_submission_evidence_url,'')), '');
+  v_now timestamptz := now();
+BEGIN
+  IF v_user_id IS NULL THEN RAISE insufficient_privilege USING MESSAGE = 'Sign-in required'; END IF;
+  IF p_application_id IS NULL OR p_handoff_id IS NULL THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Application and handoff IDs are required';
+  END IF;
+  IF v_reference IS NULL AND v_evidence IS NULL THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Provide a submission reference or HTTPS receipt URL';
+  END IF;
+  IF v_reference IS NOT NULL AND length(v_reference) > 300 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Submission reference is too long';
+  END IF;
+  IF v_evidence IS NOT NULL AND (length(v_evidence) > 2048 OR v_evidence !~* '^https://') THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Evidence URL must be a valid HTTPS URL';
+  END IF;
+
+  SELECT * INTO v_app
+  FROM public.job_applications
+  WHERE id = p_application_id AND created_by = v_user_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE insufficient_privilege USING MESSAGE = 'Application not found or not owned by this user'; END IF;
+
+  IF v_app.status = 'Submitted'
+     AND v_app.submitted_at IS NOT NULL
+     AND coalesce(v_app.submission_reference,'') = coalesce(v_reference,'')
+     AND coalesce(v_app.submission_evidence_url,'') = coalesce(v_evidence,'') THEN
+    RETURN jsonb_build_object('ok', true, 'idempotent', true, 'application_id', v_app.id, 'status', v_app.status);
+  END IF;
+  IF v_app.status <> 'Ready for review' THEN
+    RAISE check_violation USING MESSAGE = 'Only a prepared application can be confirmed as submitted';
+  END IF;
+
+  SELECT * INTO v_handoff
+  FROM public.velora_application_portal_handoffs
+  WHERE id = p_handoff_id
+    AND application_id = p_application_id
+    AND organization_id = v_app.organization_id
+    AND initiated_by = v_user_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE insufficient_privilege USING MESSAGE = 'Active portal handoff not found or not owned by this user'; END IF;
+  IF v_handoff.state NOT IN ('prepared','awaiting_user','opened') THEN
+    RAISE check_violation USING MESSAGE = 'Portal handoff is not active';
+  END IF;
+
+  UPDATE public.velora_application_portal_handoffs
+  SET state = 'completed',
+      completed_at = v_now,
+      evidence = coalesce(evidence, '{}'::jsonb) || jsonb_build_object(
+        'human_confirmed_submission', true,
+        'confirmed_by', v_user_id,
+        'confirmed_at', v_now,
+        'submission_reference', v_reference,
+        'submission_evidence_url', v_evidence,
+        'provider_delivery_independently_verified', false
+      ),
+      updated_at = v_now
+  WHERE id = p_handoff_id AND organization_id = v_app.organization_id;
+
+  UPDATE public.job_applications
+  SET status = 'Submitted',
+      submitted_at = v_now,
+      submission_reference = v_reference,
+      submission_evidence_url = v_evidence,
+      next_action = 'Track employer acknowledgement and application outcome',
+      updated_at = v_now
+  WHERE id = p_application_id AND organization_id = v_app.organization_id AND created_by = v_user_id;
+
+  INSERT INTO public.velora_action_audit
+    (organization_id, action_request_id, actor_id, event_type, details)
+  VALUES
+    (v_app.organization_id, null, v_user_id, 'portal_submission_human_confirmed',
+     jsonb_build_object(
+       'application_id', p_application_id,
+       'handoff_id', p_handoff_id,
+       'submission_reference', v_reference,
+       'submission_evidence_url', v_evidence,
+       'confirmation_source', 'user_attestation',
+       'external_submission_independently_verified', false
+     ));
+
+  RETURN jsonb_build_object('ok', true, 'idempotent', false, 'application_id', p_application_id,
+    'handoff_id', p_handoff_id, 'status', 'Submitted', 'submitted_at', v_now);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.velora_confirm_portal_submission(uuid,uuid,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.velora_confirm_portal_submission(uuid,uuid,text,text) TO authenticated;
+
+COMMENT ON FUNCTION public.velora_confirm_portal_submission(uuid,uuid,text,text) IS
+  'Creator-only human confirmation of a completed portal handoff. Evidence is user-attested and not independently provider-verified.';
