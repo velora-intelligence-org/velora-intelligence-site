@@ -1,7 +1,7 @@
 name: Velora source validation
 on:
   push:
-    branches: [main, reconcile/outbound-safety-from-main]
+    branches: [main, reconcile/outbound-safety-from-main, fix/referral-revenue-origin-allowlist]
   pull_request:
     branches: [main]
   workflow_dispatch:
