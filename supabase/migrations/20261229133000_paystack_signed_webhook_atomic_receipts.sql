@@ -510,6 +510,12 @@ create trigger guard_verified_revenue_delete
 before delete on public.global_revenue_ledger
 for each row execute function public.guard_verified_revenue_delete();
 
+-- TRUNCATE bypasses row-level DELETE triggers. Remove the shared service-role
+-- escape hatch so payment orders and verified receipt evidence cannot be
+-- bulk-cleared outside the guarded row-level workflows.
+revoke truncate on table public.store_orders, public.global_revenue_ledger
+  from public, anon, authenticated, service_role;
+
 create or replace function public.velora_process_paystack_webhook(
   p_raw_body text,
   p_signature text
