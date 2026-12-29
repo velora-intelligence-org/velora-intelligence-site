@@ -233,7 +233,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     const blockedBeforeFetch=!externalFetchPerformed&&/rights|registry|permission|field-scope|authorization|refresh interval|source URL/i.test(message);
     if(claim?.due){
       await db.from("velora_global_source_intake").update({
-        connector_state:"error",last_error:message,consecutive_failures:(Number(claim.intake?.consecutive_failures)||0)+1
+        connector_state:"error",last_error:message,consecutive_failures:(Number(claim.intake?.consecutive_failures)||0)+1,updated_at:new Date().toISOString()
       }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
       await db.from("velora_source_connector_runs").insert({
         organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",
