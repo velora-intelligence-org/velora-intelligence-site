@@ -533,6 +533,7 @@ declare
   v_amount_major numeric(18,2);
   v_evidence text;
   v_receipt public.global_revenue_ledger%rowtype;
+  v_fulfilment public.store_order_fulfilments%rowtype;
 begin
   if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise insufficient_privilege using message = 'Service role required';
@@ -679,6 +680,18 @@ begin
     now()
   )
   on conflict (order_id) do nothing;
+
+  select * into v_fulfilment
+  from public.store_order_fulfilments f
+  where f.order_id = v_order.id
+  for share;
+
+  if not found
+     or v_fulfilment.user_id is distinct from v_order.user_id
+     or v_fulfilment.fulfilment_type is distinct from
+        (case when v_product_type = 'digital' then 'digital' else 'service' end) then
+    raise exception 'Fulfilment queue row does not match the signed paid order';
+  end if;
 
   return jsonb_build_object(
     'received', true,
