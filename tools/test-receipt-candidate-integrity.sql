@@ -37,6 +37,39 @@ CREATE TABLE public.automation_job_events(
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.organization_members,public.automation_jobs,
  public.job_applications,public.velora_submission_cases,public.automation_job_events TO authenticated;
 
+
+-- Minimal source-table contract fixtures so the real SECURITY DEFINER sync RPC
+-- can execute against all five source families in this isolated PostgreSQL test.
+ALTER TABLE public.job_applications
+  ADD COLUMN opportunity_id uuid, ADD COLUMN role_title text, ADD COLUMN organisation text,
+  ADD COLUMN country text, ADD COLUMN source_url text, ADD COLUMN deadline text,
+  ADD COLUMN application_draft text, ADD COLUMN cover_letter_draft text,
+  ADD COLUMN tailored_cv_draft text, ADD COLUMN supporting_document_ids uuid[];
+ALTER TABLE public.velora_submission_cases
+  ADD COLUMN opportunity_id uuid, ADD COLUMN country text, ADD COLUMN source_url text,
+  ADD COLUMN deadline_at timestamptz, ADD COLUMN narrative text, ADD COLUMN cover_letter text,
+  ADD COLUMN requested_amount numeric, ADD COLUMN currency_code text, ADD COLUMN source_status text,
+  ADD COLUMN supporting_document_ids uuid[];
+CREATE TABLE public.global_funding_applications(
+ id uuid,organization_id uuid,user_id uuid,opportunity_id uuid,application_title text,project_title text,
+ applicant_legal_name text,deadline_at timestamptz,project_summary text,application_narrative text,
+ budget_notes text,co_funding_plan text,risk_and_exclusion_notes text,cover_letter_draft text,
+ requested_amount numeric,currency_code text,application_status text
+);
+CREATE TABLE public.commercial_applications(
+ id uuid,organization_id uuid,created_by uuid,opportunity_id uuid,opportunity_title text,buyer_name text,
+ country text,source_url text,deadline_at timestamptz,application_draft text,status text,opportunity_type text
+);
+CREATE TABLE public.sector_opportunities(
+ id uuid,organization_id uuid,created_by uuid,title text,buyer_or_counterparty text,country text,
+ source_url text,deadline_at timestamptz,description text,status text,opportunity_category text,
+ engagement_type text,work_arrangement text,opportunity_type text
+);
+CREATE TABLE public.supplier_sourcing_leads(
+ id uuid,organization_id uuid,created_by uuid,supplier_name text,country text,website_url text,
+ source_url text,evidence_summary text,match_reason text,outreach_status text
+);
+
 \ir ../supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql
 
 
