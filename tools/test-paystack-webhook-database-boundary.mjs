@@ -146,11 +146,11 @@ test("other Paystack API verification paths cannot bypass signed webhook reconci
 });
 
 test("workspace owner fulfilment updates use a dedicated isolated RPC", () => {
-  assert.match(adminOps, /userClient\.rpc\("velora_update_store_order_fulfilment"/);
-  assert.doesNotMatch(adminOps, /admin\.from\("store_order_fulfilments"\\)\\s*\\.upsert/);
-  assert.match(sqlTest, /owner_fulfilment_status/);
-  assert.match(sqlTest, /non_owner_fulfilment/);
-  assert.match(sqlTest, /has_table_privilege\\('service_role','public\.store_order_fulfilments','UPDATE'\\)/);
+  assert.ok(adminOps.includes('userClient.rpc("velora_update_store_order_fulfilment"'));
+  assert.ok(!adminOps.includes('.from("store_order_fulfilments")\n      .upsert'));
+  assert.ok(sqlTest.includes("owner_fulfilment_status"));
+  assert.ok(sqlTest.includes("non_owner_fulfilment"));
+  assert.ok(sqlTest.includes("has_table_privilege('service_role','public.store_order_fulfilments','UPDATE')"));
 });
 
 test("Edge webhook forwards untouched raw bytes and modern signature only", () => {
