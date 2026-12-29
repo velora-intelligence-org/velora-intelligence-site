@@ -36,6 +36,7 @@ test("admin API reconciliation cannot promote paid status without the signed web
   assert.doesNotMatch(admin, /update\(\{\s*status:\s*["']paid["']/);
   assert.match(admin, /tx\.domain!==["']live["']/);
   assert.match(admin, /rpc\("velora_get_store_order_trust_status"/);
+  assert.ok(admin.includes('order.status!=="pending" && order.status!=="failed" && order.status!=="paid"'));
 });
 
 test("database migration owns the provider proof, order transition and immutable receipt boundary", () => {
