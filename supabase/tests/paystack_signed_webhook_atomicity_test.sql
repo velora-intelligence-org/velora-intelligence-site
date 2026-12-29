@@ -98,6 +98,7 @@ create unique index global_revenue_ledger_org_store_order_key
 grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete, truncate on public.store_orders to service_role;
 grant select on public.store_products to service_role;
+grant truncate on public.store_order_fulfilments to authenticated, service_role;
 revoke all on table public.global_revenue_ledger from public, anon, service_role;
 grant select, insert, update, delete, truncate on public.global_revenue_ledger to service_role;
 grant select, insert, update, delete on public.global_revenue_ledger to authenticated;
@@ -119,8 +120,10 @@ begin
     raise exception 'FAIL: shared service_role has direct revenue ledger write access';
   end if;
   if has_table_privilege('service_role','public.store_orders','TRUNCATE')
-     or has_table_privilege('service_role','public.global_revenue_ledger','TRUNCATE') then
-    raise exception 'FAIL: shared service_role can TRUNCATE payment orders or verified revenue evidence';
+     or has_table_privilege('service_role','public.global_revenue_ledger','TRUNCATE')
+     or has_table_privilege('service_role','public.store_order_fulfilments','TRUNCATE')
+     or has_table_privilege('authenticated','public.store_order_fulfilments','TRUNCATE') then
+    raise exception 'FAIL: API roles can TRUNCATE payment orders, verified revenue evidence or fulfilment records';
   end if;
   if not has_function_privilege('service_role','public.velora_process_paystack_webhook(text,text)','EXECUTE')
      or has_function_privilege('authenticated','public.velora_process_paystack_webhook(text,text)','EXECUTE')
