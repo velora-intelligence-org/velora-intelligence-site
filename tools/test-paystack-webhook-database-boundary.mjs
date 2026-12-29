@@ -75,14 +75,16 @@ test("only verified database authority can mark orders paid or verify provider r
   assert.match(migration, /GRANT UPDATE\(status,paid_at,updated_at\) ON public\.store_orders TO velora_paystack_verifier/);
 });
 
-test("signed events are bound to a real pending order and idempotent transaction", () => {
+test("signed events are bound to a real pending or failed order and idempotent transaction", () => {
   assert.match(migration, /payload_sha256 text NOT NULL UNIQUE/);
   assert.match(migration, /transaction_id text UNIQUE/);
   assert.match(migration, /WHERE o\.id=v_order_id AND o\.paystack_reference=v_reference/);
   assert.match(migration, /v_order\.amount_kobo IS DISTINCT FROM v_amount_minor/);
   assert.match(migration, /v_order\.currency_code IS DISTINCT FROM v_currency/);
   assert.match(migration, /v_order\.product_slug IS DISTINCT FROM v_product_slug/);
-  assert.match(migration, /v_order\.status<>'pending'/);
+  assert.match(migration, /v_order\.status NOT IN \('pending','failed'\)/);
+  assert.match(migration, /WHERE id=v_order\.id AND status IN \('pending','failed'\)/);
+  assert.match(migration, /legacy_state_guard/);
   assert.match(migration, /coalesce\(v_data->>'domain',''\)<>'live'/);
   assert.match(migration, /coalesce\(v_data->>'currency',''\)<>'NGN'/);
   assert.match(migration, /ON CONFLICT \(organization_id,store_order_id\) DO NOTHING/);
