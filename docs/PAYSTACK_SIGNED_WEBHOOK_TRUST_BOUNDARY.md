@@ -11,7 +11,7 @@ The public webhook RPC is a narrowly scoped SECURITY DEFINER wrapper granted onl
 ## Paystack signature formats
 
 - Modern `Paystack-Signature`: timestamped HMAC-SHA512 over `timestamp + "." + raw_body`, keyed by the live `whsec_` signing secret; the timestamp is limited to a five-minute window and all supplied `v1` signatures are checked.
-- Deprecated `X-Paystack-Signature`: HMAC-SHA512 over the exact raw body, keyed by the live `sk_live_` API secret. This is supported only during transition while the integration still receives the deprecated header.
+- Deprecated `X-Paystack-Signature` is deliberately not accepted for paid-state transitions. It is keyed by the shared live API secret, which is available to other Edge Functions and therefore cannot authenticate a privileged database transition in this architecture. If Paystack does not send the modern header, leave the order pending and configure/verify a separate webhook signing secret first.
 - Test-mode secrets are not accepted for live receipts. The database checks the signed event's live domain, success status, exact order reference, order ID, product slug, customer email, amount in minor units, and currency.
 - Event payload hashes and Paystack transaction IDs are unique, making webhook retries idempotent.
 
@@ -23,9 +23,8 @@ Supported names:
 - `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET`
 - `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD`
 - `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT`
-- `VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY` (only if the deprecated header is still delivered)
 
-Do not put secret values in source code, commits, logs, screenshots, issue comments, or browser bundles. Do not register a production secret until the migration has passed independent security review and staging validation. Confirm which header Paystack actually sends before deciding whether the legacy API secret is still needed.
+Do not register or copy the `sk_live_` API key into the verifier's Vault view. Do not put secret values in source code, commits, logs, screenshots, issue comments, or browser bundles. Do not register a production webhook signing secret until the migration has passed independent security review and staging validation. Confirm that genuine deliveries carry `Paystack-Signature` before enabling paid-state reconciliation.
 
 ## Other payment paths
 
