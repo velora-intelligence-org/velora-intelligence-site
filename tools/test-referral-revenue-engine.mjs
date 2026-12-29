@@ -9,8 +9,8 @@ const sqlTest = readFileSync("supabase/tests/manual_revenue_owner_rpc_test.sql",
 test("revenue engine cannot create collected receipts", () => {
   assert.match(source, /const allowedTypes = \["expected_commission", "commission_agreement", "invoice"\]/);
   assert.doesNotMatch(source, /"expected_commission", "commission_agreement", "invoice", "receipt"/);
-  assert.match(source, /payment_reference: null, evidence_url: null/);
-  assert.match(source, /verified_at: null, verified_by: null/);
+  assert.ok(migration.includes("NULLIF(btrim(COALESCE(p_invoice_reference,'')),''),NULL,NULL,NULL"));
+  assert.ok(migration.includes("NULLIF(btrim(COALESCE(p_notes,'')),''),NULL,NULL,NULL"));
   assert.match(source, /counted_as_collected: false/);
   assert.doesNotMatch(source, /const status = .*"verified"/);
 });
@@ -26,8 +26,10 @@ test("revenue engine accepts only the canonical production origin", () => {
   assert.doesNotMatch(source, /Access-Control-Allow-Origin": "\*"/);
 });
 
-test("revenue dashboard distinguishes verified receipts from other ledger events", () => {
-  assert.match(source, /\.eq\("entry_type", "receipt"\)\.eq\("status", "verified"\)/);
+test("revenue dashboard reads only verified receipts through the owner-only RPC", () => {
+  assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts")'));
+  assert.ok(!source.includes('admin.from("global_revenue_ledger").select'));
+  assert.ok(migration.includes("AND entry_type='receipt' AND status='verified'"));
 });
 
 test("manual revenue writes use a narrow owner-authenticated database RPC, not shared service_role", () => {
@@ -37,14 +39,11 @@ test("manual revenue writes use a narrow owner-authenticated database RPC, not s
   assert.ok(migration.includes("v_actor uuid := auth.uid()"));
   assert.ok(migration.includes("o.owner_id=v_actor"));
   assert.ok(migration.includes("p_entry_type NOT IN ('expected_commission','commission_agreement','invoice')"));
-  assert.ok(migration.includes("payment_reference,evidence_url,evidence_notes,notes,verified_at,verified_by,store_order_id"));
+  assert.ok(migration.includes("evidence_url,evidence_notes,notes,verified_at,verified_by,store_order_id"));
   assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.velora_record_manual_revenue"));
   assert.ok(migration.includes("FROM PUBLIC,anon,service_role"));
   assert.ok(migration.includes("TO authenticated"));
-  assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts")'));
-  assert.ok(!source.includes('admin.from("global_revenue_ledger").select'));
   assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.velora_list_verified_revenue_receipts()"));
-  assert.ok(migration.includes("FROM PUBLIC,anon,service_role"));
   assert.ok(sqlTest.includes("SET ROLE authenticated"));
   assert.ok(sqlTest.includes("non-owner unexpectedly recorded revenue"));
   assert.ok(sqlTest.includes("manual RPC unexpectedly accepted a receipt"));
