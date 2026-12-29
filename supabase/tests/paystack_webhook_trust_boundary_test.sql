@@ -175,6 +175,18 @@ SELECT 1 / (:'mismatched_key_id_status'::int=401)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
 
+-- Rotation: reject the first v1 signature but accept the valid second key's v1 signature.
+-- The event is already processed, so success is observable only as an idempotent duplicate.
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(
+  :'modern_body_b64',
+  regexp_replace(:'modern_signature','v1=whk_test:[0-9a-f]{128}','v1=whk_test:'||repeat('0',128))
+)->>'already_processed')::boolean AS rotation_second_signature_accepted \\gset
+SELECT 1 / (:'rotation_second_signature_accepted'::boolean)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+
 -- Duplicate delivery must remain idempotent.
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
