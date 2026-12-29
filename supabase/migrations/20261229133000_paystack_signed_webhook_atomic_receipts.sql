@@ -494,6 +494,12 @@ begin
     raise insufficient_privilege using message = 'Service role required';
   end if;
 
+  if not exists (
+    select 1 from private.velora_paystack_webhook_secrets s where s.active = true
+  ) then
+    raise exception 'Paystack webhook signing secret is not configured';
+  end if;
+
   v_signed := private.velora_verified_paystack_event(p_raw_body, p_signature);
   if v_signed is null then
     raise insufficient_privilege using message = 'Invalid or expired Paystack webhook signature, or no active signing secret is configured';
