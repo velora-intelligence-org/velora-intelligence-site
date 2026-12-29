@@ -43,18 +43,20 @@ CREATE TABLE public.global_revenue_ledger (
 REVOKE ALL ON public.global_revenue_ledger FROM service_role,authenticated,anon;
 ALTER TABLE public.global_revenue_ledger ENABLE ROW LEVEL SECURITY;
 INSERT INTO public.organizations(id,owner_id)
-VALUES ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111');
+VALUES
+ ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111'),
+ ('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333');
 
 \i supabase/migrations/20261229210000_manual_revenue_owner_rpc.sql
 
 SELECT 1 / has_function_privilege('authenticated',
-  'public.velora_record_manual_revenue(text,text,numeric,text,text,numeric,date,date,text,text)',
+  'public.velora_record_manual_revenue(uuid,text,text,numeric,text,text,numeric,date,date,text,text)',
   'EXECUTE')::int;
 SELECT 1 / (NOT has_function_privilege('anon',
-  'public.velora_record_manual_revenue(text,text,numeric,text,text,numeric,date,date,text,text)',
+  'public.velora_record_manual_revenue(uuid,text,text,numeric,text,text,numeric,date,date,text,text)',
   'EXECUTE'))::int;
 SELECT 1 / (NOT has_function_privilege('service_role',
-  'public.velora_record_manual_revenue(text,text,numeric,text,text,numeric,date,date,text,text)',
+  'public.velora_record_manual_revenue(uuid,text,text,numeric,text,text,numeric,date,date,text,text)',
   'EXECUTE'))::int;
 SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','INSERT'))::int;
 SELECT 1 / (NOT pg_has_role('service_role','velora_manual_revenue_executor','MEMBER'))::int;
@@ -63,19 +65,19 @@ SELECT 1 / has_column_privilege('velora_manual_revenue_executor','public.global_
 SELECT 1 / (NOT has_column_privilege('velora_manual_revenue_executor','public.global_revenue_ledger','payment_reference','INSERT'))::int;
 SELECT 1 / (NOT has_column_privilege('velora_manual_revenue_executor','public.global_revenue_ledger','verified_at','INSERT'))::int;
 SELECT 1 / (NOT has_column_privilege('velora_manual_revenue_executor','public.global_revenue_ledger','store_order_id','INSERT'))::int;
-SELECT 1 / has_function_privilege('authenticated','public.velora_list_verified_revenue_receipts()','EXECUTE')::int;
-SELECT 1 / (NOT has_function_privilege('service_role','public.velora_list_verified_revenue_receipts()','EXECUTE'))::int;
+SELECT 1 / has_function_privilege('authenticated','public.velora_list_verified_revenue_receipts(uuid)','EXECUTE')::int;
+SELECT 1 / (NOT has_function_privilege('service_role','public.velora_list_verified_revenue_receipts(uuid)','EXECUTE'))::int;
 
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
 SELECT public.velora_record_manual_revenue(
-  'expected_commission','Forecast',125.50,'USD',NULL,10,current_date,NULL,NULL,'Test forecast'
+  'fe577b61-ce5a-4a47-9663-32cf9a19b2d7','expected_commission','Forecast',125.50,'USD',NULL,10,current_date,NULL,NULL,'Test forecast'
 );
 SELECT public.velora_record_manual_revenue(
-  'commission_agreement','Agreement',200,'USD',NULL,15,current_date,NULL,NULL,'Test agreement'
+  'fe577b61-ce5a-4a47-9663-32cf9a19b2d7','commission_agreement','Agreement',200,'USD',NULL,15,current_date,NULL,NULL,'Test agreement'
 );
 SELECT public.velora_record_manual_revenue(
-  'invoice','Invoice',300,'NGN',NULL,NULL,current_date,NULL,'INV-TEST-1','Test invoice'
+  'fe577b61-ce5a-4a47-9663-32cf9a19b2d7','invoice','Invoice',300,'NGN',NULL,NULL,current_date,NULL,'INV-TEST-1','Test invoice'
 );
 
 -- Seed one trusted receipt and one reported receipt to exercise the read-only dashboard RPC.
@@ -87,19 +89,24 @@ INSERT INTO public.global_revenue_ledger(
   ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
    'receipt','Verified payment',250,'NGN','verified',current_date,'PAY-VERIFIED',
    'https://payments.example.test/verified',now(),NULL),
+  ('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333',
+   'receipt','Workspace B payment',75,'USD','verified',current_date,'PAY-B-VERIFIED',
+   'https://payments.example.test/workspace-b',now(),NULL),
   ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
    'receipt','Reported payment',125,'NGN','reported',current_date,'PAY-REPORTED',
    'https://payments.example.test/reported',NULL,NULL);
 SET ROLE authenticated;
 
-SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts())=1)::int;
-SELECT 1 / ((public.velora_list_verified_revenue_receipts()->0->>'payment_reference')='PAY-VERIFIED')::int;
+SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7'))=1)::int;
+SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222'))=1)::int;
+SELECT 1 / ((public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222')->0->>'payment_reference')='PAY-B-VERIFIED')::int;
+SELECT 1 / ((public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7')->0->>'payment_reference')='PAY-VERIFIED')::int;
 
 DO $dashboard_non_owner_denied$
 BEGIN
   PERFORM set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
   BEGIN
-    PERFORM public.velora_list_verified_revenue_receipts();
+    PERFORM public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7');
     RAISE EXCEPTION 'non-owner unexpectedly read verified receipts';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
@@ -111,18 +118,44 @@ DO $owner_denied$
 BEGIN
   PERFORM set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
   BEGIN
-    PERFORM public.velora_record_manual_revenue('invoice','Wrong owner',1,'USD');
+    PERFORM public.velora_record_manual_revenue('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','invoice','Wrong owner',1,'USD');
     RAISE EXCEPTION 'non-owner unexpectedly recorded revenue';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 END
 $owner_denied$;
 
+DO $cross_workspace_denied$
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+  BEGIN
+    PERFORM public.velora_record_manual_revenue('22222222-2222-4222-8222-222222222222','invoice','Cross-workspace',1,'USD');
+    RAISE EXCEPTION 'workspace A owner unexpectedly wrote workspace B';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222');
+    RAISE EXCEPTION 'workspace A owner unexpectedly read workspace B receipts';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+$cross_workspace_denied$;
+
+DO $workspace_b_owner_allowed$
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
+  PERFORM public.velora_record_manual_revenue('22222222-2222-4222-8222-222222222222','invoice','Workspace B invoice',2,'USD');
+  IF jsonb_array_length(public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222')) <> 1 THEN
+    RAISE EXCEPTION 'workspace B owner could not read own receipt';
+  END IF;
+END
+$workspace_b_owner_allowed$;
+
 DO $receipt_denied$
 BEGIN
   PERFORM set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
   BEGIN
-    PERFORM public.velora_record_manual_revenue('receipt','Forged receipt',1,'USD');
+    PERFORM public.velora_record_manual_revenue('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','receipt','Forged receipt',1,'USD');
     RAISE EXCEPTION 'manual RPC unexpectedly accepted a receipt';
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
@@ -130,8 +163,8 @@ END
 $receipt_denied$;
 RESET ROLE;
 
-SELECT 1 / ((SELECT count(*)=5 FROM public.global_revenue_ledger)::int);
-SELECT 1 / ((SELECT count(*)=3 AND bool_and(payment_reference IS NULL AND evidence_url IS NULL AND verified_at IS NULL AND verified_by IS NULL AND store_order_id IS NULL) FROM public.global_revenue_ledger WHERE entry_type<>'receipt')::int);
+SELECT 1 / ((SELECT count(*)=6 FROM public.global_revenue_ledger)::int);
+SELECT 1 / ((SELECT count(*)=4 AND bool_and(payment_reference IS NULL AND evidence_url IS NULL AND verified_at IS NULL AND verified_by IS NULL AND store_order_id IS NULL) FROM public.global_revenue_ledger WHERE entry_type<>'receipt')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='expected_commission' AND status='forecast')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='commission_agreement' AND status='agreed')::int);
-SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='invoice' AND status='issued')::int);
+SELECT 1 / ((SELECT count(*)=2 FROM public.global_revenue_ledger WHERE entry_type='invoice' AND status='issued')::int);
