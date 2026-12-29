@@ -358,45 +358,50 @@ declare
   v_event jsonb;
   v_order public.store_orders%rowtype;
 begin
-  if tg_op = 'UPDATE' and old.status = 'verified' then
-    if new.status <> 'verified' then
-      raise exception 'A verified revenue entry cannot be downgraded; use a reversal or adjustment entry';
-    end if;
-    if new.entry_type is distinct from old.entry_type then
-      raise exception 'A verified revenue entry type cannot be changed';
+  if tg_op = 'UPDATE' then
+    if old.status = 'verified' then
+      if new.status <> 'verified' then
+        raise exception 'A verified revenue entry cannot be downgraded; use a reversal or adjustment entry';
+      end if;
+      if new.entry_type is distinct from old.entry_type then
+        raise exception 'A verified revenue entry type cannot be changed';
+      end if;
+
+      if old.entry_type = 'receipt' then
+        if new.id is distinct from old.id
+           or new.organization_id is distinct from old.organization_id
+           or new.created_by is distinct from old.created_by
+           or new.title is distinct from old.title
+           or new.amount is distinct from old.amount
+           or new.currency_code is distinct from old.currency_code
+           or new.counterparty_name is distinct from old.counterparty_name
+           or new.deal_id is distinct from old.deal_id
+           or new.prospect_id is distinct from old.prospect_id
+           or new.client_id is distinct from old.client_id
+           or new.parent_entry_id is distinct from old.parent_entry_id
+           or new.event_date is distinct from old.event_date
+           or new.due_date is distinct from old.due_date
+           or new.invoice_reference is distinct from old.invoice_reference
+           or new.commission_rate is distinct from old.commission_rate
+           or new.payment_reference is distinct from old.payment_reference
+           or new.evidence_url is distinct from old.evidence_url
+           or new.evidence_notes is distinct from old.evidence_notes
+           or new.notes is distinct from old.notes
+           or new.created_at is distinct from old.created_at
+           or new.store_order_id is distinct from old.store_order_id then
+          raise exception 'Verified receipt financial evidence is immutable; use a reversal or adjustment entry';
+        end if;
+      end if;
+
+      new.verified_at := old.verified_at;
+      new.verified_by := old.verified_by;
+      new.updated_at := now();
+      return new;
     end if;
   end if;
 
-  if tg_op = 'UPDATE' and old.entry_type = 'receipt' and old.status = 'verified' then
-    if new.id is distinct from old.id
-       or new.organization_id is distinct from old.organization_id
-       or new.created_by is distinct from old.created_by
-       or new.title is distinct from old.title
-       or new.amount is distinct from old.amount
-       or new.currency_code is distinct from old.currency_code
-       or new.counterparty_name is distinct from old.counterparty_name
-       or new.deal_id is distinct from old.deal_id
-       or new.prospect_id is distinct from old.prospect_id
-       or new.client_id is distinct from old.client_id
-       or new.parent_entry_id is distinct from old.parent_entry_id
-       or new.event_date is distinct from old.event_date
-       or new.due_date is distinct from old.due_date
-       or new.invoice_reference is distinct from old.invoice_reference
-       or new.commission_rate is distinct from old.commission_rate
-       or new.payment_reference is distinct from old.payment_reference
-       or new.evidence_url is distinct from old.evidence_url
-       or new.evidence_notes is distinct from old.evidence_notes
-       or new.notes is distinct from old.notes
-       or new.created_at is distinct from old.created_at
-       or new.store_order_id is distinct from old.store_order_id then
-      raise exception 'Verified receipt financial evidence is immutable; use a reversal or adjustment entry';
-    end if;
-  end if;
+  if new.entry_type = 'receipt' and new.status = 'verified' then
 
-  if tg_op = 'UPDATE' and old.status = 'verified' and new.status = 'verified' then
-    new.verified_at := old.verified_at;
-    new.verified_by := old.verified_by;
-  elsif new.entry_type = 'receipt' and new.status = 'verified' then
     v_signed := private.velora_verified_paystack_event(
       current_setting('velora.paystack.raw_body', true),
       current_setting('velora.paystack.signature', true)
@@ -561,7 +566,7 @@ begin
      where id = v_order.id;
   end if;
 
-  insert into public.global_revenue_ledger(
+  insert into public.global_revenue_ledger as existing(
     organization_id, created_by, store_order_id, entry_type, title,
     amount, currency_code, status, event_date, payment_reference,
     evidence_notes, verified_at, verified_by, updated_at
@@ -592,12 +597,12 @@ begin
         verified_at = now(),
         verified_by = null,
         updated_at = now()
-    where public.global_revenue_ledger.entry_type = 'receipt'
-      and public.global_revenue_ledger.status = 'reported'
-      and public.global_revenue_ledger.created_by = excluded.created_by
-      and public.global_revenue_ledger.amount = excluded.amount
-      and public.global_revenue_ledger.currency_code = excluded.currency_code
-      and public.global_revenue_ledger.payment_reference = excluded.payment_reference;
+    where existing.entry_type = 'receipt'
+      and existing.status = 'reported'
+      and existing.created_by = excluded.created_by
+      and existing.amount = excluded.amount
+      and existing.currency_code = excluded.currency_code
+      and existing.payment_reference = excluded.payment_reference;
 
   select * into v_receipt
   from public.global_revenue_ledger r
