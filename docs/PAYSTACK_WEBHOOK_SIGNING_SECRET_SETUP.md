@@ -4,11 +4,11 @@
 Velora accepts a paid-order transition only when PostgreSQL validates the timestamped `Paystack-Signature` HMAC-SHA512 header against a live signing secret stored in Supabase Vault. The shared Edge Function `service_role` cannot read or modify Vault directly after migration `20261229120000_restrict_service_role_vault_access.sql`.
 
 ## Required provider configuration
-1. In the Paystack dashboard, create or retrieve the **live webhook signing secret** (the secret value begins with `whsec_`). Do not use the Paystack API secret key.
+1. In the Paystack dashboard, create or retrieve the **live webhook signing secret** (the secret value begins with `whsec_`) and copy the exact provider signing key ID (`whk_...`) associated with that secret. Do not use the Paystack API secret key.
 2. Configure the webhook URL as:
    `https://gecptrxvdjwdtlktmmry.supabase.co/functions/v1/paystack-webhook`
 3. Sign in to Velora using the workspace owner/admin account and open `paystack-webhook-settings.html`.
-4. Enter a label such as `live-primary` and paste the signing secret directly into the password field. The database checks owner/admin membership and stores the secret in Vault. The value is not returned to the browser.
+4. Enter a label such as `live-primary`, the exact `whk_...` provider key ID, and paste its matching signing secret directly into the password field. Each key ID is uniquely bound to its Vault secret; a valid HMAC paired with a different key ID is rejected. The database checks owner/admin membership and stores the secret in Vault. The secret value is not returned to the browser.
 5. Send a Paystack test webhook (test mode must not mark a live order paid) and confirm the live webhook delivery uses the timestamped `Paystack-Signature` header. Configure the live signing secret before accepting live payments.
 6. During key rotation, add the new key under a new label first. Keep both labels active during the provider overlap (Paystack sends two `v1` signatures), then deactivate the old label after the overlap ends.
 
