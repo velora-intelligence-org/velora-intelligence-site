@@ -10,6 +10,8 @@ END
 $role$;
 
 ALTER ROLE velora_paystack_verifier NOLOGIN NOINHERIT BYPASSRLS;
+REVOKE velora_paystack_verifier FROM service_role, authenticated, anon;
+REVOKE service_role, authenticated, anon FROM velora_paystack_verifier;
 
 ALTER ROLE velora_paystack_verifier NOLOGIN NOINHERIT NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public, private, extensions, auth TO velora_paystack_verifier;
