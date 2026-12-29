@@ -124,12 +124,16 @@ test("owner settings page registers and retires Vault secrets without browser pe
 
 test("other Paystack API verification paths cannot bypass signed webhook reconciliation", () => {
   assert.match(apiVerify, /awaiting_signed_webhook/);
+  assert.match(apiVerify, /const allowedOrigins = new Set\(\[\s*"https:\/\/velora-intelligence-site\.vercel\.app",\s*\]\)/);
+  assert.doesNotMatch(apiVerify, /odorhenry002\.github\.io|velora-intelligence-site\.netlify\.app/);
   assert.match(apiVerify, /provider_verified: true/);
   assert.match(digitalDelivery, /database-verified signed Paystack receipt/);
   assert.doesNotMatch(apiVerify, /\.from\("store_orders"\)\s*\.update\(\{[\s\S]{0,100}status:\s*"paid"/);
   assert.doesNotMatch(apiVerify, /\.from\("global_revenue_ledger"\)/);
   assert.doesNotMatch(apiVerify, /\.from\("store_order_fulfilments"\)/);
   assert.match(adminOps, /awaiting_signed_webhook/);
+  assert.match(adminOps, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.doesNotMatch(adminOps, /odorhenry002\.github\.io/);
   assert.match(adminOps, /tx\.domain!==\"live\"/);
   assert.match(adminOps, /Number\.isSafeInteger\(Number\(tx\.amount\)\)/);
   assert.doesNotMatch(adminOps, /\.from\("store_orders"\)\.update\(\{\s*status:\s*"paid"/);
