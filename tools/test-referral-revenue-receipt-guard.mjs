@@ -5,8 +5,10 @@ const config = readFileSync(new URL("../supabase/config.toml", import.meta.url),
 
 assert.ok(source.includes("auth.getUser(token)"));
 assert.ok(source.includes("actor.id !== OWNER_ID"));
-assert.ok(source.includes('const ORIGIN = "https://velora-intelligence-site.vercel.app"'));
-assert.ok(source.includes('req.headers.get("origin") !== ORIGIN'));
+assert.ok(source.includes('new Set(["https://velora-intelligence-site.vercel.app"])'));
+assert.ok(source.includes('req.headers.get("Origin") || ""'));
+assert.ok(source.includes('if (!ALLOWED_ORIGINS.has(origin))'));
+assert.ok(source.includes('...(ALLOWED_ORIGINS.has(origin) ? { "Access-Control-Allow-Origin": origin } : {})'));
 assert.ok(!source.includes("odorhenry002.github.io"));
 assert.ok(config.includes("[functions.velora-referral-revenue-engine]") && config.includes("verify_jwt = false"));
 

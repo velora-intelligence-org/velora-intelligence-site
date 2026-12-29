@@ -1,9 +1,9 @@
 name: Velora source validation
 on:
   push:
-    branches: [main, reconcile/outbound-safety-from-main]
+    branches: [main, reconcile/outbound-safety-from-main, fix/referral-revenue-cors-tests-on-current-receipt-guard]
   pull_request:
-    branches: [main]
+    branches: [main, fix/disable-unverified-referral-receipts]
   workflow_dispatch:
 permissions:
   contents: read
@@ -104,6 +104,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Check referral revenue receipt fail-closed contract
         run: node tools/test-referral-revenue-receipt-guard.mjs
+      - name: Exercise referral revenue CORS and authentication handler
+        run: deno test --no-check --allow-net --allow-env tools/test-referral-revenue-origin-handler.ts
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
