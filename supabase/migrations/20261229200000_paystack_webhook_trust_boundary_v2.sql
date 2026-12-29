@@ -580,6 +580,7 @@ GRANT UPDATE(status,paid_at,updated_at) ON public.store_orders TO velora_paystac
 GRANT INSERT ON public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
 GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text) TO velora_paystack_verifier;
 GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO velora_paystack_verifier;
+GRANT EXECUTE ON FUNCTION auth.role() TO velora_paystack_verifier;
 
 REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text) FROM PUBLIC, anon, authenticated, service_role;
 
