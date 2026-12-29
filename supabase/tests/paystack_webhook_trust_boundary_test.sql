@@ -182,7 +182,7 @@ SET request.jwt.claim.role='service_role';
 SELECT (public.velora_process_paystack_webhook(
   :'modern_body_b64',
   regexp_replace(:'modern_signature','v1=whk_test:[0-9a-f]{128}','v1=whk_test:'||repeat('0',128))
-)->>'already_processed')::boolean AS rotation_second_signature_accepted \\gset
+)->>'already_processed')::boolean AS rotation_second_signature_accepted \gset
 SELECT 1 / (:'rotation_second_signature_accepted'::boolean)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
