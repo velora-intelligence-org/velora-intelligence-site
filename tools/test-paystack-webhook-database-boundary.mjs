@@ -10,6 +10,14 @@ const handler = await readFile(
   new URL("../supabase/functions/paystack-webhook/index.ts", import.meta.url),
   "utf8",
 );
+const apiVerify = await readFile(
+  new URL("../supabase/functions/paystack-verify/index.ts", import.meta.url),
+  "utf8",
+);
+const adminOps = await readFile(
+  new URL("../supabase/functions/store-admin-ops/index.ts", import.meta.url),
+  "utf8",
+);
 
 test("Paystack verifier isolates Vault access from shared service_role", () => {
   assert.match(migration, /CREATE ROLE velora_paystack_verifier NOLOGIN/);
@@ -64,6 +72,16 @@ test("signed events are bound to a real pending order and idempotent transaction
   assert.match(migration, /coalesce\(v_data->>'domain',''\)<>'live'/);
   assert.match(migration, /coalesce\(v_data->>'currency',''\)<>'NGN'/);
   assert.match(migration, /ON CONFLICT \(organization_id,store_order_id\) DO NOTHING/);
+});
+
+test("other Paystack API verification paths cannot bypass signed webhook reconciliation", () => {
+  assert.match(apiVerify, /awaiting_signed_webhook/);
+  assert.match(apiVerify, /provider_verified: true/);
+  assert.doesNotMatch(apiVerify, /\.from\("store_orders"\)\s*\.update\(\{[\s\S]{0,100}status:\s*"paid"/);
+  assert.doesNotMatch(apiVerify, /\.from\("global_revenue_ledger"\)/);
+  assert.doesNotMatch(apiVerify, /\.from\("store_order_fulfilments"\)/);
+  assert.match(adminOps, /awaiting_signed_webhook/);
+  assert.doesNotMatch(adminOps, /\.from\("store_orders"\)\.update\(\{\s*status:\s*"paid"/);
 });
 
 test("Edge webhook forwards untouched raw bytes and both signature headers to database verifier", () => {
