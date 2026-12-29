@@ -6,7 +6,7 @@
 
 Only the PostgreSQL `velora_paystack_verifier` NOLOGIN role may transition a store order from pending to paid or create a verified provider receipt. The role is not a member of `service_role`, and the shared Edge credential cannot assume it or execute its private core function.
 
-The public webhook RPC is a narrowly scoped SECURITY DEFINER wrapper granted only to `service_role`. It preserves the incoming JWT claim check, then invokes the private core as the dedicated verifier. The core validates the provider HMAC against the exact raw request bytes before touching order or revenue state. The order update, receipt insert, fulfilment queue insert, and idempotency record run in one database transaction.
+The public webhook RPC is a narrowly scoped SECURITY DEFINER wrapper granted only to `service_role`. It preserves the incoming JWT claim check, then invokes the private core as the dedicated verifier. The core validates the provider HMAC against the exact raw request bytes before touching order or revenue state. The order update, receipt insert, fulfilment queue insert, and idempotency record run in one database transaction. Verified receipts and paid-order payment identity are immutable; verified revenue entries cannot be deleted and must be corrected through reversal/adjustment records.
 
 ## Paystack signature formats
 
@@ -17,12 +17,9 @@ The public webhook RPC is a narrowly scoped SECURITY DEFINER wrapper granted onl
 
 ## Secret registration and rotation
 
-The migration creates owner-authenticated registration and retirement RPCs. The registration RPC stores the secret in Supabase Vault and registers only an allowlisted secret name. The verifier sees only a filtered view of active, registered Paystack live secrets. The view is owned by Supabase's Vault-capable `supabase_admin` role; shared Edge roles lose Vault schema, table, and function privileges.
+The migration creates owner-authenticated registration and retirement RPCs. The registration RPC stores the secret in Supabase Vault and accepts only names matching `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET` or that prefix followed by an uppercase suffix (for example, `_2027Q1`). The verifier sees only a filtered view of active, registered Paystack live secrets. The view is owned by Supabase's Vault-capable `supabase_admin` role; shared Edge roles lose Vault schema, table, and function privileges.
 
-Supported names:
-- `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET`
-- `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD`
-- `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT`
+Use the owner-only `paystack-webhook-settings.html` page linked from Revenue Intelligence to add or retire a secret label. Rotation requires adding the new `whsec_` secret first, confirming genuine Paystack deliveries use it, then deactivating the old label. Retired labels cannot be reused.
 
 Do not register or copy the `sk_live_` API key into the verifier's Vault view. Do not put secret values in source code, commits, logs, screenshots, issue comments, or browser bundles. Do not register a production webhook signing secret until the migration has passed independent security review and staging validation. Confirm that genuine deliveries carry `Paystack-Signature` before enabling paid-state reconciliation.
 
