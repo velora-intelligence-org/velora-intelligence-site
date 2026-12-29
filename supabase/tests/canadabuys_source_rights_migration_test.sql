@@ -4,7 +4,13 @@ create table public.velora_global_source_intake (
   id uuid primary key, organization_id uuid not null, source_name text not null, source_url text not null,
   source_kind text not null, access_mode text not null, auth_required boolean not null,
   rights_status text not null, automation_allowed boolean not null, permitted_actions text[] not null,
-  refresh_interval_minutes integer not null, status text not null, review_notes text, updated_at timestamptz
+  refresh_interval_minutes integer not null, status text not null, review_notes text, updated_at timestamptz,
+  connector_state text not null default 'not_assessed',
+  last_checked_at timestamptz, next_check_at timestamptz,
+  consecutive_failures integer not null default 0,
+  CONSTRAINT velora_global_source_intake_connector_state_check CHECK (connector_state = ANY (ARRAY[
+    'not_assessed','queued','healthy_unconnected','connected','auth_required','rate_limited','degraded','blocked','error'
+  ]::text[]))
 );
 create table public.sector_source_registry (
   id uuid primary key, organization_id uuid not null, source_name text not null, source_url text not null,
@@ -64,3 +70,17 @@ end
 $assert_rights$;
 
 select 'PASS: CanadaBuys source actions, fields and daily refresh policy are explicit' as result;
+
+do $claim_state$
+declare v_state text;
+begin
+ update public.velora_global_source_intake set connector_state='running',
+   last_checked_at=now(),next_check_at=now()+interval '30 minutes'
+ where id='74766e20-30b4-48e5-9360-f59a970c10c3';
+ select connector_state into v_state from public.velora_global_source_intake
+ where id='74766e20-30b4-48e5-9360-f59a970c10c3';
+ if v_state <> 'running' then
+   raise exception 'CanadaBuys running lease state was not accepted by the migration';
+ end if;
+end
+$claim_state$;
