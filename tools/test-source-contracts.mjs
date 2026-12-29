@@ -9,6 +9,7 @@ function check(name, fn) {
   checks.push(name);
 }
 
+const validationWorkflow = read(".github/workflows/site-validation.yml");
 const deploy = read(".github/workflows/deploy-pages.yml");
 const legacy = read(".github/workflows/static.yml");
 const oauthStart = read("supabase/functions/velora-google-oauth-start/index.ts");
@@ -450,6 +451,11 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /set search_path to ''/i);
   assert.match(preparationGateMigration, /revoke all on function public\.velora_application_preparation_is_enabled\(\) from public, anon, authenticated/i);
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
+});
+
+check("stacked pull-request validation has a finite explicit base-branch allowlist", () => {
+  assert.match(validationWorkflow, /pull_request:\\s*\\n\\s*branches:\\s*\\[main, fix\\/referral-engine-cannot-verify-receipts, fix\\/grantsgov-ted-source-authorization-gates, fix\\/grantsgov-detail-error-redaction\\]/);
+  assert.doesNotMatch(validationWorkflow, /pull_request:\\s*\\n\\s*workflow_dispatch:/);
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
