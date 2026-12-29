@@ -22,6 +22,8 @@ assert.ok(connector.indexOf("assertSourceRightsAndClaim(db)")<connector.indexOf(
 assert.equal((connector.match(/await fetch\(/g)||[]).length,1,
   "daily CanadaBuys adapter must perform exactly one external fetch");
 assert.match(connector,/external_fetch_count:1/);
+assert.match(connector,/hostname\.toLowerCase\(\)!=="canadabuys\.canada\.ca"/,
+  "notice URLs must remain on the official CanadaBuys host");
 assert.match(connector,/velora_reconcile_canadabuys_records/);
 assert.match(connector,/reconcileExistingRecords/);
 assert.match(connector,/body\.commit!==true/);
