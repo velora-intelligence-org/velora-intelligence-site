@@ -22,6 +22,7 @@ const adminOps = await readFile(
 test("Paystack verifier isolates Vault access from shared service_role", () => {
   assert.match(migration, /CREATE ROLE velora_paystack_verifier NOLOGIN/);
   assert.match(migration, /ALTER ROLE velora_paystack_verifier NOLOGIN NOINHERIT BYPASSRLS/);
+  assert.match(migration, /REVOKE velora_paystack_verifier FROM service_role, authenticated, anon/);
   assert.match(migration, /REVOKE ALL ON SCHEMA vault FROM PUBLIC, anon, authenticated, service_role/);
   assert.match(migration, /REVOKE ALL ON vault\.decrypted_secrets FROM PUBLIC, anon, authenticated, service_role/);
   assert.match(migration, /REVOKE ALL ON ALL FUNCTIONS IN SCHEMA vault FROM PUBLIC, anon, authenticated, service_role/);
