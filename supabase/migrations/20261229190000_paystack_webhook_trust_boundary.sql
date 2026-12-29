@@ -49,7 +49,10 @@ FROM vault.decrypted_secrets AS d
 JOIN private.paystack_webhook_secret_registry AS r
   ON r.secret_name=d.name
 WHERE r.active=true
-  AND left(d.decrypted_secret,6)='whsec_';
+  AND (
+    (r.secret_name IN ('VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT') AND left(d.decrypted_secret,6)='whsec_')
+    OR (r.secret_name='VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY' AND left(d.decrypted_secret,8)='sk_live_')
+  );
 
 ALTER VIEW private.velora_paystack_live_webhook_secrets OWNER TO postgres;
 REVOKE ALL ON private.velora_paystack_live_webhook_secrets FROM PUBLIC, anon, authenticated, service_role;
@@ -116,7 +119,8 @@ BEGIN
   IF p_secret_name NOT IN (
     'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET',
     'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD',
-    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT'
+    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT',
+    'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY'
   ) THEN
     RAISE EXCEPTION 'Unsupported Paystack live webhook secret name.';
   END IF;
@@ -258,7 +262,8 @@ REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM service_role;
 -- an invoker wrapper so auth.role() continues to reflect the calling service_role JWT.
 CREATE OR REPLACE FUNCTION private.velora_process_paystack_webhook_core(
   p_raw_body_base64 text,
-  p_signature text
+  p_signature text,
+  p_legacy_signature text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -285,6 +290,7 @@ DECLARE
   v_expected bytea;
   v_received bytea;
   v_signature_valid boolean := false;
+  v_legacy_signature text;
   v_reference text;
   v_transaction_id text;
   v_amount_minor bigint;
@@ -303,7 +309,9 @@ BEGIN
     RETURN jsonb_build_object('ok',false,'http_status',403,'code','service_role_required');
   END IF;
 
-  IF p_raw_body_base64 IS NULL OR length(p_raw_body_base64)>200000 OR p_signature IS NULL OR length(p_signature)>4096 THEN
+  IF p_raw_body_base64 IS NULL OR length(p_raw_body_base64)>200000
+     OR coalesce(length(p_signature),0)>4096 OR coalesce(length(p_legacy_signature),0)>256
+     OR (coalesce(p_signature,'')='' AND coalesce(p_legacy_signature,'')='') THEN
     RETURN jsonb_build_object('ok',false,'http_status',400,'code','invalid_webhook_input');
   END IF;
 
@@ -317,6 +325,7 @@ BEGIN
     RETURN jsonb_build_object('ok',false,'http_status',400,'code','invalid_raw_json');
   END;
 
+  IF coalesce(p_signature,'')<>'' THEN
   FOR v_part IN
     SELECT btrim(part) FROM regexp_split_to_table(p_signature,',') AS parts(part)
   LOOP
@@ -341,6 +350,270 @@ BEGIN
       END IF;
     END IF;
   END LOOP;
+  END IF;
+
+  IF p_legacy_signature IS NOT NULL AND p_legacy_signature !~* '^[0-9a-f]{128}
+
+  SELECT count(*) INTO v_secret_count
+  FROM private.velora_paystack_live_webhook_secrets;
+  IF v_secret_count=0 THEN
+    RETURN jsonb_build_object('ok',false,'http_status',503,'code','webhook_signing_secret_not_configured');
+  END IF;
+
+  FOR v_secret IN
+    SELECT decrypted_secret FROM private.velora_paystack_live_webhook_secrets
+  LOOP
+    IF left(v_secret,6)='whsec_' AND cardinality(v_signatures)>0 THEN
+      v_expected:=extensions.hmac(
+        convert_to(v_timestamp_text||'.','UTF8')||v_raw_body,
+        convert_to(v_secret,'UTF8'),
+        'sha512'
+      );
+      FOREACH v_sig_hex IN ARRAY v_signatures LOOP
+        v_received:=decode(lower(v_sig_hex),'hex');
+        IF private.constant_time_bytea_equal(v_expected,v_received) THEN
+          v_signature_valid:=true;
+          EXIT;
+        END IF;
+      END LOOP;
+    ELSIF left(v_secret,8)='sk_live_' AND p_legacy_signature IS NOT NULL THEN
+      v_expected:=extensions.hmac(v_raw_body,convert_to(v_secret,'UTF8'),'sha512');
+      v_received:=decode(lower(p_legacy_signature),'hex');
+      v_signature_valid:=private.constant_time_bytea_equal(v_expected,v_received);
+    END IF;
+    IF v_signature_valid THEN EXIT; END IF;
+  END LOOP;
+
+  IF NOT v_signature_valid THEN
+    RETURN jsonb_build_object('ok',false,'http_status',401,'code','invalid_signature');
+  END IF;
+
+  v_event:=v_payload->>'event';
+  IF v_event IS DISTINCT FROM 'charge.success' THEN
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'ignored',true,'reason','unsupported_event');
+  END IF;
+
+  v_data:=v_payload->'data';
+  v_reference:=v_data->>'reference';
+  v_transaction_id:=v_data->>'id';
+  IF v_reference IS NULL OR v_reference !~ '^VELORA-[A-F0-9]{32}$'
+     OR v_transaction_id IS NULL OR v_transaction_id !~ '^[0-9]+$'
+     OR coalesce(v_data->>'status','')<>'success'
+     OR coalesce(v_data->>'domain','')<>'live'
+     OR coalesce(v_data->>'currency','')<>'NGN'
+     OR coalesce(v_data->>'amount','') !~ '^[0-9]+$' THEN
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','signed_event_not_eligible_for_live_revenue');
+  END IF;
+
+  v_amount_minor:=(v_data->>'amount')::bigint;
+  v_currency:=v_data->>'currency';
+  BEGIN
+    v_order_id:=(v_data#>>'{metadata,order_id}')::uuid;
+  EXCEPTION WHEN OTHERS THEN
+    v_order_id:=NULL;
+  END;
+  v_customer_email:=lower(btrim(coalesce(v_data#>>'{customer,email}','')));
+  v_product_slug:=v_data#>>'{metadata,product_slug}';
+  BEGIN
+    v_paid_at:=coalesce(nullif(v_data->>'paid_at','')::timestamptz,now());
+  EXCEPTION WHEN OTHERS THEN
+    v_paid_at:=now();
+  END;
+
+  v_payload_hash:=encode(extensions.digest(v_raw_body,'sha256'),'hex');
+
+  SELECT * INTO v_existing
+  FROM private.paystack_webhook_events
+  WHERE payload_sha256=v_payload_hash OR transaction_id=v_transaction_id
+  FOR UPDATE;
+  IF FOUND THEN
+    RETURN jsonb_build_object(
+      'ok',true,'http_status',200,'received',true,
+      'processed',v_existing.outcome IN ('processed','duplicate'),
+      'already_processed',v_existing.outcome IN ('processed','duplicate'),
+      'reason',coalesce(v_existing.reason,'duplicate_event')
+    );
+  END IF;
+
+  IF v_order_id IS NULL THEN
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','signed_event_missing_order_id',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','signed_event_missing_order_id');
+  END IF;
+
+  SELECT o.id,o.user_id,o.customer_email,o.amount_kobo,o.currency_code,o.paystack_reference,o.status,
+         p.slug AS product_slug,p.product_type
+  INTO v_order
+  FROM public.store_orders AS o
+  JOIN public.store_products AS p ON p.id=o.product_id
+  WHERE o.id=v_order_id AND o.paystack_reference=v_reference
+  FOR UPDATE OF o;
+
+  IF NOT FOUND THEN
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_order_id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','signed_event_order_not_found',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','signed_event_order_not_found');
+  END IF;
+
+  IF lower(btrim(v_order.customer_email)) IS DISTINCT FROM v_customer_email
+     OR v_order.amount_kobo IS DISTINCT FROM v_amount_minor
+     OR v_order.currency_code IS DISTINCT FROM v_currency
+     OR v_order.product_slug IS DISTINCT FROM v_product_slug THEN
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','signed_event_order_fields_mismatch',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','signed_event_order_fields_mismatch');
+  END IF;
+
+  IF v_order.status='paid' THEN
+    IF EXISTS (
+      SELECT 1 FROM public.global_revenue_ledger AS l
+      WHERE l.store_order_id=v_order.id
+        AND l.entry_type='receipt'
+        AND l.status='verified'
+        AND l.payment_reference=v_reference
+        AND l.amount=(v_amount_minor::numeric/100)
+        AND l.currency_code=v_currency
+        AND pg_input_is_valid(l.evidence_notes,'jsonb')
+        AND (l.evidence_notes::jsonb->>'transaction_id')=v_transaction_id
+    ) THEN
+      INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+      VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'duplicate','order_already_reconciled',now())
+      ON CONFLICT DO NOTHING;
+      RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',true,'already_processed',true);
+    END IF;
+
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','paid_order_missing_matching_receipt',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','paid_order_missing_matching_receipt');
+  END IF;
+
+  IF v_order.status<>'pending' THEN
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','order_not_pending',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','order_not_pending');
+  END IF;
+
+  INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome)
+  VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'processed')
+  ON CONFLICT DO NOTHING
+  RETURNING id INTO v_event_id;
+
+  IF v_event_id IS NULL THEN
+    SELECT * INTO v_existing FROM private.paystack_webhook_events
+    WHERE payload_sha256=v_payload_hash OR transaction_id=v_transaction_id;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',coalesce(v_existing.outcome='processed',false),'already_processed',coalesce(v_existing.outcome='processed',false));
+  END IF;
+
+  UPDATE public.store_orders
+  SET status='paid',paid_at=v_paid_at,updated_at=now()
+  WHERE id=v_order.id AND status='pending';
+
+  GET DIAGNOSTICS v_rows=ROW_COUNT;
+  IF v_rows<>1 THEN
+    RAISE EXCEPTION 'Store order paid transition did not update exactly one pending order.';
+  END IF;
+
+  INSERT INTO public.global_revenue_ledger(
+    organization_id,created_by,store_order_id,entry_type,title,amount,currency_code,status,
+    event_date,payment_reference,evidence_notes,verified_at,verified_by,updated_at
+  )
+  VALUES(
+    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,
+    v_order.user_id,v_order.id,'receipt','Velora Store order payment',
+    v_amount_minor::numeric/100,v_currency,'verified',v_paid_at::date,v_reference,
+    jsonb_build_object(
+      'provider','Paystack',
+      'verification','paystack_webhook_signature',
+      'paystack_domain','live',
+      'transaction_id',v_transaction_id,
+      'channel',v_data->>'channel',
+      'paid_at',v_paid_at,
+      'signature_timestamp',to_timestamp(v_timestamp),
+      'payload_sha256',v_payload_hash
+    )::text,
+    v_paid_at,NULL,now()
+  )
+  ON CONFLICT (organization_id,store_order_id) DO NOTHING;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.global_revenue_ledger AS l
+    WHERE l.store_order_id=v_order.id
+      AND l.entry_type='receipt'
+      AND l.status='verified'
+      AND l.payment_reference=v_reference
+      AND l.amount=(v_amount_minor::numeric/100)
+      AND l.currency_code=v_currency
+      AND pg_input_is_valid(l.evidence_notes,'jsonb')
+      AND (l.evidence_notes::jsonb->>'transaction_id')=v_transaction_id
+  ) THEN
+    RAISE EXCEPTION 'Verified Paystack receipt could not be reconciled to the store order.';
+  END IF;
+
+  INSERT INTO public.store_order_fulfilments(
+    order_id,user_id,fulfilment_type,delivery_status,delivery_summary,updated_at
+  )
+  VALUES(
+    v_order.id,v_order.user_id,
+    CASE WHEN v_order.product_type='digital' THEN 'digital' ELSE 'service' END,
+    'not_started','Payment confirmed by Paystack signed webhook. Awaiting manual fulfilment.',now()
+  )
+  ON CONFLICT (order_id) DO NOTHING;
+
+  UPDATE private.paystack_webhook_events
+  SET processed_at=now(),outcome='processed'
+  WHERE id=v_event_id;
+
+  RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',true,'paid',true,'reference',v_reference);
+END;
+$function$;
+
+ALTER FUNCTION private.velora_process_paystack_webhook_core(text,text) OWNER TO velora_paystack_verifier;
+REVOKE CREATE ON SCHEMA private FROM velora_paystack_verifier;
+
+GRANT SELECT ON public.store_orders,public.store_products,public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
+GRANT UPDATE(status,paid_at,updated_at) ON public.store_orders TO velora_paystack_verifier;
+GRANT INSERT ON public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
+GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text) TO velora_paystack_verifier;
+GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO velora_paystack_verifier;
+GRANT EXECUTE ON FUNCTION auth.role() TO velora_paystack_verifier;
+GRANT USAGE ON SCHEMA private TO service_role;
+
+REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.velora_process_paystack_webhook_core(text,text,text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.velora_process_paystack_webhook(
+  p_raw_body_base64 text,
+  p_signature text,
+  p_legacy_signature text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path=''
+AS $function$
+  SELECT private.velora_process_paystack_webhook_core(p_raw_body_base64,p_signature,p_legacy_signature);
+$function$;
+
+REVOKE ALL ON FUNCTION public.velora_process_paystack_webhook(text,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.velora_process_paystack_webhook(text,text,text) TO service_role;
+
+-- Only the database verifier role can write verified receipts or mark orders paid.
+REVOKE UPDATE ON public.store_orders FROM authenticated;
+-- service_role retains its existing order update privilege for pending->failed initialization
+-- failures; the trigger above blocks paid transitions and all updates to paid orders.
+
+COMMIT;
+ THEN
+          v_signatures:=array_append(v_signatures,v_sig_hex);
+        END IF;
+      END IF;
+    END IF;
+  END LOOP;
 
   IF v_timestamp_text IS NULL OR cardinality(v_signatures)=0 THEN
     RETURN jsonb_build_object('ok',false,'http_status',401,'code','signature_missing');
@@ -349,6 +622,266 @@ BEGIN
   v_timestamp:=v_timestamp_text::bigint;
   IF abs(extract(epoch FROM clock_timestamp())::bigint-v_timestamp)>300 THEN
     RETURN jsonb_build_object('ok',false,'http_status',401,'code','signature_timestamp_out_of_window');
+  END IF;
+
+  SELECT count(*) INTO v_secret_count
+  FROM private.velora_paystack_live_webhook_secrets;
+  IF v_secret_count=0 THEN
+    RETURN jsonb_build_object('ok',false,'http_status',503,'code','webhook_signing_secret_not_configured');
+  END IF;
+
+  FOR v_secret IN
+    SELECT decrypted_secret FROM private.velora_paystack_live_webhook_secrets
+  LOOP
+    v_expected:=extensions.hmac(
+      convert_to(v_timestamp_text||'.','UTF8')||v_raw_body,
+      convert_to(v_secret,'UTF8'),
+      'sha512'
+    );
+    FOREACH v_sig_hex IN ARRAY v_signatures LOOP
+      v_received:=decode(v_sig_hex,'hex');
+      IF private.constant_time_bytea_equal(v_expected,v_received) THEN
+        v_signature_valid:=true;
+        EXIT;
+      END IF;
+    END LOOP;
+    IF v_signature_valid THEN EXIT; END IF;
+  END LOOP;
+
+  IF NOT v_signature_valid THEN
+    RETURN jsonb_build_object('ok',false,'http_status',401,'code','invalid_signature');
+  END IF;
+
+  v_event:=v_payload->>'event';
+  IF v_event IS DISTINCT FROM 'charge.success' THEN
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'ignored',true,'reason','unsupported_event');
+  END IF;
+
+  v_data:=v_payload->'data';
+  v_reference:=v_data->>'reference';
+  v_transaction_id:=v_data->>'id';
+  IF v_reference IS NULL OR v_reference !~ '^VELORA-[A-F0-9]{32}$'
+     OR v_transaction_id IS NULL OR v_transaction_id !~ '^[0-9]+$'
+     OR coalesce(v_data->>'status','')<>'success'
+     OR coalesce(v_data->>'domain','')<>'live'
+     OR coalesce(v_data->>'currency','')<>'NGN'
+     OR coalesce(v_data->>'amount','') !~ '^[0-9]+$' THEN
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','signed_event_not_eligible_for_live_revenue');
+  END IF;
+
+  v_amount_minor:=(v_data->>'amount')::bigint;
+  v_currency:=v_data->>'currency';
+  BEGIN
+    v_order_id:=(v_data#>>'{metadata,order_id}')::uuid;
+  EXCEPTION WHEN OTHERS THEN
+    v_order_id:=NULL;
+  END;
+  v_customer_email:=lower(btrim(coalesce(v_data#>>'{customer,email}','')));
+  v_product_slug:=v_data#>>'{metadata,product_slug}';
+  BEGIN
+    v_paid_at:=coalesce(nullif(v_data->>'paid_at','')::timestamptz,now());
+  EXCEPTION WHEN OTHERS THEN
+    v_paid_at:=now();
+  END;
+
+  v_payload_hash:=encode(extensions.digest(v_raw_body,'sha256'),'hex');
+
+  IF v_order_id IS NULL THEN
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','signed_event_missing_order_id',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','signed_event_missing_order_id');
+  END IF;
+
+  SELECT o.id,o.user_id,o.customer_email,o.amount_kobo,o.currency_code,o.paystack_reference,o.status,
+         p.slug AS product_slug,p.product_type
+  INTO v_order
+  FROM public.store_orders AS o
+  JOIN public.store_products AS p ON p.id=o.product_id
+  WHERE o.id=v_order_id AND o.paystack_reference=v_reference
+  FOR UPDATE OF o;
+
+  IF NOT FOUND THEN
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_order_id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','signed_event_order_not_found',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','signed_event_order_not_found');
+  END IF;
+
+  IF lower(btrim(v_order.customer_email)) IS DISTINCT FROM v_customer_email
+     OR v_order.amount_kobo IS DISTINCT FROM v_amount_minor
+     OR v_order.currency_code IS DISTINCT FROM v_currency
+     OR v_order.product_slug IS DISTINCT FROM v_product_slug THEN
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','signed_event_order_fields_mismatch',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','signed_event_order_fields_mismatch');
+  END IF;
+
+  SELECT * INTO v_existing
+  FROM private.paystack_webhook_events
+  WHERE payload_sha256=v_payload_hash OR transaction_id=v_transaction_id
+  FOR UPDATE;
+
+  IF FOUND THEN
+    RETURN jsonb_build_object(
+      'ok',true,'http_status',200,'received',true,
+      'processed',v_existing.outcome='processed',
+      'already_processed',v_existing.outcome='processed',
+      'reason',coalesce(v_existing.reason,'duplicate_event')
+    );
+  END IF;
+
+  IF v_order.status='paid' THEN
+    IF EXISTS (
+      SELECT 1 FROM public.global_revenue_ledger AS l
+      WHERE l.store_order_id=v_order.id
+        AND l.entry_type='receipt'
+        AND l.status='verified'
+        AND l.payment_reference=v_reference
+        AND l.amount=(v_amount_minor::numeric/100)
+        AND l.currency_code=v_currency
+    ) THEN
+      INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+      VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'duplicate','order_already_reconciled',now())
+      ON CONFLICT DO NOTHING;
+      RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',true,'already_processed',true);
+    END IF;
+
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','paid_order_missing_matching_receipt',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','paid_order_missing_matching_receipt');
+  END IF;
+
+  IF v_order.status<>'pending' THEN
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','order_not_pending',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','order_not_pending');
+  END IF;
+
+  INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,signature_timestamp,outcome)
+  VALUES(v_payload_hash,v_transaction_id,v_order.id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'processed')
+  ON CONFLICT DO NOTHING
+  RETURNING id INTO v_event_id;
+
+  IF v_event_id IS NULL THEN
+    SELECT * INTO v_existing FROM private.paystack_webhook_events
+    WHERE payload_sha256=v_payload_hash OR transaction_id=v_transaction_id;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',coalesce(v_existing.outcome='processed',false),'already_processed',coalesce(v_existing.outcome='processed',false));
+  END IF;
+
+  UPDATE public.store_orders
+  SET status='paid',paid_at=v_paid_at,updated_at=now()
+  WHERE id=v_order.id AND status='pending';
+
+  GET DIAGNOSTICS v_rows=ROW_COUNT;
+  IF v_rows<>1 THEN
+    RAISE EXCEPTION 'Store order paid transition did not update exactly one pending order.';
+  END IF;
+
+  INSERT INTO public.global_revenue_ledger(
+    organization_id,created_by,store_order_id,entry_type,title,amount,currency_code,status,
+    event_date,payment_reference,evidence_notes,verified_at,verified_by,updated_at
+  )
+  VALUES(
+    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,
+    v_order.user_id,v_order.id,'receipt','Velora Store order payment',
+    v_amount_minor::numeric/100,v_currency,'verified',v_paid_at::date,v_reference,
+    jsonb_build_object(
+      'provider','Paystack',
+      'verification','paystack_webhook_signature',
+      'paystack_domain','live',
+      'transaction_id',v_transaction_id,
+      'channel',v_data->>'channel',
+      'paid_at',v_paid_at,
+      'signature_timestamp',to_timestamp(v_timestamp),
+      'payload_sha256',v_payload_hash
+    )::text,
+    v_paid_at,NULL,now()
+  )
+  ON CONFLICT (organization_id,store_order_id) DO NOTHING;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.global_revenue_ledger AS l
+    WHERE l.store_order_id=v_order.id
+      AND l.entry_type='receipt'
+      AND l.status='verified'
+      AND l.payment_reference=v_reference
+      AND l.amount=(v_amount_minor::numeric/100)
+      AND l.currency_code=v_currency
+  ) THEN
+    RAISE EXCEPTION 'Verified Paystack receipt could not be reconciled to the store order.';
+  END IF;
+
+  INSERT INTO public.store_order_fulfilments(
+    order_id,user_id,fulfilment_type,delivery_status,delivery_summary,updated_at
+  )
+  VALUES(
+    v_order.id,v_order.user_id,
+    CASE WHEN v_order.product_type='digital' THEN 'digital' ELSE 'service' END,
+    'not_started','Payment confirmed by Paystack signed webhook. Awaiting manual fulfilment.',now()
+  )
+  ON CONFLICT (order_id) DO NOTHING;
+
+  UPDATE private.paystack_webhook_events
+  SET processed_at=now(),outcome='processed'
+  WHERE id=v_event_id;
+
+  RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',true,'paid',true,'reference',v_reference);
+END;
+$function$;
+
+ALTER FUNCTION private.velora_process_paystack_webhook_core(text,text) OWNER TO velora_paystack_verifier;
+REVOKE CREATE ON SCHEMA private FROM velora_paystack_verifier;
+
+GRANT SELECT ON public.store_orders,public.store_products,public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
+GRANT UPDATE(status,paid_at,updated_at) ON public.store_orders TO velora_paystack_verifier;
+GRANT INSERT ON public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
+GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text) TO velora_paystack_verifier;
+GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO velora_paystack_verifier;
+
+REVOKE ALL ON FUNCTION private.velora_process_paystack_webhook_core(text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.velora_process_paystack_webhook_core(text,text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.velora_process_paystack_webhook(
+  p_raw_body_base64 text,
+  p_signature text
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path=''
+AS $function$
+  SELECT private.velora_process_paystack_webhook_core(p_raw_body_base64,p_signature);
+$function$;
+
+REVOKE ALL ON FUNCTION public.velora_process_paystack_webhook(text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.velora_process_paystack_webhook(text,text) TO service_role;
+
+-- Only the database verifier role can write verified receipts or mark orders paid.
+REVOKE UPDATE ON public.store_orders FROM authenticated;
+-- service_role retains its existing order update privilege for pending->failed initialization
+-- failures; the trigger above blocks paid transitions and all updates to paid orders.
+
+COMMIT;
+ THEN
+    RETURN jsonb_build_object('ok',false,'http_status',401,'code','invalid_legacy_signature');
+  END IF;
+
+  IF cardinality(v_signatures)=0 AND p_legacy_signature IS NULL THEN
+    RETURN jsonb_build_object('ok',false,'http_status',401,'code','signature_missing');
+  END IF;
+
+  IF cardinality(v_signatures)>0 THEN
+    IF v_timestamp_text IS NULL THEN
+      RETURN jsonb_build_object('ok',false,'http_status',401,'code','signature_timestamp_missing');
+    END IF;
+    v_timestamp:=v_timestamp_text::bigint;
+    IF abs(extract(epoch FROM clock_timestamp())::bigint-v_timestamp)>300 THEN
+      RETURN jsonb_build_object('ok',false,'http_status',401,'code','signature_timestamp_out_of_window');
+    END IF;
   END IF;
 
   SELECT count(*) INTO v_secret_count
