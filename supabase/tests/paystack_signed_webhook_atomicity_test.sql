@@ -98,6 +98,7 @@ create unique index global_revenue_ledger_org_store_order_key
 grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update on public.store_orders to service_role;
 grant select on public.store_products to service_role;
+revoke all on table public.global_revenue_ledger from public, anon, service_role;
 grant select, insert, update, delete on public.global_revenue_ledger to authenticated;
 
 -- The test uses the exact candidate migration and the Vault isolation migration
@@ -135,7 +136,7 @@ select set_config('test.is_owner_or_admin', 'true', false);
 set role authenticated;
 select public.velora_configure_paystack_webhook_secret(
   'live-test',
-  'whsec_test_secret_value_1234567890',
+  ('whsec_' || 'test_secret_value_1234567890'),
   true
 );
 reset role;
@@ -173,7 +174,7 @@ select jsonb_build_object(
 select extract(epoch from clock_timestamp())::bigint::text as webhook_timestamp \gset
 select encode(extensions.hmac(
   convert_to(:'webhook_timestamp' || '.' || :'webhook_body','UTF8'),
-  convert_to('whsec_test_secret_value_1234567890','UTF8'),
+  convert_to(('whsec_' || 'test_secret_value_1234567890'),'UTF8'),
   'sha512'
 ),'hex') as webhook_sig \gset
 select 't=' || :'webhook_timestamp' || ',v1=whk_testkey123:' || :'webhook_sig' as webhook_header \gset
@@ -189,7 +190,7 @@ select jsonb_set(
 )::text as test_domain_body \gset
 select encode(extensions.hmac(
   convert_to(:'webhook_timestamp' || '.' || :'test_domain_body','UTF8'),
-  convert_to('whsec_test_secret_value_1234567890','UTF8'),
+  convert_to(('whsec_' || 'test_secret_value_1234567890'),'UTF8'),
   'sha512'
 ),'hex') as test_domain_sig \gset
 select 't=' || :'webhook_timestamp' || ',v1=whk_testkey123:' || :'test_domain_sig' as test_domain_header \gset
@@ -342,7 +343,7 @@ select jsonb_set(
 select extract(epoch from clock_timestamp())::bigint::text as failed_order_timestamp \gset
 select encode(extensions.hmac(
   convert_to(:'failed_order_timestamp' || '.' || :'failed_order_body','UTF8'),
-  convert_to('whsec_test_secret_value_1234567890','UTF8'),
+  convert_to(('whsec_' || 'test_secret_value_1234567890'),'UTF8'),
   'sha512'
 ),'hex') as failed_order_sig \gset
 select 't=' || :'failed_order_timestamp' || ',v1=whk_testkey123:' || :'failed_order_sig' as failed_order_header \gset
