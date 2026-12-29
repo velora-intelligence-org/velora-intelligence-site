@@ -4,9 +4,12 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const helper = read("supabase/functions/_shared/source-rights-preflight.ts");
 const migration = read("supabase/migrations/20261226230000_enforce_scheduled_source_rights_preflight.sql");
+const reservationMigration = read("supabase/migrations/20261227234500_atomic_source_ingestion_reservations.sql");
 const reset = read("supabase/migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql");
 const health = read("supabase/functions/velora-source-registry-health-check/index.ts");
 const verifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
+const grantsgov = read("supabase/functions/velora-scheduled-grantsgov-discovery/index.ts");
+const grantsgovDetails = read("supabase/functions/velora-grantsgov-detail-enrichment/index.ts");
 const sqlTest = read("supabase/tests/opportunity_verification_write_guards_test.sql");
 
 const importers = [
@@ -26,7 +29,7 @@ const importers = [
   ["Freelance opportunity importer", "supabase/functions/velora-freelance-opportunity-import/index.ts", 'get("Himalayas",sourceUrl']
 ];
 
-assert.match(helper, /velora_assert_source_ingestion_allowed/);
+assert.match(helper, /velora_reserve_source_ingestion/);
 assert.match(helper, /p_organization_id/);
 assert.match(helper, /p_source_name/);
 assert.match(helper, /p_source_url/);
@@ -43,6 +46,11 @@ assert.match(migration, /nullif\(trim\(s\.rate_limit_policy\), ''\) is not null/
 assert.match(migration, /sector_source_runs/);
 assert.match(migration, /make_interval\(mins => greatest\(coalesce\(s\.refresh_interval_minutes, 60\), 1\)\)/);
 
+assert.match(reservationMigration, /pg_advisory_xact_lock/);
+assert.match(reservationMigration, /sector_source_ingestion_reservations/);
+assert.ok(reservationMigration.includes("on conflict (source_registry_id) do update"));
+assert.ok(reservationMigration.includes("reserved_until <= now()"));
+assert.ok(reservationMigration.includes("grant execute on function public.velora_reserve_source_ingestion"));
 assert.match(reset, /set enabled = false,/);
 assert.match(sqlTest, /FAIL: missing source row passed preflight/);
 assert.match(sqlTest, /FAIL: disabled source passed preflight/);
@@ -60,6 +68,16 @@ for (const [name, path, beforeMarker] of importers) {
     name + " must not self-create, self-enable, or self-mark source health");
 }
 
+assert.match(grantsgov, /\["opportunity_id", "title", "agency", "open_date", "close_date"\]/);
+assert.doesNotMatch(grantsgov, /hit\.(?:oppStatus|alnist|number|docType)/);
+assert.doesNotMatch(grantsgov, /hit\.agencyCode/);
+assert.match(grantsgovDetails, /const DETAIL_SOURCE = "Grants\.gov Opportunity Detail API"/);
+assert.match(grantsgovDetails, /assertScheduledSourceAllowed\(db, ORG_ID, DETAIL_SOURCE, DETAIL_API, \[\.\.\.DETAIL_REQUIRED_FIELDS\]\)/);
+assert.doesNotMatch(grantsgovDetails, /assertScheduledSourceAllowed\(db, ORG_ID, SOURCE, "https:\/\/api\.grants\.gov\/v1\/api\/search2"/);
+assert.match(verifier, /select\("source_url,permitted_fields"\)/);
+assert.match(verifier, /\.eq\("enabled", true\)/);
+assert.match(verifier, /const verificationField = \["title", "notice_title", "notice-title", "tender"\]/);
+assert.doesNotMatch(verifier, /\["title", "source_url"\]/);
 assert.match(verifier, /assertScheduledSourceAllowed/);
 assert.match(verifier, /let sourceRegistryId = ""/);
 assert.match(verifier, /sourceRegistryId = await assertScheduledSourceAllowed/);

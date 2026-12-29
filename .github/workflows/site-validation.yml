@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
   pull_request:
-    branches: [main, fix/scheduled-source-rights-preflight]
+    branches: [main, fix/scheduled-source-rights-preflight, fix/atomic-source-ingestion-reservations-current-preflight, fix/grantsgov-field-scope-on-atomic-reservations]
   workflow_dispatch:
 permissions:
   contents: read
@@ -65,6 +65,18 @@ jobs:
         run: |
           createdb -h localhost -U postgres opportunity_verification_test
           psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
+      - name: Test atomic source ingestion reservations and refresh interval
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: source_reservation_test
+        run: |
+          createdb -h localhost -U postgres source_reservation_test
+          psql -v ON_ERROR_STOP=1 -f tools/test-source-ingestion-reservations.sql
+          bash tools/test-source-ingestion-reservation-concurrency.sh
+
       - name: Test source-run recorder is service-role-only
         env:
           PGHOST: localhost
