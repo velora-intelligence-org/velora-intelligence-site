@@ -260,6 +260,50 @@ RESET ROLE;
 RESET request.jwt.claim.role;
 SELECT 1 / ((SELECT status='pending' FROM public.store_orders WHERE id=:'blocked_order_id')::int);
 
+-- A valid HMAC with an expired timestamp is rejected as a replay.
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(
+  :'modern_body_b64',
+  't=1,v1=whk_test:'||encode(extensions.hmac(
+    convert_to('1.','UTF8')||decode(:'modern_body_b64','base64'),
+    convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),
+    'sha512'
+  ),'hex')
+)->>'http_status')::int AS stale_timestamp_status \\gset
+SELECT 1 / (:'stale_timestamp_status'::int=401)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+
+-- A correctly signed test-mode event must never credit a live order.
+INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'buyer@example.com',250000,'NGN','VELORA-44444444444444444444444444444444','pending')
+RETURNING id AS test_mode_order_id \\gset
+WITH p AS (
+  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
+    'id',987650004,'status','success','domain','test',
+    'reference','VELORA-44444444444444444444444444444444',
+    'amount',250000,'currency','NGN',
+    'customer',jsonb_build_object('email','buyer@example.com'),
+    'metadata',jsonb_build_object('order_id',:'test_mode_order_id','product_slug','velora-starter')
+  ))::text AS raw,
+  extract(epoch FROM clock_timestamp())::bigint AS ts
+)
+SELECT encode(convert_to(raw,'UTF8'),'base64') AS test_mode_body_b64,
+       't='||ts||',v1=whk_test:'||
+       encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
+       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS test_mode_signature
+FROM p \\gset
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(:'test_mode_body_b64',:'test_mode_signature')->>'processed')::boolean AS test_mode_processed \\gset
+SELECT 1 / (NOT :'test_mode_processed'::boolean)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+SELECT 1 / ((SELECT status='pending' FROM public.store_orders WHERE id=:'test_mode_order_id')::int);
+SELECT 1 / ((SELECT count(*)=0 FROM public.global_revenue_ledger WHERE store_order_id=:'test_mode_order_id')::int);
+
 -- A generic service_role caller cannot promote an order or write a verified receipt.
 SELECT set_config('test.blocked_order_id',:'blocked_order_id',false);
 SET ROLE service_role;
