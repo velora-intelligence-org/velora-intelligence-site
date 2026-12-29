@@ -18,7 +18,7 @@ Velora accepts a paid-order transition only when PostgreSQL validates the timest
 - The paid-order transition, verified revenue receipt and fulfilment queue row are committed in one database transaction. Signed test-mode events are acknowledged but ignored; they never change live order, revenue or fulfilment state.
 - Browser return checks and owner reconciliation are read-only with respect to the paid status. They cannot promote a transaction to paid.
 - Failed checkout initialization may still mark a pending order failed. Paid orders cannot be downgraded; refunds need a separate signed refund workflow.
-- Verified receipts cannot be edited or deleted; corrections require a separate reversal/adjustment entry. The migration aborts if any existing verified receipt rows are present, so legacy entries must be audited before rollout.
+- Verified revenue ledger entries cannot be edited or deleted; corrections require a separate reversal/adjustment entry. The migration aborts if any existing verified receipt rows are present, so legacy entries must be audited before rollout.
 - No production payment is initiated by the configuration page or CI tests.
 
 ## Rollout
