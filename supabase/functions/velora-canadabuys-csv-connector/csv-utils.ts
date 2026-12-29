@@ -1,33 +1,55 @@
-export type CanadaBuysRecord = { referenceNumber:string; solicitationNumber:string; title:string; deadline:string; status:string; published:string; url:string|null };
+export type CanadaBuysRecord = {
+  referenceNumber:string;
+  solicitationNumber:string;
+  title:string;
+  description:string;
+  deadline:string;
+  status:string;
+  published:string;
+  url:string|null;
+  buyer:string;
+  category:string;
+};
 export type ExistingOpportunity = { id:string; source_record_id:string|null; source_reference_id?:string|null; title:string };
 export type ReconciliationMatch = { opportunity_id:string; matched_reference:string; title:string; deadline_at:string|null; is_open:boolean };
 
 export function parseCsv(input:string):string[][] {
   const rows:string[][]=[]; let row:string[]=[]; let cell=""; let quoted=false;
-  for(let i=0;i<input.length;i++){const c=input[i];if(quoted){if(c==='"'&&input[i+1]==='"'){cell+='"';i++;}else if(c==='"')quoted=false;else cell+=c;}
-    else if(c==='"')quoted=true;else if(c===","){row.push(cell);cell="";}else if(c==="\n"){row.push(cell.replace(/\r$/,""));if(row.some(v=>v.trim()))rows.push(row);row=[];cell="";}else cell+=c;}
+  for(let i=0;i<input.length;i++){
+    const c=input[i];
+    if(quoted){if(c==='"'&&input[i+1]==='"'){cell+='"';i++;}else if(c==='"')quoted=false;else cell+=c;}
+    else if(c==='"')quoted=true;
+    else if(c===","){row.push(cell);cell="";}
+    else if(c==="\n"){row.push(cell.replace(/\r$/,""));if(row.some(v=>v.trim()))rows.push(row);row=[];cell="";}
+    else cell+=c;
+  }
   row.push(cell.replace(/\r$/,""));if(row.some(v=>v.trim()))rows.push(row);return rows;
 }
 function findColumn(headers:string[],patterns:RegExp[]){return headers.findIndex(h=>patterns.some(p=>p.test(h.toLowerCase())));}
 function value(row:string[],i:number){return i>=0?String(row[i]||"").trim():"";}
 
-export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaBuysRecord[]}{
-  const rows=parseCsv(csv.replace(/^\uFEFF/,""));if(rows.length<2)throw new Error("CanadaBuys CSV contains no data rows.");
+export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaBuysRecord[]} {
+  const rows=parseCsv(csv.replace(/^\uFEFF/,""));
+  if(rows.length<2)throw new Error("CanadaBuys CSV contains no data rows.");
   const headers=rows[0].map(x=>x.trim());
   const c={
     reference:findColumn(headers,[/^referencenumber/,/numero.?reference/]),
     solicitation:findColumn(headers,[/^solicitationnumber/,/numero.?sollicitation/]),
     title:findColumn(headers,[/^title-titre-eng$/, /^title/, /^titre/]),
+    description:findColumn(headers,[/^tenderdescription/,/description.?appel.?offres/]),
     deadline:findColumn(headers,[/^tenderclosingdate/,/date.?cloture/]),
     status:findColumn(headers,[/^tenderstatus.*-eng$/, /^tenderstatus/, /appel.?offres.?statut/]),
     published:findColumn(headers,[/^publicationdate/,/date.?publication/]),
-    url:findColumn(headers,[/^noticeurl.*-eng$/, /^noticeurl/, /url.?avis/])
+    url:findColumn(headers,[/^noticeurl.*-eng$/, /^noticeurl/, /url.?avis/]),
+    buyer:findColumn(headers,[/^contractingentityname/,/nom.?entit/]),
+    category:findColumn(headers,[/^procurementcategory/,/categorie.?approvisionnement/])
   };
   if(c.reference<0&&c.solicitation<0)throw new Error("CanadaBuys CSV is missing reference and solicitation number columns.");
-  if(c.title<0||c.status<0)throw new Error("CanadaBuys CSV is missing title or tender-status columns.");
+  if(c.title<0||c.status<0||c.deadline<0)throw new Error("CanadaBuys CSV is missing title, tender-status or closing-date columns.");
   const records=rows.slice(1).map(r=>({
     referenceNumber:value(r,c.reference),solicitationNumber:value(r,c.solicitation),title:value(r,c.title),
-    deadline:value(r,c.deadline),status:value(r,c.status),published:value(r,c.published),url:value(r,c.url)||null
+    description:value(r,c.description),deadline:value(r,c.deadline),status:value(r,c.status),
+    published:value(r,c.published),url:value(r,c.url)||null,buyer:value(r,c.buyer),category:value(r,c.category)
   })).filter(x=>x.title&&(x.referenceNumber||x.solicitationNumber));
   return {headers,records};
 }
