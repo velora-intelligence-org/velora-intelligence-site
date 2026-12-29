@@ -18,6 +18,14 @@ const adminOps = await readFile(
   new URL("../supabase/functions/store-admin-ops/index.ts", import.meta.url),
   "utf8",
 );
+const settingsPage = await readFile(
+  new URL("../paystack-webhook-settings.html", import.meta.url),
+  "utf8",
+);
+const revenuePage = await readFile(
+  new URL("../global-revenue-intelligence-commission-reconciliation-engine.html", import.meta.url),
+  "utf8",
+);
 
 test("Paystack verifier isolates Vault access from shared service_role", () => {
   assert.match(migration, /CREATE ROLE velora_paystack_verifier NOLOGIN/);
@@ -74,6 +82,15 @@ test("signed events are bound to a real pending order and idempotent transaction
   assert.match(migration, /coalesce\(v_data->>'domain',''\)<>'live'/);
   assert.match(migration, /coalesce\(v_data->>'currency',''\)<>'NGN'/);
   assert.match(migration, /ON CONFLICT \(organization_id,store_order_id\) DO NOTHING/);
+});
+
+test("owner settings page registers and retires Vault secrets without browser persistence", () => {
+  assert.match(settingsPage, /supabase\.rpc\('velora_register_paystack_webhook_secret'/);
+  assert.match(settingsPage, /supabase\.rpc\('velora_retire_paystack_webhook_secret'/);
+  assert.match(settingsPage, /whsec_/);
+  assert.match(settingsPage, /document\.getElementById\('secret'\)\.value=''/);
+  assert.doesNotMatch(settingsPage, /localStorage|sessionStorage|console\.log/);
+  assert.match(revenuePage, /paystack-webhook-settings\.html/);
 });
 
 test("other Paystack API verification paths cannot bypass signed webhook reconciliation", () => {
