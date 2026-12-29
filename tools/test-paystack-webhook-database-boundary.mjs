@@ -53,6 +53,7 @@ test("only explicitly registered live Paystack signing secrets are visible to ve
   assert.match(migration, /left\(d\.decrypted_secret,6\)='whsec_'/);
   assert.match(migration, /Only the workspace owner can register the Paystack webhook signing secret/);
   assert.match(migration, /Only the workspace owner can retire a Paystack webhook signing secret/);
+  assert.match(migration, /pg_advisory_xact_lock\(hashtextextended\(p_secret_name,0\)\)/);
 });
 
 test("modern Paystack-Signature is the only accepted isolated HMAC format", () => {
