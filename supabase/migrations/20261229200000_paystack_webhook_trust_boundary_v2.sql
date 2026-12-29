@@ -52,7 +52,7 @@ FROM vault.decrypted_secrets AS d
 JOIN private.paystack_webhook_secret_registry AS r
   ON r.secret_name=d.name
 WHERE r.active=true
-  AND r.secret_name IN ('VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD','VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT')
+  AND r.secret_name LIKE 'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET%'
   AND left(d.decrypted_secret,6)='whsec_';
 
 ALTER VIEW private.velora_paystack_live_webhook_secrets OWNER TO supabase_admin;
@@ -119,11 +119,7 @@ BEGIN
     RAISE EXCEPTION 'Only the workspace owner can register the Paystack webhook signing secret.';
   END IF;
 
-  IF p_secret_name NOT IN (
-    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET',
-    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD',
-    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT'
-  ) THEN
+  IF p_secret_name !~ '^VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET(_[A-Z0-9_]{1,40})?$' THEN
     RAISE EXCEPTION 'Unsupported Paystack live webhook secret name.';
   END IF;
 
@@ -165,11 +161,7 @@ BEGIN
   IF auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM v_owner_id THEN
     RAISE EXCEPTION 'Only the workspace owner can retire a Paystack webhook signing secret.';
   END IF;
-  IF p_secret_name NOT IN (
-    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET',
-    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD',
-    'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT'
-  ) THEN
+  IF p_secret_name !~ '^VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET(_[A-Z0-9_]{1,40})?$' THEN
     RAISE EXCEPTION 'Unsupported Paystack live webhook secret name.';
   END IF;
   UPDATE private.paystack_webhook_secret_registry
