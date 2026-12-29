@@ -462,8 +462,8 @@ check("scheduled Grants.gov and TED importers require an exact enabled, open-dat
     { name: "AfDB project procurement", source: scheduledAfdbImporter, request: "await fetch(FEED_URL" }
   ];
   for (const item of cases) {
-    const lookup = item.source.indexOf('.select("id,enabled,rights_status,health_status")');
-    const guard = item.source.indexOf('if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy")');
+    const lookup = item.source.search(/\\.select\\(\\s*["']id,enabled,rights_status,health_status["']\\s*\\)/);
+    const guard = item.source.search(/if\\s*\\(\\s*!registry\\s*\\|\\|\\s*registry\\.enabled\\s*!==\\s*true\\s*\\|\\|\\s*registry\\.rights_status\\s*!==\\s*["']open_data["']\\s*\\|\\|\\s*registry\\.health_status\\s*!==\\s*["']healthy["']\\s*\\)/);
     const publisherRequest = item.source.indexOf(item.request);
     assert.ok(lookup >= 0, item.name + " must query the exact source registry authorization fields");
     assert.ok(guard > lookup, item.name + " must fail closed after reading the source registry");
