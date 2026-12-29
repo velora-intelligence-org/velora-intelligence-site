@@ -17,9 +17,9 @@ The public webhook RPC is a narrowly scoped SECURITY DEFINER wrapper granted onl
 
 ## Secret registration and rotation
 
-The migration creates owner-authenticated registration and retirement RPCs. The registration RPC stores the secret in Supabase Vault and accepts only names matching `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET` or that prefix followed by an uppercase suffix (for example, `_2027Q1`). The verifier sees only a filtered view of active, registered Paystack live secrets. The view is owned by Supabase's Vault-capable `supabase_admin` role; shared Edge roles lose Vault schema, table, and function privileges.
+The migration creates owner-authenticated registration and retirement RPCs. The registration RPC stores the secret in Supabase Vault and accepts only names matching `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET` or that prefix followed by an uppercase suffix (for example, `_2027Q1`). Each secret label is bound to its Paystack `whk_` key ID; the verifier accepts a signature only when the header key ID matches that secret. The verifier sees only a filtered view of active, registered Paystack live secrets. The view is owned by Supabase's Vault-capable `supabase_admin` role; shared Edge roles lose Vault schema, table, and function privileges.
 
-Use the owner-only `paystack-webhook-settings.html` page linked from Revenue Intelligence to add or retire a secret label. Rotation requires adding the new `whsec_` secret first, confirming genuine Paystack deliveries use it, then deactivating the old label. Retired labels cannot be reused.
+Use the owner-only `paystack-webhook-settings.html` page linked from Revenue Intelligence to add a secret label, its matching `whk_` key ID and its `whsec_` value, or to retire a secret label. Rotation requires adding the new `whsec_` secret first, confirming genuine Paystack deliveries use it, then deactivating the old label. Retired labels cannot be reused.
 
 Do not register or copy the `sk_live_` API key into the verifier's Vault view. Do not put secret values in source code, commits, logs, screenshots, issue comments, or browser bundles. Do not register a production webhook signing secret until the migration has passed independent security review and staging validation. Confirm that genuine deliveries carry `Paystack-Signature` before enabling paid-state reconciliation.
 
