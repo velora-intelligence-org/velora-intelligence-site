@@ -41,6 +41,7 @@ CREATE TABLE public.global_revenue_ledger (
   store_order_id uuid
 );
 REVOKE ALL ON public.global_revenue_ledger FROM service_role,authenticated,anon;
+ALTER TABLE public.global_revenue_ledger ENABLE ROW LEVEL SECURITY;
 INSERT INTO public.organizations(id,owner_id)
 VALUES ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111');
 
@@ -56,6 +57,9 @@ SELECT 1 / (NOT has_function_privilege('service_role',
   'public.velora_record_manual_revenue(text,text,numeric,text,text,numeric,date,date,text,text)',
   'EXECUTE'))::int;
 SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','INSERT'))::int;
+SELECT 1 / (NOT pg_has_role('service_role','velora_manual_revenue_executor','MEMBER'))::int;
+SELECT 1 / ((SELECT NOT rolsuper AND NOT rolcanlogin AND rolbypassrls FROM pg_roles WHERE rolname='velora_manual_revenue_executor')::int);
+SELECT 1 / has_table_privilege('velora_manual_revenue_executor','public.global_revenue_ledger','INSERT')::int;
 SELECT 1 / has_function_privilege('authenticated','public.velora_list_verified_revenue_receipts()','EXECUTE')::int;
 SELECT 1 / (NOT has_function_privilege('service_role','public.velora_list_verified_revenue_receipts()','EXECUTE'))::int;
 
