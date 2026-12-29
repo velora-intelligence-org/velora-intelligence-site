@@ -135,7 +135,7 @@ export default {
           const row = pending![index];
           try {
             const id = txt(row.source_record_id);
-            if (!/^\d+$/.test(id)) throw new Error("Invalid Grants.gov opportunity ID");
+            if (!/^\d+$/.test(id)) throw new DetailFetchError("invalid_id");
             const detail = await fetchDetail(id);
             const synopsis = (detail.synopsis && typeof detail.synopsis === "object" ? detail.synopsis : {}) as Record<string, unknown>;
             const forecast = (detail.forecast && typeof detail.forecast === "object" ? detail.forecast : {}) as Record<string, unknown>;
