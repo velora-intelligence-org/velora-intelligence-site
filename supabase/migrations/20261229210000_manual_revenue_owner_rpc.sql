@@ -14,8 +14,7 @@ GRANT EXECUTE ON FUNCTION auth.uid() TO velora_manual_revenue_executor;
 GRANT SELECT(id,owner_id) ON public.organizations TO velora_manual_revenue_executor;
 GRANT INSERT(
   organization_id,created_by,entry_type,title,counterparty_name,amount,currency_code,
-  commission_rate,status,event_date,due_date,invoice_reference,payment_reference,
-  evidence_url,evidence_notes,notes,verified_at,verified_by,store_order_id
+  commission_rate,status,event_date,due_date,invoice_reference,notes
 ) ON public.global_revenue_ledger TO velora_manual_revenue_executor;
 GRANT SELECT(
   id,organization_id,entry_type,title,amount,currency_code,status,payment_reference,evidence_url,verified_at
@@ -79,14 +78,12 @@ BEGIN
 
   INSERT INTO public.global_revenue_ledger(
     organization_id,created_by,entry_type,title,counterparty_name,amount,currency_code,
-    commission_rate,status,event_date,due_date,invoice_reference,payment_reference,
-    evidence_url,evidence_notes,notes,verified_at,verified_by,store_order_id
+    commission_rate,status,event_date,due_date,invoice_reference,notes
   ) VALUES (
     'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,v_actor,p_entry_type,btrim(p_title),
     NULLIF(btrim(COALESCE(p_counterparty_name,'')),''),p_amount,p_currency_code,
     p_commission_rate,v_status,COALESCE(p_event_date,current_date),p_due_date,
-    NULLIF(btrim(COALESCE(p_invoice_reference,'')),''),NULL,NULL,NULL,
-    NULLIF(btrim(COALESCE(p_notes,'')),''),NULL,NULL,NULL
+    NULLIF(btrim(COALESCE(p_invoice_reference,'')),''),NULLIF(btrim(COALESCE(p_notes,'')),'')
   )
   RETURNING jsonb_build_object(
     'id',id,'entry_type',entry_type,'title',title,'amount',amount,
