@@ -2,7 +2,6 @@ import { withSupabase } from "npm:@supabase/server@1";
 import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords } from "./csv-utils.ts";
 
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
-const SOURCE_ID="74766e20-30b4-48e5-9360-f59a970c10c3";
 const SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
 const REGISTRY_NAME="CanadaBuys federal tender opportunities";
 const CSV_URL="https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv";
@@ -48,7 +47,7 @@ async function loadExisting(db:any) {
 async function assertSourceRightsAndClaim(db:any) {
   const {data:intake,error:intakeError}=await db.from("velora_global_source_intake")
     .select("id,organization_id,source_name,source_url,source_kind,access_mode,auth_required,rights_status,automation_allowed,permitted_actions,refresh_interval_minutes,status,consecutive_failures,last_checked_at,next_check_at")
-    .eq("id",SOURCE_ID).eq("organization_id",ORG_ID).maybeSingle();
+    .eq("organization_id",ORG_ID).eq("source_name",SOURCE_NAME).eq("source_url",CSV_URL).maybeSingle();
   if(intakeError||!intake)throw new Error("CanadaBuys source-intake authorization record is unavailable.");
   const actions=new Set<string>(Array.isArray(intake.permitted_actions)?intake.permitted_actions:[]);
   if(intake.source_kind!=="dataset"||intake.access_mode!=="public_feed"||intake.auth_required!==false||intake.rights_status!=="permitted"||intake.automation_allowed!==true||intake.status!=="connected"||
@@ -80,17 +79,17 @@ async function assertSourceRightsAndClaim(db:any) {
   const lastCheck=intake.last_checked_at?Date.parse(intake.last_checked_at):Number.NaN;
   if((Number.isFinite(nextCheck)&&nextCheck>now)||
      (Number.isFinite(lastCheck)&&now-lastCheck<refreshMinutes*60_000)){
-    return {due:false,intake,registry,refreshMinutes};
+    return {due:false,intake,registry,refreshMinutes,sourceId:intake.id};
   }
   const startedAt=new Date(now).toISOString();
   const nextCheckAt=new Date(now+refreshMinutes*60_000).toISOString();
   let claim=db.from("velora_global_source_intake").update({
     last_checked_at:startedAt,next_check_at:nextCheckAt,last_error:null,updated_at:startedAt
-  }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
+  }).eq("id",intake.id).eq("organization_id",ORG_ID);
   claim=claim.or("next_check_at.is.null,next_check_at.lte."+startedAt);
   const {data:claimed,error:claimError}=await claim.select("id").maybeSingle();
   if(claimError||!claimed)return {due:false,intake,registry,refreshMinutes};
-  return {due:true,intake,registry,refreshMinutes,startedAt,nextCheckAt};
+  return {due:true,intake,registry,refreshMinutes,startedAt,nextCheckAt,sourceId:intake.id};
 }
 
 async function fetchDataset() {
@@ -131,7 +130,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
   if(body.commit!==true){
     const {data:intake}=await db.from("velora_global_source_intake")
       .select("status,last_success_at,last_import_at,last_import_count,next_check_at,refresh_interval_minutes,adapter_config")
-      .eq("id",SOURCE_ID).eq("organization_id",ORG_ID).maybeSingle();
+      .eq("organization_id",ORG_ID).eq("source_name",SOURCE_NAME).eq("source_url",CSV_URL).maybeSingle();
     return json({ok:true,dry_run:true,external_fetch_performed:false,outcome:"cached_preview_only",
       last_success_at:intake?.last_success_at||null,last_import_at:intake?.last_import_at||null,
       last_import_count:intake?.last_import_count||0,next_check_at:intake?.next_check_at||null,
@@ -140,10 +139,12 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
   }
 
   let claim:any=null;
+  let sourceId:string|null=null;
   let externalFetchPerformed=false;
   const startedAt=new Date().toISOString();
   try {
     claim=await assertSourceRightsAndClaim(db);
+    sourceId=claim.sourceId;
     if(!claim.due)return json({ok:true,dry_run:false,external_fetch_performed:false,outcome:"not_due",
       next_check_at:claim.intake?.next_check_at||null,refresh_interval_minutes:claim.refreshMinutes||null,
       note:"The approved source refresh interval has not elapsed; no external request was made."});
@@ -211,13 +212,13 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       last_import_at:completedAt,last_import_count:inserted,next_check_at:claim.nextCheckAt,updated_at:completedAt,
       adapter_config:{format:"csv",parser:"canadabuys_csv_v2_single_fetch",licence:"Open Government Licence - Canada",
         last_reconciliation:metadata}
-    }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
+    }).eq("id",claim.sourceId).eq("organization_id",ORG_ID);
     if(intakeUpdateError)throw new Error("Source-intake success state could not be saved: "+intakeUpdateError.message);
     const {error:registryUpdateError}=await db.from("sector_source_registry")
       .update({last_checked_at:claim.startedAt,last_success_at:completedAt,updated_at:completedAt}).eq("id",claim.registry.id);
     if(registryUpdateError)throw new Error("Source-registry success state could not be saved: "+registryUpdateError.message);
     const {error:logError}=await db.from("velora_source_connector_runs").insert({
-      organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",integration_method:"csv",
+      organization_id:ORG_ID,source_id:claim.sourceId,run_kind:"csv_import_reconcile",integration_method:"csv",
       outcome:"connected",http_status:dataset.status,content_type:dataset.contentType,probe_bytes:dataset.bytes,
       error_message:null,started_at:claim.startedAt,completed_at:completedAt,metadata
     });
@@ -234,18 +235,23 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     if(claim?.due){
       await db.from("velora_global_source_intake").update({
         connector_state:"error",last_error:message,consecutive_failures:(Number(claim.intake?.consecutive_failures)||0)+1,updated_at:new Date().toISOString()
-      }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
+      }).eq("id",claim.sourceId).eq("organization_id",ORG_ID);
       await db.from("velora_source_connector_runs").insert({
-        organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",
+        organization_id:ORG_ID,source_id:claim.sourceId,run_kind:"csv_import_reconcile",
         integration_method:"csv",outcome:"error",http_status:null,content_type:null,probe_bytes:null,
         error_message:message,started_at:claim.startedAt||startedAt,completed_at:new Date().toISOString(),
         metadata:{external_fetch_count:externalFetchPerformed?1:0,
           source_rights_preflight:true,eligibility_verified:false}
       });
     }
-    if(!claim?.due&&!externalFetchPerformed){
+    if(!sourceId){
+      const {data:source}=await db.from("velora_global_source_intake").select("id")
+        .eq("organization_id",ORG_ID).eq("source_name",SOURCE_NAME).eq("source_url",CSV_URL).maybeSingle();
+      sourceId=source?.id||null;
+    }
+    if(!claim?.due&&!externalFetchPerformed&&sourceId){
       await db.from("velora_source_connector_runs").insert({
-        organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",
+        organization_id:ORG_ID,source_id:sourceId,run_kind:"csv_import_reconcile",
         integration_method:"csv",outcome:"blocked",http_status:null,content_type:null,probe_bytes:null,
         error_message:message,started_at:startedAt,completed_at:new Date().toISOString(),
         metadata:{external_fetch_count:0,source_rights_preflight:true,blocked_before_external_request:true}
