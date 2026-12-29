@@ -601,7 +601,7 @@ BEGIN
     RAISE EXCEPTION 'Verified Paystack receipt could not be reconciled to the store order.';
   END IF;
 
-  INSERT INTO public.store_order_fulfilments(
+  INSERT INTO public.store_order_fulfilments AS f(
     order_id,user_id,fulfilment_type,delivery_status,delivery_summary,updated_at
   )
   VALUES(
@@ -696,8 +696,8 @@ BEGIN
     RAISE insufficient_privilege USING MESSAGE='Sign-in required';
   END IF;
   IF p_order_id IS NULL
-     OR p_fulfilment_type NOT IN ('digital','service')
-     OR p_delivery_status NOT IN ('not_started','in_progress','ready_for_delivery','delivered','accepted','cancelled') THEN
+     OR p_fulfilment_type IS NULL OR p_fulfilment_type NOT IN ('digital','service')
+     OR p_delivery_status IS NULL OR p_delivery_status NOT IN ('not_started','in_progress','ready_for_delivery','delivered','accepted','cancelled') THEN
     RAISE invalid_parameter_value USING MESSAGE='Invalid fulfilment request';
   END IF;
   IF length(coalesce(p_delivery_summary,''))>2000
@@ -713,7 +713,6 @@ BEGIN
   JOIN public.organization_members m ON m.organization_id=o.id
   WHERE o.name='VELORA INTELLIGENCE'
     AND o.owner_id=v_actor AND m.user_id=v_actor AND lower(m.role)='owner'
-  ORDER BY o.created_at
   LIMIT 1;
   IF v_workspace_id IS NULL THEN
     RAISE insufficient_privilege USING MESSAGE='Velora workspace owner access required';
@@ -741,7 +740,8 @@ BEGIN
       AND CASE WHEN pg_input_is_valid(l.evidence_notes,'jsonb') THEN
         (l.evidence_notes::jsonb->>'provider'='Paystack'
          AND l.evidence_notes::jsonb->>'verification'='paystack_webhook_signature'
-         AND l.evidence_notes::jsonb->>'paystack_domain'='live')
+         AND l.evidence_notes::jsonb->>'paystack_domain'='live'
+         AND nullif(l.evidence_notes::jsonb->>'transaction_id','') IS NOT NULL)
         ELSE false END
   ) THEN
     RAISE insufficient_privilege USING MESSAGE='A matching signed-webhook-verified Paystack receipt is required before fulfilment';
@@ -769,7 +769,7 @@ BEGIN
     accepted_at=EXCLUDED.accepted_at,
     internal_notes=EXCLUDED.internal_notes,
     updated_at=EXCLUDED.updated_at
-  RETURNING to_jsonb(public.store_order_fulfilments) INTO v_result;
+  RETURNING to_jsonb(f) INTO v_result;
 
   RETURN v_result;
 END;
