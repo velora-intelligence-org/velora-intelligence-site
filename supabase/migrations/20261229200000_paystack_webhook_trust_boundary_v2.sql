@@ -9,6 +9,8 @@ BEGIN
 END
 $role$;
 
+ALTER ROLE velora_paystack_verifier NOLOGIN NOINHERIT BYPASSRLS;
+
 ALTER ROLE velora_paystack_verifier NOLOGIN NOINHERIT NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public, private, extensions, auth TO velora_paystack_verifier;
 GRANT CREATE ON SCHEMA private TO velora_paystack_verifier;
