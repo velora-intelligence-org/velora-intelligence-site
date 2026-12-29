@@ -1,3 +1,41 @@
+-- Disposable PostgreSQL regression test. CI runs this in a dedicated database.
+-- Build only the minimum schema required by the maintenance function.
+do $roles$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+end;
+$roles$;
+
+create table public.sector_source_runs (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  source_name text not null,
+  importer_key text not null,
+  trigger_type text not null,
+  status text not null check (status in ('queued','running','succeeded','partial','failed','skipped')),
+  idempotency_key text,
+  attempt_number integer not null default 1,
+  fetched_count integer not null default 0,
+  candidate_count integer not null default 0,
+  inserted_count integer not null default 0,
+  duplicate_count integer not null default 0,
+  rejected_count integer not null default 0,
+  error_count integer not null default 0,
+  error_summary text,
+  result_summary jsonb not null default '{}'::jsonb,
+  started_at timestamptz,
+  completed_at timestamptz,
+  next_retry_at timestamptz,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, idempotency_key)
+);
+
+\ir ../supabase/migrations/20261229210000_reconcile_stale_sector_source_runs.sql
+
 -- Local/staging regression fixture. Run inside a disposable database with the Velora schema.
 -- The transaction rolls back all synthetic ledger rows.
 begin;
