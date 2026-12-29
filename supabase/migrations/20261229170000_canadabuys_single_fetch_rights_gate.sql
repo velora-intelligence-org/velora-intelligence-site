@@ -10,7 +10,8 @@ BEGIN
   SELECT * INTO v_intake
   FROM public.velora_global_source_intake
   WHERE id = '74766e20-30b4-48e5-9360-f59a970c10c3'::uuid
-    AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid;
+    AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+  FOR UPDATE;
 
   IF NOT FOUND
      OR v_intake.source_url <> 'https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv'
@@ -28,7 +29,8 @@ BEGIN
   FROM public.sector_source_registry
   WHERE id = '75a7b4ff-53bd-4820-972e-5887099f6e3b'::uuid
     AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
-    AND source_name = 'CanadaBuys federal tender opportunities';
+    AND source_name = 'CanadaBuys federal tender opportunities'
+  FOR UPDATE;
 
   IF NOT FOUND
      OR v_registry.enabled IS NOT TRUE
