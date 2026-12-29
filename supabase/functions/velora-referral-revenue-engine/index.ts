@@ -21,14 +21,14 @@ export async function handleRequest(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
   if (req.method !== "POST") return send(405, { error: "POST required" });
 
+  const auth = req.headers.get("Authorization") || "";
+  if (!auth.startsWith("Bearer ")) return send(401, { error: "Sign-in required." });
+  const token = auth.slice(7);
+
   const url = Deno.env.get("SUPABASE_URL") || "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY") || "";
   if (!url || !anon || !service) return send(503, { error: "Revenue engine credentials are not configured." });
-
-  const auth = req.headers.get("Authorization") || "";
-  if (!auth.startsWith("Bearer ")) return send(401, { error: "Sign-in required." });
-  const token = auth.slice(7);
   const userClient = createClient(url, anon, { global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: userData, error: userError } = await userClient.auth.getUser(token);
   const actor = userData?.user;
@@ -43,19 +43,19 @@ export async function handleRequest(req: Request): Promise<Response> {
   const action = clean(body.action, 40);
 
   if (action === "dashboard") {
-    const [partners, prospects, deals, receipts] = await Promise.all([
+    const [partners, prospects, deals] = await Promise.all([
       admin.from("global_sales_prospects").select("id,company_name,website,source_url,verification_status,lead_status,notes,created_at").eq("organization_id", ORG_ID).eq("prospect_type", "partner").order("created_at", { ascending: false }).limit(100),
       admin.from("global_sales_prospects").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
       admin.from("commercial_deals").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
-      admin.from("global_revenue_ledger").select("id,amount,currency_code,payment_reference,evidence_url,verified_at,title").eq("organization_id", ORG_ID).eq("entry_type", "receipt").eq("status", "verified").order("verified_at", { ascending: false }).limit(100),
     ]);
-    if (partners.error || prospects.error || deals.error || receipts.error) return send(500, { error: "Could not load revenue dashboard.", detail: [partners.error, prospects.error, deals.error, receipts.error].find(Boolean)?.message });
+    if (partners.error || prospects.error || deals.error) return send(500, { error: "Could not load revenue dashboard.", detail: [partners.error, prospects.error, deals.error].find(Boolean)?.message });
     return send(200, {
       ok: true,
       partner_programmes: partners.data || [],
-      totals: { partner_programmes: partners.data?.length || 0, prospects: prospects.count || 0, deals: deals.count || 0, verified_receipts: receipts.data?.length || 0 },
-      verified_receipts: receipts.data || [],
-      accounting_rule: "Only ledger receipts with verified status, payment reference and evidence are counted as collected revenue. Forecasts and agreements are not cash received.",
+      totals: { partner_programmes: partners.data?.length || 0, prospects: prospects.count || 0, deals: deals.count || 0, verified_receipts: 0 },
+      verified_receipts: [],
+      accounting_rule: "Collected revenue is withheld until a database-enforced trusted Paystack verification record is available. Existing verified ledger labels alone are not proof of payment.",
+      receipt_verification_status: "withheld_pending_trusted_verifier",
     });
   }
 
