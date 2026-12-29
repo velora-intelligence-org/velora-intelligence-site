@@ -1,7 +1,7 @@
 name: Velora source validation
 on:
   push:
-    branches: [main, reconcile/outbound-safety-from-main]
+    branches: [main, reconcile/outbound-safety-from-main, feature/global-country-sector-platform-channel-coverage]
   pull_request:
     branches: [main, feature/global-funding-source-registry]
   workflow_dispatch:
