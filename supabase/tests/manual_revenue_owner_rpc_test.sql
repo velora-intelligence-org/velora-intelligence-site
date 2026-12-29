@@ -56,6 +56,8 @@ SELECT 1 / (NOT has_function_privilege('service_role',
   'public.velora_record_manual_revenue(text,text,numeric,text,text,numeric,date,date,text,text)',
   'EXECUTE'))::int;
 SELECT 1 / (NOT has_table_privilege('service_role','public.global_revenue_ledger','INSERT'))::int;
+SELECT 1 / has_function_privilege('authenticated','public.velora_list_verified_revenue_receipts()','EXECUTE')::int;
+SELECT 1 / (NOT has_function_privilege('service_role','public.velora_list_verified_revenue_receipts()','EXECUTE'))::int;
 
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
@@ -68,6 +70,35 @@ SELECT public.velora_record_manual_revenue(
 SELECT public.velora_record_manual_revenue(
   'invoice','Invoice',300,'NGN',NULL,NULL,current_date,NULL,'INV-TEST-1','Test invoice'
 );
+
+-- Seed one trusted receipt and one reported receipt to exercise the read-only dashboard RPC.
+RESET ROLE;
+INSERT INTO public.global_revenue_ledger(
+  organization_id,created_by,entry_type,title,amount,currency_code,status,event_date,
+  payment_reference,evidence_url,verified_at,verified_by
+) VALUES
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   'receipt','Verified payment',250,'NGN','verified',current_date,'PAY-VERIFIED',
+   'https://payments.example.test/verified',now(),NULL),
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   'receipt','Reported payment',125,'NGN','reported',current_date,'PAY-REPORTED',
+   'https://payments.example.test/reported',NULL,NULL);
+SET ROLE authenticated;
+
+SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts())=1)::int;
+SELECT 1 / ((public.velora_list_verified_revenue_receipts()->0->>'payment_reference')='PAY-VERIFIED')::int;
+
+DO $dashboard_non_owner_denied$
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
+  BEGIN
+    PERFORM public.velora_list_verified_revenue_receipts();
+    RAISE EXCEPTION 'non-owner unexpectedly read verified receipts';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+END
+$dashboard_non_owner_denied$;
 
 DO $owner_denied$
 BEGIN
