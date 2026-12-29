@@ -66,6 +66,9 @@ test("browser package never falls back to the ordinary source URL", () => {
 
 test("browser package CORS allows only explicitly listed origins including canonical Vercel", () => {
   assert.match(endpoint, /"https:\/\/velora-intelligence-site\.vercel\.app"/);
+  assert.doesNotMatch(endpoint, /odorhenry002\.github\.io|velora-intelligence-site\.netlify\.app/,
+    "legacy GitHub Pages and Netlify origins must not retain access to the production package function");
+
   assert.match(endpoint, /allowedOrigins\.has\(origin\)/);
   assert.match(endpoint, /if \(origin && !allowedOrigins\.has\(origin\)\)/);
   assert.doesNotMatch(endpoint, /Access-Control-Allow-Origin["']?\s*:\s*["']\*["']/);
