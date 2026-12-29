@@ -35,20 +35,51 @@ function money(v: unknown): number | null {
   const n = Number(s);
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : txt(e) || "Unknown detail enrichment error";
+type DetailFailureCode =
+  | "invalid_id" | "timeout" | "network_error" | "http_error"
+  | "invalid_json" | "invalid_payload" | "unknown_error";
+
+class DetailFetchError extends Error {
+  readonly code: DetailFailureCode;
+  readonly httpStatus?: number;
+  constructor(code: DetailFailureCode, httpStatus?: number) {
+    super(code);
+    this.name = "DetailFetchError";
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
+}
+
+function safeErrorSummary(e: unknown): string {
+  if (e instanceof DetailFetchError) {
+    return e.httpStatus === undefined ? e.code : e.code + " (HTTP " + e.httpStatus + ")";
+  }
+  if (e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError")) return "timeout";
+  return "unknown_error";
 }
 async function fetchDetail(id: string) {
-  const response = await fetch(DETAIL_API, {
-    method: "POST",
-    headers: { "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "VeloraGlobalDiscovery/1.0" },
-    body: JSON.stringify({ opportunityId: Number(id) }),
-    signal: AbortSignal.timeout(20000)
-  });
-  const raw = await response.text();
-  if (!response.ok) throw new Error("Grants.gov detail HTTP " + response.status + ": " + raw.slice(0, 250));
-  const payload = JSON.parse(raw);
-  if (Number(payload?.errorcode) !== 0 || !payload?.data) throw new Error("Grants.gov detail response invalid for " + id + ": " + raw.slice(0, 250));
+  let response: Response;
+  try {
+    response = await fetch(DETAIL_API, {
+      method: "POST",
+      headers: { "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "VeloraGlobalDiscovery/1.0" },
+      body: JSON.stringify({ opportunityId: Number(id) }),
+      signal: AbortSignal.timeout(20000)
+    });
+  } catch (e) {
+    if (e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError")) throw new DetailFetchError("timeout");
+    throw new DetailFetchError("network_error");
+  }
+  if (!response.ok) throw new DetailFetchError("http_error", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    payload = await response.json() as Record<string, unknown>;
+  } catch {
+    throw new DetailFetchError("invalid_json");
+  }
+  if (Number(payload?.errorcode) !== 0 || !payload?.data || typeof payload.data !== "object") {
+    throw new DetailFetchError("invalid_payload");
+  }
   return payload.data as Record<string, unknown>;
 }
 
@@ -167,7 +198,7 @@ export default {
             enriched++;
           } catch (e) {
             errors++;
-            const message = errorText(e).slice(0, 300);
+            const message = safeErrorSummary(e);
             if (errorSamples.length < 5) errorSamples.push(txt(row.source_record_id) + ": " + message);
             const priorEvidence = clean(row.evidence_excerpt, 3000);
             await db.from("sector_opportunities").update({
@@ -224,7 +255,7 @@ export default {
         note: "Details are source evidence only. No opportunity is marked source-verified, eligibility-verified or submitted."
       }, { status: errors > 0 && enriched === 0 ? 502 : 200 });
     } catch (e) {
-      const message = errorText(e);
+      const message = safeErrorSummary(e);
       if (runId) await db.from("sector_source_runs").update({
         status: "failed",
         error_count: 1,
