@@ -35,7 +35,9 @@ function extractOpportunityNumber(evidence: unknown): string {
   return "";
 }
 function errText(e: unknown): string {
-  return e instanceof Error ? e.message : text(e) || "Unknown error";
+  if (e instanceof DOMException && e.name === "TimeoutError") return "upstream_timeout";
+  if (e instanceof TypeError) return "network_error";
+  return "upstream_or_processing_error";
 }
 async function searchByNumber(number: string) {
   const response = await fetch(API, {
@@ -50,11 +52,11 @@ async function searchByNumber(number: string) {
     }),
     signal: AbortSignal.timeout(20000)
   });
-  const raw = await response.text();
-  if (!response.ok) throw new Error("Grants.gov HTTP " + response.status + ": " + raw.slice(0, 300));
-  const payload = JSON.parse(raw);
+  if (!response.ok) throw new Error("UPSTREAM_HTTP_ERROR");
+  let payload: any;
+  try { payload = await response.json(); } catch { throw new Error("UPSTREAM_INVALID_JSON"); }
   if (Number(payload?.errorcode) !== 0 || !Array.isArray(payload?.data?.oppHits)) {
-    throw new Error("Unexpected Grants.gov search2 response: " + raw.slice(0, 500));
+    throw new Error("UPSTREAM_INVALID_PAYLOAD");
   }
   return { hits: payload.data.oppHits as Record<string, unknown>[], raw: payload };
 }
@@ -78,7 +80,7 @@ export default {
       .is("current_status_checked_at", null)
       .order("created_at", { ascending: true })
       .limit(batchSize);
-    if (readError) return Response.json({ ok: false, error: readError.message }, { status: 500 });
+    if (readError) return Response.json({ ok: false, error: "opportunity_query_failed" }, { status: 500 });
     if (!records?.length) return Response.json({ ok: true, reconciler: "Grants.gov status reconciler", selected: 0, no_op: true });
 
     let registryId: string;
@@ -87,7 +89,7 @@ export default {
     } catch (error) {
       const message = errText(error);
       await recordScheduledSourcePreflightFailure(db, ORG_ID, SOURCE, "grantsgov_status_reconciler", API, REQUIRED_FIELDS, error);
-      return Response.json({ ok: false, blocked: true, error: "Grants.gov status reconciliation is blocked by source permissions; no external request was made.", detail: message }, { status: 403 });
+      return Response.json({ ok: false, blocked: true, error: "source_rights_preflight_denied" }, { status: 403 });
     }
 
     const { data: sourceRun, error: sourceRunError } = await db.from("sector_source_runs").insert({
@@ -95,7 +97,7 @@ export default {
       importer_key: "grantsgov_status_reconciler", trigger_type: "scheduled", status: "running",
       idempotency_key: crypto.randomUUID(), attempt_number: 1, started_at: startedAt, created_by: null
     }).select("id").single();
-    if (sourceRunError) return Response.json({ ok: false, error: "Source run could not be recorded: " + sourceRunError.message }, { status: 502 });
+    if (sourceRunError) return Response.json({ ok: false, error: "source_run_record_failed" }, { status: 502 });
     const runId = sourceRun.id;
 
     const outcomes: Record<string, unknown>[] = [];
@@ -171,7 +173,7 @@ export default {
         }
       } catch (e) {
         requestErrors++;
-        reason = errText(e).slice(0, 1000);
+        reason = errText(e);
         evidence = { ...evidence, outcome: "unverified", error: reason };
       }
 
@@ -193,7 +195,7 @@ export default {
         }).eq("id", record.id).eq("organization_id", ORG_ID)
           .eq("current_status_verification", "unverified");
         if (updateError) {
-          outcomes.push({ id: record.id, outcome: "write_failed", error: updateError.message });
+          outcomes.push({ id: record.id, outcome: "write_failed", error: "evidence_write_failed" });
           return;
         }
       }
@@ -236,7 +238,7 @@ export default {
         verified_not_open: outcomes.filter((x) => x.outcome === "verified_not_open").length,
         unverified: outcomes.filter((x) => x.outcome === "unverified").length, write_failures: writeFailures, request_errors: requestErrors }
     }).eq("id", runId);
-    if (runUpdate.error) return Response.json({ ok: false, error: "Source run completion failed: " + runUpdate.error.message, run_id: runId }, { status: 502 });
+    if (runUpdate.error) return Response.json({ ok: false, error: "source_run_completion_failed", run_id: runId }, { status: 502 });
     return Response.json({
       ok: writeFailures === 0 && requestErrors === 0,
       reconciler: "Grants.gov status reconciler",
