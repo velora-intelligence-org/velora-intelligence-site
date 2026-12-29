@@ -1,3 +1,26 @@
+-- Dedicated non-assumable owner for the narrow manual revenue and receipt-read RPCs.
+DO $role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='velora_manual_revenue_executor') THEN
+    CREATE ROLE velora_manual_revenue_executor NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+  END IF;
+END
+$role$;
+ALTER ROLE velora_manual_revenue_executor NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+REVOKE velora_manual_revenue_executor FROM service_role,authenticated,anon;
+REVOKE service_role,authenticated,anon FROM velora_manual_revenue_executor;
+GRANT USAGE ON SCHEMA public,auth TO velora_manual_revenue_executor;
+GRANT EXECUTE ON FUNCTION auth.uid() TO velora_manual_revenue_executor;
+GRANT SELECT(id,owner_id) ON public.organizations TO velora_manual_revenue_executor;
+GRANT INSERT(
+  organization_id,created_by,entry_type,title,counterparty_name,amount,currency_code,
+  commission_rate,status,event_date,due_date,invoice_reference,payment_reference,
+  evidence_url,evidence_notes,notes,verified_at,verified_by,store_order_id
+) ON public.global_revenue_ledger TO velora_manual_revenue_executor;
+GRANT SELECT(
+  id,organization_id,entry_type,title,amount,currency_code,status,payment_reference,evidence_url,verified_at
+) ON public.global_revenue_ledger TO velora_manual_revenue_executor;
+
 -- Allow authenticated workspace owners to create forecast/agreement/invoice ledger entries
 -- without restoring shared service_role write access to the payment ledger.
 CREATE OR REPLACE FUNCTION public.velora_record_manual_revenue(
@@ -77,7 +100,7 @@ $function$;
 
 ALTER FUNCTION public.velora_record_manual_revenue(
   text,text,numeric,text,text,numeric,date,date,text,text
-) OWNER TO postgres;
+) OWNER TO velora_manual_revenue_executor;
 REVOKE ALL ON FUNCTION public.velora_record_manual_revenue(
   text,text,numeric,text,text,numeric,date,date,text,text
 ) FROM PUBLIC,anon,service_role;
@@ -129,6 +152,8 @@ BEGIN
 END;
 $function$;
 
-ALTER FUNCTION public.velora_list_verified_revenue_receipts() OWNER TO postgres;
+ALTER FUNCTION public.velora_list_verified_revenue_receipts() OWNER TO velora_manual_revenue_executor;
 REVOKE ALL ON FUNCTION public.velora_list_verified_revenue_receipts() FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.velora_list_verified_revenue_receipts() TO authenticated;
+
+COMMENT ON ROLE velora_manual_revenue_executor IS 'NOLOGIN isolated owner of owner-checked manual revenue and verified-receipt read RPCs; shared API roles cannot assume it.';
