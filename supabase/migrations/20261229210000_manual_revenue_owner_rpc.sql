@@ -23,6 +23,7 @@ GRANT SELECT(
 -- Allow authenticated workspace owners to create forecast/agreement/invoice ledger entries
 -- without restoring shared service_role write access to the payment ledger.
 CREATE OR REPLACE FUNCTION public.velora_record_manual_revenue(
+  p_organization_id uuid,
   p_entry_type text,
   p_title text,
   p_amount numeric,
@@ -50,7 +51,7 @@ BEGIN
 
   IF NOT EXISTS (
     SELECT 1 FROM public.organizations o
-    WHERE o.id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    WHERE o.id=p_organization_id
       AND o.owner_id=v_actor
   ) THEN
     RAISE EXCEPTION 'Workspace ownership verification failed.' USING ERRCODE='42501';
@@ -80,7 +81,7 @@ BEGIN
     organization_id,created_by,entry_type,title,counterparty_name,amount,currency_code,
     commission_rate,status,event_date,due_date,invoice_reference,notes
   ) VALUES (
-    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,v_actor,p_entry_type,btrim(p_title),
+    p_organization_id,v_actor,p_entry_type,btrim(p_title),
     NULLIF(btrim(COALESCE(p_counterparty_name,'')),''),p_amount,p_currency_code,
     p_commission_rate,v_status,COALESCE(p_event_date,current_date),p_due_date,
     NULLIF(btrim(COALESCE(p_invoice_reference,'')),''),NULLIF(btrim(COALESCE(p_notes,'')),'')
@@ -96,18 +97,18 @@ END;
 $function$;
 
 ALTER FUNCTION public.velora_record_manual_revenue(
-  text,text,numeric,text,text,numeric,date,date,text,text
+  uuid,text,text,numeric,text,text,numeric,date,date,text,text
 ) OWNER TO velora_manual_revenue_executor;
 REVOKE ALL ON FUNCTION public.velora_record_manual_revenue(
-  text,text,numeric,text,text,numeric,date,date,text,text
+  uuid,text,text,numeric,text,text,numeric,date,date,text,text
 ) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.velora_record_manual_revenue(
-  text,text,numeric,text,text,numeric,date,date,text,text
+  uuid,text,text,numeric,text,text,numeric,date,date,text,text
 ) TO authenticated;
 
 -- Read-only dashboard access is also owner-authenticated; the shared service_role
 -- intentionally has no SELECT privilege on the revenue ledger after PR #220.
-CREATE OR REPLACE FUNCTION public.velora_list_verified_revenue_receipts()
+CREATE OR REPLACE FUNCTION public.velora_list_verified_revenue_receipts(p_organization_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -119,7 +120,7 @@ DECLARE
 BEGIN
   IF v_actor IS NULL OR NOT EXISTS (
     SELECT 1 FROM public.organizations o
-    WHERE o.id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    WHERE o.id=p_organization_id
       AND o.owner_id=v_actor
   ) THEN
     RAISE EXCEPTION 'Workspace ownership verification failed.' USING ERRCODE='42501';
@@ -139,7 +140,7 @@ BEGIN
   FROM (
     SELECT id,amount,currency_code,payment_reference,evidence_url,verified_at,title
     FROM public.global_revenue_ledger
-    WHERE organization_id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    WHERE organization_id=p_organization_id
       AND entry_type='receipt' AND status='verified'
     ORDER BY verified_at DESC
     LIMIT 100
@@ -149,8 +150,8 @@ BEGIN
 END;
 $function$;
 
-ALTER FUNCTION public.velora_list_verified_revenue_receipts() OWNER TO velora_manual_revenue_executor;
-REVOKE ALL ON FUNCTION public.velora_list_verified_revenue_receipts() FROM PUBLIC,anon,service_role;
-GRANT EXECUTE ON FUNCTION public.velora_list_verified_revenue_receipts() TO authenticated;
+ALTER FUNCTION public.velora_list_verified_revenue_receipts(uuid) OWNER TO velora_manual_revenue_executor;
+REVOKE ALL ON FUNCTION public.velora_list_verified_revenue_receipts(uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.velora_list_verified_revenue_receipts(uuid) TO authenticated;
 
 COMMENT ON ROLE velora_manual_revenue_executor IS 'NOLOGIN isolated owner of owner-checked manual revenue and verified-receipt read RPCs; shared API roles cannot assume it.';
