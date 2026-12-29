@@ -269,6 +269,24 @@ CREATE TRIGGER guard_global_revenue_verification
 BEFORE INSERT OR UPDATE ON public.global_revenue_ledger
 FOR EACH ROW EXECUTE FUNCTION public.guard_global_revenue_verification();
 
+CREATE OR REPLACE FUNCTION public.guard_verified_revenue_delete()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path=''
+AS $function$
+BEGIN
+  IF OLD.status='verified' THEN
+    RAISE EXCEPTION 'Verified revenue entries are immutable; record a reversal or adjustment instead.';
+  END IF;
+  RETURN OLD;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS guard_verified_revenue_delete ON public.global_revenue_ledger;
+CREATE TRIGGER guard_verified_revenue_delete
+BEFORE DELETE ON public.global_revenue_ledger
+FOR EACH ROW EXECUTE FUNCTION public.guard_verified_revenue_delete();
+
 REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM service_role;
 
 -- The core routine executes as the NOLOGIN verifier role. The public SECURITY DEFINER
