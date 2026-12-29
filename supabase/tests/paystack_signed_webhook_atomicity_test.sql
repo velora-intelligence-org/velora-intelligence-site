@@ -96,11 +96,14 @@ create unique index global_revenue_ledger_org_store_order_key
   on public.global_revenue_ledger(organization_id, store_order_id);
 
 grant usage on schema public to anon, authenticated, service_role;
+-- Deliberately seed the broadest API-role TRUNCATE grants in this disposable
+-- fixture. The candidate migration must remove both PUBLIC inheritance and
+-- explicit role grants from every payment/fulfilment evidence table.
 grant select, insert, update, delete, truncate on public.store_orders to service_role;
 grant select on public.store_products to service_role;
-grant truncate on public.store_order_fulfilments to authenticated, service_role;
+grant truncate on public.store_orders, public.global_revenue_ledger,
+  public.store_order_fulfilments to public, anon, authenticated, service_role;
 revoke all on table public.global_revenue_ledger from public, anon, service_role;
-grant truncate on public.global_revenue_ledger to service_role;
 grant select, insert, update, delete on public.global_revenue_ledger to authenticated;
 
 -- The test uses the exact candidate migration and the Vault isolation migration
@@ -119,11 +122,17 @@ begin
      or has_table_privilege('service_role','public.global_revenue_ledger','UPDATE') then
     raise exception 'FAIL: shared service_role has direct revenue ledger write access';
   end if;
-  if has_table_privilege('service_role','public.store_orders','TRUNCATE')
-     or has_table_privilege('service_role','public.global_revenue_ledger','TRUNCATE')
-     or has_table_privilege('service_role','public.store_order_fulfilments','TRUNCATE')
-     or has_table_privilege('authenticated','public.store_order_fulfilments','TRUNCATE') then
-    raise exception 'FAIL: API roles can TRUNCATE payment orders, verified revenue evidence or fulfilment records';
+  if exists (
+    select 1
+    from unnest(array['anon','authenticated','service_role']::text[]) as roles(role_name)
+    cross join unnest(array[
+      'public.store_orders',
+      'public.global_revenue_ledger',
+      'public.store_order_fulfilments'
+    ]::text[]) as tables(table_name)
+    where has_table_privilege(roles.role_name, tables.table_name, 'TRUNCATE')
+  ) then
+    raise exception 'FAIL: an API role can TRUNCATE payment orders, verified revenue evidence or fulfilment records';
   end if;
   if not has_function_privilege('service_role','public.velora_process_paystack_webhook(text,text)','EXECUTE')
      or has_function_privilege('authenticated','public.velora_process_paystack_webhook(text,text)','EXECUTE')
