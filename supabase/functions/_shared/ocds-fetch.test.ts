@@ -36,14 +36,14 @@ Deno.test("does not retry 401/403 and rejects after the retry budget", async () 
   await assertRejects(() => fetchOcdsJson("https://example.test/ocds", async () => {
     forbiddenCalls++;
     return new Response("forbidden", { status: 403 });
-  }, async () => {}), Error, "HTTP 403");
+  }, async () => {}), Error, "UPSTREAM_HTTP_ERROR_403");
   assertEquals(forbiddenCalls, 1);
 
   let unavailableCalls = 0;
   await assertRejects(() => fetchOcdsJson("https://example.test/ocds", async () => {
     unavailableCalls++;
     return new Response("unavailable", { status: 503 });
-  }, async () => {}), Error, "HTTP 503");
+  }, async () => {}), Error, "UPSTREAM_HTTP_ERROR_503");
   assertEquals(unavailableCalls, 3);
 });
 
@@ -53,7 +53,7 @@ Deno.test("caps Retry-After and rejects invalid JSON", async () => {
   await assertRejects(() => fetchOcdsJson("https://example.test/ocds", async () => {
     calls++;
     return new Response("busy", { status: 429, headers: { "Retry-After": "9999" } });
-  }, async (ms) => { delays.push(ms); }), Error, "HTTP 429");
+  }, async (ms) => { delays.push(ms); }), Error, "UPSTREAM_HTTP_ERROR_429");
   assertEquals(calls, 3);
   assertEquals(delays, [30_000, 30_000]);
 
