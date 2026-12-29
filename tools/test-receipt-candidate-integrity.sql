@@ -47,7 +47,7 @@ ALTER TABLE public.job_applications
   ADD COLUMN application_draft text, ADD COLUMN cover_letter_draft text,
   ADD COLUMN tailored_cv_draft text, ADD COLUMN supporting_document_ids uuid[];
 ALTER TABLE public.velora_submission_cases
-  ADD COLUMN opportunity_id uuid, ADD COLUMN country text, ADD COLUMN source_url text,
+  ADD COLUMN opportunity_id uuid, ADD COLUMN counterparty text, ADD COLUMN country text, ADD COLUMN source_url text,
   ADD COLUMN deadline_at timestamptz, ADD COLUMN narrative text, ADD COLUMN cover_letter text,
   ADD COLUMN requested_amount numeric, ADD COLUMN currency_code text, ADD COLUMN source_status text,
   ADD COLUMN supporting_document_ids uuid[];
