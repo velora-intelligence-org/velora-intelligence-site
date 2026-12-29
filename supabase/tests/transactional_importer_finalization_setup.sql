@@ -25,11 +25,14 @@ create table public.sector_source_registry(
  health_status text not null default 'not_tested', last_checked_at timestamptz, last_success_at timestamptz, last_error text
 );
 create table public.sector_source_runs(
- id uuid primary key default gen_random_uuid(), organization_id uuid not null, source_name text not null,
- importer_key text not null, status text not null, fetched_count integer not null default 0,
+ id uuid primary key default gen_random_uuid(), organization_id uuid not null,
+ source_registry_id uuid references public.sector_source_registry(id),
+ source_name text not null, importer_key text not null, trigger_type text not null default 'scheduled',
+ status text not null, fetched_count integer not null default 0,
  candidate_count integer not null default 0, inserted_count integer not null default 0,
  duplicate_count integer not null default 0, rejected_count integer not null default 0,
- completed_at timestamptz, result_summary jsonb not null default '{}'::jsonb
+ error_count integer not null default 0, started_at timestamptz, completed_at timestamptz,
+ result_summary jsonb not null default '{}'::jsonb
 );
 create table public.ted_iteration_state(
  id uuid primary key default gen_random_uuid(), organization_id uuid not null, source_name text not null,
@@ -39,10 +42,10 @@ create table public.ted_iteration_state(
 );
 \ir ../migrations/20261226120000_extend_global_source_inventory_metadata.sql
 -- Seed the two trusted publisher identities before installing their immutability trigger.
-insert into public.sector_source_registry(organization_id,source_name,source_url,enabled,rights_status,health_status,adapter_version)
+insert into public.sector_source_registry(id,organization_id,source_name,source_url,enabled,rights_status,health_status,adapter_version)
 values
-('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','TED Europe public procurement Search API','https://api.ted.europa.eu/v3/notices/search',true,'open_data','degraded','ted-notices-v1'),
-('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','World Bank Group Procurement Notice dataset','https://projects.worldbank.org/en/projects-operations/procurement?srce=both',true,'open_data','degraded','worldbank-procnotices-v1');
+('123e4567-e89b-42d3-a456-426614174000','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','TED Europe public procurement Search API','https://api.ted.europa.eu/v3/notices/search',true,'open_data','degraded','ted-notices-v1'),
+('323e4567-e89b-42d3-a456-426614174000','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','World Bank Group Procurement Notice dataset','https://projects.worldbank.org/en/projects-operations/procurement?srce=both',true,'open_data','degraded','worldbank-procnotices-v1');
 \ir ../migrations/20261226130000_revoke_unsafe_source_registry_grants.sql
 \ir ../migrations/20261226140000_worldbank_source_provenance_rpc.sql
 \ir ../migrations/20261226150000_server_only_source_evidence_writer.sql
@@ -54,3 +57,6 @@ values
 \ir source_attestation_sql_canonical_test.sql
 \ir ../migrations/20261226190000_add_private_source_attestation_hmac_verifier.sql
 \ir source_attestation_sql_hmac_verifier_test.sql
+
+\ir ../migrations/20261226230000_run_bound_source_attestation.sql
+\ir source_run_attestation_writer_test.sql
