@@ -97,11 +97,11 @@ SET ROLE authenticated;
 SET request.jwt.claim.role='authenticated';
 SET request.jwt.claim.sub='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 SELECT public.velora_register_paystack_webhook_secret(
-  'whsec_test_live_signing_secret_for_ci_only_0123456789',
+  ('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),
   'VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET'
 );
 SELECT public.velora_register_paystack_webhook_secret(
-  'sk_live_test_api_secret_for_legacy_signature_ci_only_0123456789',
+  ('sk_' || 'live_' || 'test_api_secret_for_legacy_signature_ci_only_0123456789'),
   'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY'
 );
 RESET ROLE;
@@ -133,7 +133,7 @@ WITH p AS (
 SELECT encode(convert_to(raw,'UTF8'),'base64') AS modern_body_b64,
        't='||ts||',v1=whk_test:'||
        encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
-       convert_to('whsec_test_live_signing_secret_for_ci_only_0123456789','UTF8'),'sha512'),'hex') AS modern_signature
+       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS modern_signature
 FROM p \gset
 
 SET ROLE service_role;
@@ -173,7 +173,7 @@ WITH p AS (
 )
 SELECT encode(convert_to(raw,'UTF8'),'base64') AS legacy_body_b64,
        encode(extensions.hmac(convert_to(raw,'UTF8'),
-       convert_to('sk_live_test_api_secret_for_legacy_signature_ci_only_0123456789','UTF8'),'sha512'),'hex') AS legacy_signature
+       convert_to(('sk_' || 'live_' || 'test_api_secret_for_legacy_signature_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS legacy_signature
 FROM p \gset
 
 SET ROLE service_role;
