@@ -24,6 +24,7 @@ BEGIN
   SELECT * INTO v_registry
   FROM public.sector_source_registry
   WHERE id = '75a7b8e4-9d39-49c9-8b52-6e4c38f6d9e2'::uuid
+    AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
     AND source_name = 'CanadaBuys federal tender opportunities';
 
   IF NOT FOUND
@@ -62,6 +63,7 @@ SET permitted_fields = ARRAY(
     refresh_interval_minutes = 1440,
     notes = coalesce(notes,'') || E'\n\nCanadaBuys CSV field scope: reference_number, solicitation_number, tender_status and procurement_category are included for official notice matching and current-status reconciliation under the Open Government Licence – Canada. Only public notice metadata is stored; free-text tender descriptions and personal contact details are excluded. One daily CSV fetch performs import and reconciliation; the separate reconciliation fetch remains disabled.'
 WHERE id = '75a7b8e4-9d39-49c9-8b52-6e4c38f6d9e2'::uuid
+  AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
   AND source_name = 'CanadaBuys federal tender opportunities';
 
 COMMIT;
