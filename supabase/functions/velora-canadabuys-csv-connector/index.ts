@@ -214,13 +214,13 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       status:"connected",connector_state:"connected",detected_integration_method:"csv",
       last_success_at:completedAt,last_http_status:dataset.status,last_content_type:dataset.contentType,
       last_probe_bytes:dataset.bytes,last_error:null,consecutive_failures:0,adapter_tested_at:completedAt,
-      last_import_at:completedAt,last_import_count:inserted,next_check_at:claim.nextCheckAt,
+      last_import_at:completedAt,last_import_count:inserted,next_check_at:claim.nextCheckAt,updated_at:completedAt,
       adapter_config:{format:"csv",parser:"canadabuys_csv_v2_single_fetch",licence:"Open Government Licence - Canada",
         last_reconciliation:metadata}
     }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
     if(intakeUpdateError)throw new Error("Source-intake success state could not be saved: "+intakeUpdateError.message);
     const {error:registryUpdateError}=await db.from("sector_source_registry")
-      .update({last_checked_at:claim.startedAt,last_success_at:completedAt}).eq("id",claim.registry.id);
+      .update({last_checked_at:claim.startedAt,last_success_at:completedAt,updated_at:completedAt}).eq("id",claim.registry.id);
     if(registryUpdateError)throw new Error("Source-registry success state could not be saved: "+registryUpdateError.message);
     return json({ok:true,dry_run:false,external_fetch_performed:true,external_fetch_count:1,outcome:"connected",
       http_status:dataset.status,bytes:dataset.bytes,records_parsed:parsed.records.length,open_rows:open.length,
