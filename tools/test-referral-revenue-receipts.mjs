@@ -72,6 +72,7 @@ test("revenue dashboards cannot manually verify reported receipts", () => {
   const reconciliation = read("global-revenue-intelligence-commission-reconciliation-engine.html");
   const pipeline = read("commercial-sales-pipeline.html");
   assert.match(reconciliation, /entry\?\.entry_type==='receipt'.*trusted Paystack server-to-server verifier/);
+  assert.match(reconciliation, /d\.entry_type===\'receipt\'&&d\.status===\'verified\'.*trusted Paystack server-to-server verifier/);
   assert.match(reconciliation, /\.neq\('entry_type','receipt'\)/);
   assert.doesNotMatch(pipeline, /data-verify-receipt|async function verifyReceipt/);
   assert.match(pipeline, /Awaiting provider-confirmed settlement/);
