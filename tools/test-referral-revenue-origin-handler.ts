@@ -54,3 +54,66 @@ Deno.test("missing, untrusted and spoofed origins are rejected for OPTIONS and P
     }
   }
 });
+
+
+async function withMockedSupabase(userId: string, workspaceOwner: string, run: () => Promise<void>) {
+  const originalFetch = globalThis.fetch;
+  const envKeys = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"] as const;
+  const previous = envKeys.map((key) => Deno.env.get(key));
+  Deno.env.set("SUPABASE_URL", "https://velora-test.supabase.co");
+  Deno.env.set("SUPABASE_ANON_KEY", "test-anon-key");
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key");
+  globalThis.fetch = async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/auth/v1/user")) {
+      return Response.json({ id: userId, aud: "authenticated", role: "authenticated" });
+    }
+    if (url.includes("/rest/v1/organizations")) {
+      return Response.json({ id: "fe577b61-ce5a-4a47-9663-32cf9a19b2d7", owner_id: workspaceOwner });
+    }
+    return Response.json({ message: "Unexpected mocked Supabase request" }, { status: 500 });
+  };
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = originalFetch;
+    envKeys.forEach((key, index) => {
+      const value = previous[index];
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    });
+  }
+}
+
+Deno.test("valid CORS origin does not authorize a signed-in non-owner", async () => {
+  await withMockedSupabase("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000001", async () => {
+    const response = await handleRequest(new Request("https://edge.test", {
+      method: "POST",
+      headers: { Origin: allowedOrigins[2], Authorization: "Bearer test-user-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "dashboard" }),
+    }));
+    if (response.status !== 403) throw new Error(`Expected non-owner 403, got ${response.status}`);
+  });
+});
+
+Deno.test("configured owner is rejected when organization owner differs", async () => {
+  await withMockedSupabase("b07f388c-71a4-42d4-9656-71167f21a8fc", "00000000-0000-4000-8000-000000000001", async () => {
+    const response = await handleRequest(new Request("https://edge.test", {
+      method: "POST",
+      headers: { Origin: allowedOrigins[2], Authorization: "Bearer test-owner-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "dashboard" }),
+    }));
+    if (response.status !== 403) throw new Error(`Expected workspace-owner mismatch 403, got ${response.status}`);
+  });
+});
+
+Deno.test("owner with matching workspace passes both authorization checks", async () => {
+  await withMockedSupabase("b07f388c-71a4-42d4-9656-71167f21a8fc", "b07f388c-71a4-42d4-9656-71167f21a8fc", async () => {
+    const response = await handleRequest(new Request("https://edge.test", {
+      method: "POST",
+      headers: { Origin: allowedOrigins[2], Authorization: "Bearer test-owner-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "unsupported-test-action" }),
+    }));
+    if (response.status !== 400) throw new Error(`Expected authorized request to reach action validation (400), got ${response.status}`);
+  });
+});
