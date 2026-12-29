@@ -150,6 +150,11 @@ select public.velora_configure_paystack_webhook_secret(
   ('whsec_' || 'test_secret_value_1234567890'),
   true
 );
+select public.velora_configure_paystack_webhook_secret(
+  'live-rotation',
+  ('whsec_' || 'rotation_secret_value_9876543210'),
+  true
+);
 reset role;
 
 insert into public.store_products(id,product_type)
@@ -188,7 +193,13 @@ select encode(extensions.hmac(
   convert_to(('whsec_' || 'test_secret_value_1234567890'),'UTF8'),
   'sha512'
 ),'hex') as webhook_sig \gset
-select 't=' || :'webhook_timestamp' || ',v1=whk_testkey123:' || :'webhook_sig' as webhook_header \gset
+select encode(extensions.hmac(
+  convert_to(:'webhook_timestamp' || '.' || :'webhook_body','UTF8'),
+  convert_to(('whsec_' || 'rotation_secret_value_9876543210'),'UTF8'),
+  'sha512'
+),'hex') as webhook_sig_rotated \gset
+select 't=' || :'webhook_timestamp' || ',v1=whk_testkey123:' || :'webhook_sig' ||
+       ',v1=whk_testkey456:' || :'webhook_sig_rotated' as webhook_header \gset
 
 select set_config('request.jwt.claims','{"role":"service_role"}',false);
 set role service_role;
