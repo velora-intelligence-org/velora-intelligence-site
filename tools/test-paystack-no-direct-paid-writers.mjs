@@ -15,7 +15,9 @@ function collectFiles(directory) {
 
 test("no Edge Function writes store_orders.status=paid outside the isolated database verifier", () => {
   const violations = [];
-  for (const path of collectFiles(root)) {
+  const files = collectFiles(root);
+  assert.ok(files.length > 0, "No Edge Function source files were scanned; refusing a vacuous pass.");
+  for (const path of files) {
     const source = readFileSync(path, "utf8");
     const directRestWrite = /\.from\(["']store_orders["']\)\s*\.update\s*\(\s*\{[^}]{0,1200}\bstatus\s*:\s*["']paid["']/is;
     const directSqlUpdate = /\bUPDATE\s+(?:public\.)?store_orders\s+SET\s+status\s*=\s*['"]paid['"]/i;
