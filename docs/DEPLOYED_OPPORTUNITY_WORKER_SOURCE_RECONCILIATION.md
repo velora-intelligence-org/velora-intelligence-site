@@ -29,3 +29,7 @@ Captured from Supabase project `gecptrxvdjwdtlktmmry` on 28 Dec 2026 and restore
 - Successful `sector_source_runs` completion writes are now checked; a failed completion write turns the importer into an error rather than returning success with missing counters. Failure-path run and registry write errors are logged explicitly.
 - No source is promoted to verified by the eTenders importer. Current-status and eligibility verification remain separate downstream steps.
 - No production data, schedules, secrets, grants or Edge Function settings were changed.
+
+## Current-status freshness
+
+The Grants.gov status reconciler also rechecks previously verified-open and verified-not-open records once their last conclusive check is older than 24 hours, and rejects future-dated timestamps. Updates use the previously observed status and checked-at timestamp as an optimistic concurrency guard. The worker remains unscheduled and fail-closed until the registry explicitly permits every required field, including `oppStatus`; no production source request is authorized by this code change.
