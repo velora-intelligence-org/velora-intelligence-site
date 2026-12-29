@@ -856,3 +856,11 @@ The workflow job endpoint was inspected for the latest #176, #187, #192 and #194
 - Exact-head CI for this new head has not yet appeared; no pass is claimed. The preceding PR #214 head `f011b16182887f0d75b7b45daa146466d281c65c` passed run [52483885067](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52483885067), all five jobs, but that run predates this TRUNCATE correction.
 - The prior completion-ledger head `1feb59a233134a3442144a94f9ea4f7ab252bb9f` passed exact-head run [52484566363](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52484566363), all five jobs. This validates the prior ledger revision only.
 - No production grant/revoke, migration, deployment, secret change, payment, ledger mutation, fulfilment, email, application submission, paid upgrade or outreach occurred. Independent security review, staging migration/rollback, provider test-mode and header validation, and explicit production approval remain mandatory. **PRODUCTION NOT READY**.
+
+
+### Fulfilment-table TRUNCATE privilege extension
+
+- The same production privilege query also found `authenticated` and `service_role` have `TRUNCATE` on `public.store_order_fulfilments`. This bypasses RLS and row-level controls and could clear fulfilment queue/evidence.
+- Extended the PR #214 migration revocation to `store_order_fulfilments` as well as `store_orders` and `global_revenue_ledger`, revoking from PUBLIC, anon, authenticated and service_role.
+- Extended the isolated fixture to grant TRUNCATE on fulfilments to authenticated and service_role before migration, then assert neither role retains it. Latest PR #214 head is `13e3f9ca68752c2cfdb28f528ed50dd77b6bfc29`; exact-head CI has not appeared yet. The earlier head `aa541c2cccdafcb7c58795dc8eeb839ce03d0184` run `52486382856` was still in progress at this update and predates the fulfilment-table extension.
+- No production privileges were modified. All three table revocations remain candidate code pending exact-head CI, independent review and staged migration/rollback.
