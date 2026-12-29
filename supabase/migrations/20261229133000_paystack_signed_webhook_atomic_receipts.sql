@@ -516,6 +516,10 @@ begin
   end if;
 
   v_data := v_event -> 'data';
+  if v_data ->> 'domain' is distinct from 'live' then
+    return jsonb_build_object('received', true, 'ignored', true, 'reason', 'non_live_domain');
+  end if;
+
   v_reference := v_data ->> 'reference';
   if v_reference is null or v_reference !~ '^VELORA-[A-F0-9]{32}$' then
     return jsonb_build_object('received', true, 'ignored', true);
