@@ -60,6 +60,21 @@ create table public.application_preparation_jobs (
 
 \ir ../migrations/20261229150000_require_fresh_verified_open_status_for_preparation.sql
 
+DO $execution_boundary$
+BEGIN
+  IF has_function_privilege('anon','public.velora_refresh_canadabuys_triage_tasks()','EXECUTE')
+     OR has_function_privilege('authenticated','public.velora_refresh_canadabuys_triage_tasks()','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.velora_refresh_canadabuys_triage_tasks()','EXECUTE') THEN
+    RAISE EXCEPTION 'CanadaBuys triage refresh must be service-role only';
+  END IF;
+  IF has_function_privilege('anon','public.velora_requeue_verified_application_preparation_jobs()','EXECUTE')
+     OR has_function_privilege('authenticated','public.velora_requeue_verified_application_preparation_jobs()','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.velora_requeue_verified_application_preparation_jobs()','EXECUTE') THEN
+    RAISE EXCEPTION 'verified application requeue must be service-role only';
+  END IF;
+END
+$execution_boundary$;
+
 insert into public.sector_opportunities(
  id,organization_id,source_name,source_verified,current_status_verification,current_status_checked_at,
  deadline_at,eligibility_status,source_url,title,evidence_excerpt,eligibility_summary,buyer_or_counterparty,country,published_at,source_record_id
