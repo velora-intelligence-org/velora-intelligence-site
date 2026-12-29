@@ -31,7 +31,7 @@ Deno.test("matches official references and titles; marks closed or past-deadline
     {id:"1",source_record_id:"REF-100",source_reference_id:"SOL-100",title:"Road maintenance, phase 2"},
     {id:"2",source_record_id:"REF-200",source_reference_id:"SOL-200",title:"Bridge repair"},
     {id:"3",source_record_id:"REF-300",source_reference_id:"SOL-300",title:"Closed supply notice"},
-    {id:"4",source_record_id:"REF-400",source_reference_id:null,title:"Unmatched"},
+    {id:"4",source_record_id:"REF-999",source_reference_id:null,title:"Unmatched"},
     {id:"5",source_record_id:"REF-100",source_reference_id:null,title:"Different title"},
     {id:"6",source_record_id:"REF-400",source_reference_id:"SOL-400",title:"Date-only close notice"},
     {id:"7",source_record_id:"REF-500",source_reference_id:"SOL-500",title:"Unknown status notice"}
