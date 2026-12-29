@@ -272,6 +272,10 @@ begin
       where store_order_id='22222222-2222-4222-8222-222222222222') <> 1 then
     raise exception 'FAIL: duplicate signed webhook created a duplicate receipt';
   end if;
+  if (select count(*) from public.store_order_fulfilments
+      where order_id='22222222-2222-4222-8222-222222222222') <> 1 then
+    raise exception 'FAIL: duplicate signed webhook created a duplicate fulfilment row';
+  end if;
 end
 $duplicate$;
 
