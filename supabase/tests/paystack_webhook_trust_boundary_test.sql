@@ -89,7 +89,7 @@ SELECT 1 / (NOT has_schema_privilege('service_role','vault','USAGE'))::int;
 SELECT 1 / (NOT has_table_privilege('service_role','vault.decrypted_secrets','SELECT'))::int;
 SELECT 1 / (NOT pg_has_role('service_role','velora_paystack_verifier','MEMBER'))::int;
 SELECT 1 / (NOT has_function_privilege('service_role','private.velora_process_paystack_webhook_core(text,text)','EXECUTE'))::int;
-SELECT 1 / has_function_privilege('service_role','public.velora_process_paystack_webhook(text,text,text)','EXECUTE')::int;
+SELECT 1 / has_function_privilege('service_role','public.velora_process_paystack_webhook(text,text)','EXECUTE')::int;
 
 -- Register ephemeral test secrets through the owner-only interface, not by granting
 -- Vault access to authenticated or service_role.
@@ -146,7 +146,7 @@ SELECT 1 / ((SELECT count(*)=1 FROM public.store_order_fulfilments WHERE order_i
 -- Duplicate delivery must remain idempotent.
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
-SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',:'modern_signature',NULL)->>'already_processed')::boolean AS duplicate_paid \gset
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64',:'modern_signature')->>'already_processed')::boolean AS duplicate_paid \gset
 SELECT 1 / (:'duplicate_paid'::boolean)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
