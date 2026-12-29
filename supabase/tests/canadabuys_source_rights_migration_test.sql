@@ -41,6 +41,7 @@ insert into public.sector_source_registry(
 );
 
 \ir ../migrations/20261229170000_canadabuys_single_fetch_rights_gate.sql
+\ir ../migrations/20261230010000_canadabuys_claim_lease_recovery.sql
 
 do $assert_rights$
 declare v_actions text[]; v_fields text[]; v_refresh integer; v_notes text;
