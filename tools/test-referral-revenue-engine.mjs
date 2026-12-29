@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync("supabase/functions/velora-referral-revenue-engine/index.ts", "utf8");
 const migration = readFileSync("supabase/migrations/20261229210000_manual_revenue_owner_rpc.sql", "utf8");
+const receiptReadMigration = readFileSync("supabase/migrations/20261229220000_verified_receipt_read_completeness.sql", "utf8");
 const sqlTest = readFileSync("supabase/tests/manual_revenue_owner_rpc_test.sql", "utf8");
 
 test("revenue engine cannot create collected receipts", () => {
@@ -27,7 +28,16 @@ test("revenue engine accepts only the canonical production origin", () => {
 test("revenue dashboard reads only verified receipts through the owner-only RPC", () => {
   assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts", { p_organization_id: organizationId })'));
   assert.ok(!source.includes('admin.from("global_revenue_ledger").select'));
-  assert.ok(migration.includes("AND entry_type='receipt' AND status='verified'"));
+  assert.ok(receiptReadMigration.includes("AND r.entry_type='receipt' AND r.status='verified'"));
+  assert.ok(receiptReadMigration.includes("NULLIF(btrim(r.payment_reference),'') IS NOT NULL"));
+  assert.ok(receiptReadMigration.includes("r.verified_at IS NOT NULL"));
+  assert.ok(receiptReadMigration.includes("r.evidence_url ~* '^https://"));
+  assert.ok(receiptReadMigration.includes("duplicate.payment_reference=r.payment_reference"));
+  assert.ok(sqlTest.includes("Missing payment reference"));
+  assert.ok(sqlTest.includes("Missing evidence URL"));
+  assert.ok(sqlTest.includes("Missing verification time"));
+  assert.ok(sqlTest.includes("Malformed evidence URL"));
+  assert.ok(sqlTest.includes("Duplicate reference A"));
 });
 
 test("manual revenue writes use a narrow owner-authenticated database RPC, not shared service_role", () => {
