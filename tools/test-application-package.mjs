@@ -7,6 +7,7 @@ const endpoint = readFileSync(new URL("../supabase/functions/velora-browser-appl
 const browserConsole = readFileSync(new URL("../browser-agent-console.html", import.meta.url), "utf8");
 const submissionHub = readFileSync(new URL("../submission-hub.html", import.meta.url), "utf8");
 const routeMigration = readFileSync(new URL("../supabase/migrations/20261229220000_require_independent_submission_route_verification.sql", import.meta.url), "utf8");
+const routeSqlTest = readFileSync(new URL("../supabase/tests/unverified_submission_route_candidates_test.sql", import.meta.url), "utf8");
 
 test("extracts only the explicit short application message from a structured application pack", () => {
   const draft = [
@@ -88,4 +89,7 @@ test("database route verification is restricted to an isolated verifier identity
   assert.match(routeMigration, /GRANT UPDATE\(verified_submission_url,submission_route_verified,route_verified_at\)/);
   assert.match(routeMigration, /candidate_submission_url=COALESCE\(candidate_submission_url,verified_submission_url\)/);
   assert.match(routeMigration, /submission_route_verified=false/);
+  assert.ok(routeSqlTest.includes("authenticated user unexpectedly self-verified a route"));
+  assert.ok(routeSqlTest.includes("service_role unexpectedly self-verified a route"));
+  assert.ok(routeSqlTest.includes("SET ROLE velora_route_verifier"));
 });
