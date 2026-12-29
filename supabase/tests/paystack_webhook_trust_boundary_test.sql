@@ -239,9 +239,22 @@ INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,cu
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
         'buyer@example.com',250000,'NGN','VELORA-33333333333333333333333333333333','pending')
 RETURNING id AS blocked_order_id \gset
+WITH p AS (
+  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
+    'id',987650003,'status','success','domain','live',
+    'reference','VELORA-33333333333333333333333333333333',
+    'amount',250000,'currency','NGN',
+    'customer',jsonb_build_object('email','buyer@example.com'),
+    'metadata',jsonb_build_object('order_id',:'blocked_order_id','product_slug','velora-starter')
+  ))::text AS raw,
+  extract(epoch FROM clock_timestamp())::bigint AS ts
+)
+SELECT encode(convert_to(raw,'UTF8'),'base64') AS blocked_body_b64,
+       't='||ts||',v1=whk_test:'||repeat('0',128) AS invalid_signature
+FROM p \gset
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
-SELECT (public.velora_process_paystack_webhook(:'modern_body_b64','t=1,v1=whk_test:'||repeat('0',128))->>'http_status')::int AS invalid_status \gset
+SELECT (public.velora_process_paystack_webhook(:'blocked_body_b64',:'invalid_signature')->>'http_status')::int AS invalid_status \gset
 SELECT 1 / (:'invalid_status'::int=401)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
