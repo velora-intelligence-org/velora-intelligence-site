@@ -1,11 +1,236 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords } from "./csv-utils.ts";
+
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE_ID="74766e20-30b4-48e5-9360-f59a970c10c3";
+const SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
+const REGISTRY_NAME="CanadaBuys federal tender opportunities";
 const CSV_URL="https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv";
 const LICENCE="Contains information licensed under the Open Government Licence – Canada.";
-function parseCSV(s:string):string[][]{const rows:string[][]=[];let row:string[]=[],cell="",q=false;for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c==='"'&&s[i+1]==='"'){cell+='"';i++;}else if(c==='"')q=false;else cell+=c;}else if(c==='"')q=true;else if(c===","){row.push(cell);cell="";}else if(c==="\n"){row.push(cell.replace(/\r$/,""));if(row.some(x=>x.trim()))rows.push(row);row=[];cell="";}else cell+=c;}row.push(cell.replace(/\r$/,""));if(row.some(x=>x.trim()))rows.push(row);return rows;}
-function pick(headers:string[],patterns:RegExp[]){return headers.findIndex(h=>patterns.some(p=>p.test(h.toLowerCase())));}
-function val(r:string[],i:number){return i>=0?String(r[i]||"").trim():"";}
-function iso(v:string){if(!v)return null;if(/^\\d{4}-\\d{2}-\\d{2}$/.test(v)){const d=new Date(v+"T00:00:00Z");return Number.isNaN(d.getTime())?null:d.toISOString();}if(!/(Z|[+-]\\d{2}:?\\d{2})$/i.test(v)){const naive=new Date(v+"Z");if(Number.isNaN(naive.getTime()))return null;const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Toronto",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(naive);const get=(t:string)=>Number(parts.find(p=>p.type===t)?.value||0);const asUtc=Date.UTC(get("year"),get("month")-1,get("day"),get("hour"),get("minute"),get("second"));return new Date(naive.getTime()-(asUtc-naive.getTime())).toISOString();}const d=new Date(v);return Number.isNaN(d.getTime())?null:d.toISOString();}
-function safeUrl(v:string){try{const u=new URL(v);return u.protocol==="https:"?u.toString():null;}catch{return null;}}
-export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ctx)=>{if(req.method!=="POST")return Response.json({error:"POST required"},{status:405});let input:any={};try{input=await req.json()}catch{}const commit=input.commit===true;const c=new AbortController();const t=setTimeout(()=>c.abort(),20000);let res:Response;try{res=await fetch(CSV_URL,{redirect:"manual",signal:c.signal,headers:{"User-Agent":"Velora-CanadaBuys-Connector/1.0","Accept":"text/csv"}});}finally{clearTimeout(t);}if(res.status>=300&&res.status<400)return Response.json({ok:false,outcome:"redirect_blocked",http_status:res.status});if(!res.ok)return Response.json({ok:false,outcome:"http_error",http_status:res.status});const reader=res.body?.getReader();if(!reader)return Response.json({ok:false,error:"Empty response body"});const chunks:Uint8Array[]=[];let n=0;while(n<10_000_000){const x=await reader.read();if(x.done)break;chunks.push(x.value);n+=x.value.length;if(n>10_000_000){await reader.cancel();return Response.json({ok:false,error:"CSV exceeds 10 MB safety cap"});}}const bytes=new Uint8Array(n);let off=0;for(const x of chunks){bytes.set(x,off);off+=x.length;}const csv=new TextDecoder("utf-8").decode(bytes).replace(/^\uFEFF/,"");const parsed=parseCSV(csv);if(parsed.length<2)return Response.json({ok:false,error:"CSV contained no data rows",http_status:res.status,content_type:res.headers.get("content-type"),bytes:n});const headers=parsed[0].map(x=>x.trim());const ix={id:pick(headers,[/reference.?number/,/^numero.?reference/]),title:pick(headers,[/^(title|titre)-/]),desc:pick(headers,[/tender.?description/,/description.?appel.?offres/]),url:pick(headers,[/notice.?url/,/url.?avis/]),published:pick(headers,[/publication.?date/,/date.?publication/]),deadline:pick(headers,[/closing.?date/,/date.?cloture/]),status:pick(headers,[/tender.?status/,/appel.?offres.?statut/]),buyer:pick(headers,[/contracting.?entity.?name/,/nom.?entit/]),category:pick(headers,[/procurement.?category/,/categorie.?approvisionnement/])};const valid=ix.title>=0&&ix.id>=0;if(!valid)return Response.json({ok:false,error:"Required title/reference columns not found",headers,http_status:res.status,bytes:n});const records=parsed.slice(1).map(r=>({id:val(r,ix.id),title:val(r,ix.title),description:val(r,ix.desc),url:safeUrl(val(r,ix.url)),published:val(r,ix.published),deadline:val(r,ix.deadline),status:val(r,ix.status),buyer:val(r,ix.buyer),category:val(r,ix.category)})).filter(x=>x.id&&x.title);const open=records.filter(x=>{const deadline=iso(x.deadline);return (!x.status||/open|ouvert/i.test(x.status))&&deadline!==null&&new Date(deadline).getTime()>Date.now();});const preview=open.slice(0,5);if(!commit)return Response.json({ok:true,dry_run:true,outcome:"adapter_test_passed_pending_review",http_status:res.status,content_type:res.headers.get("content-type"),bytes:n,header_count:headers.length,rows_parsed:records.length,open_rows:open.length,headers,field_mapping:ix,preview,licence:LICENCE,notice:"No records inserted. Review field mapping and preview, then explicitly run with commit=true to import."});const db=ctx.supabaseAdmin;const now=new Date().toISOString();const rows=open.map(x=>({organization_id:ORG_ID,created_by:"b07f388c-71a4-42d4-9656-71167f21a8fc",sector:"public_sector",opportunity_type:"Canada federal procurement notice — review required",title:x.title.slice(0,500),description:(x.description+"\nBuyer: "+x.buyer+"\nProcurement category: "+x.category+"\nSource licence: "+LICENCE).slice(0,12000),published_at:iso(x.published),deadline_at:iso(x.deadline),source_name:"CanadaBuys — Open Tender Notices CSV",source_url:x.url||CSV_URL,evidence_excerpt:(x.title+" "+x.description).slice(0,4000),evidence_captured_at:now,source_record_id:x.id,status:"new",eligibility_status:"unknown",current_status_verification:"unverified",source_verified:false,match_score:0,match_explanation:{adapter:"canadabuys_csv_v1",licence:"Open Government Licence - Canada",eligibility_verified:false,current_status_verified:false},duplicate_key:"canadabuys:"+x.id,next_action:"Verify notice remains open, inspect amendments and original bid documents, and confirm supplier eligibility."}));const {data,error}=await db.from("sector_opportunities").upsert(rows,{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");if(error)return Response.json({ok:false,error:error.message,rows_attempted:rows.length});await db.from("velora_global_source_intake").update({status:"connected",connector_state:"connected",detected_integration_method:"csv",last_checked_at:now,last_success_at:now,last_http_status:res.status,last_content_type:res.headers.get("content-type"),last_probe_bytes:n,last_error:null,consecutive_failures:0,adapter_tested_at:now,last_import_at:now,last_import_count:data?.length||0,next_check_at:new Date(Date.now()+86400000).toISOString(),adapter_config:{format:"csv",parser:"canadabuys_csv_v1",licence:"Open Government Licence - Canada"}}).eq("id",SOURCE_ID);await db.from("velora_source_connector_runs").insert({organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import",integration_method:"csv",outcome:"connected",http_status:res.status,content_type:res.headers.get("content-type"),probe_bytes:n,error_message:null,started_at:now,completed_at:new Date().toISOString(),metadata:{records_seen:open.length,records_inserted:data?.length||0,licence:LICENCE,eligibility_verified:false,current_status_verified:false}});return Response.json({ok:true,dry_run:false,outcome:"connected",http_status:res.status,bytes:n,records_seen:open.length,records_inserted:data?.length||0,licence:LICENCE});})};
+const REQUIRED_ACTIONS=["discover","ingest","read_public_records","verify_current_status"];
+const REQUIRED_FIELDS=["notice_title","buyer","publication_date","closing_date","notice_url","reference_number","solicitation_number","tender_status","tender_description","procurement_category"];
+const MIN_REFRESH_MINUTES=1440;
+const MAX_BYTES=10_000_000;
+const BATCH_SIZE=100;
+const json=(body:unknown,status=200)=>Response.json(body,{status});
+
+function iso(value:string):string|null {
+  const v=String(value||"").trim();
+  if(!v)return null;
+  const d=new Date(v);
+  return Number.isNaN(d.getTime())?null:d.toISOString();
+}
+function safeUrl(value:string):string|null {
+  try { const u=new URL(value); return u.protocol==="https:"?u.toString():null; }
+  catch { return null; }
+}
+function normalizeReference(value:string){return String(value||"").trim().toUpperCase().replace(/\s+/g,"");}
+
+async function loadExisting(db:any) {
+  const result:any[]=[];
+  const pageSize=250;
+  for(let offset=0;offset<2500;offset+=pageSize){
+    const {data,error}=await db.from("sector_opportunities")
+      .select("id,source_record_id,source_reference_id,title")
+      .eq("organization_id",ORG_ID).eq("source_name",SOURCE_NAME)
+      .order("created_at",{ascending:true}).range(offset,offset+pageSize-1);
+    if(error)throw new Error("Existing CanadaBuys records could not be loaded: "+error.message);
+    result.push(...(data||[]));
+    if(!data||data.length<pageSize)break;
+  }
+  return result;
+}
+
+async function assertSourceRightsAndClaim(db:any) {
+  const {data:intake,error:intakeError}=await db.from("velora_global_source_intake")
+    .select("id,organization_id,source_name,source_url,rights_status,automation_allowed,permitted_actions,refresh_interval_minutes,status,last_checked_at,next_check_at")
+    .eq("id",SOURCE_ID).eq("organization_id",ORG_ID).maybeSingle();
+  if(intakeError||!intake)throw new Error("CanadaBuys source-intake authorization record is unavailable.");
+  const actions=new Set<string>(Array.isArray(intake.permitted_actions)?intake.permitted_actions:[]);
+  if(intake.rights_status!=="permitted"||intake.automation_allowed!==true||intake.status!=="connected"||
+     REQUIRED_ACTIONS.some(action=>!actions.has(action))){
+    throw new Error("CanadaBuys source-intake rights do not authorize automated import and current-status verification.");
+  }
+  if(intake.source_url!==CSV_URL)throw new Error("CanadaBuys source URL differs from the approved registry URL.");
+  const refreshMinutes=Number(intake.refresh_interval_minutes||0);
+  if(!Number.isFinite(refreshMinutes)||refreshMinutes<MIN_REFRESH_MINUTES)
+    throw new Error("CanadaBuys refresh interval is below the approved daily source cadence.");
+
+  const {data:registry,error:registryError}=await db.from("sector_source_registry")
+    .select("id,source_name,source_url,access_mode,enabled,rights_status,permitted_fields,refresh_interval_minutes,terms_url")
+    .eq("source_name",REGISTRY_NAME).maybeSingle();
+  if(registryError||!registry)throw new Error("CanadaBuys source-rights registry record is unavailable.");
+  const fields=new Set<string>(Array.isArray(registry.permitted_fields)?registry.permitted_fields:[]);
+  if(registry.enabled!==true||registry.rights_status!=="open_data"||registry.access_mode!=="public_csv"||
+     REQUIRED_FIELDS.some(field=>!fields.has(field))){
+    throw new Error("CanadaBuys field-scope registry does not authorize every field used by this adapter.");
+  }
+  if(Number(registry.refresh_interval_minutes||0)<MIN_REFRESH_MINUTES)
+    throw new Error("CanadaBuys source registry refresh interval is below the daily dataset cadence.");
+  let registryHost="";
+  try{registryHost=new URL(registry.source_url).hostname.toLowerCase();}catch{}
+  if(registryHost!=="canadabuys.canada.ca")throw new Error("CanadaBuys registry host does not match the official source.");
+
+  const now=Date.now();
+  const nextCheck=intake.next_check_at?Date.parse(intake.next_check_at):Number.NaN;
+  const lastCheck=intake.last_checked_at?Date.parse(intake.last_checked_at):Number.NaN;
+  if((Number.isFinite(nextCheck)&&nextCheck>now)||
+     (Number.isFinite(lastCheck)&&now-lastCheck<refreshMinutes*60_000)){
+    return {due:false,intake,registry,refreshMinutes};
+  }
+  const startedAt=new Date(now).toISOString();
+  const nextCheckAt=new Date(now+refreshMinutes*60_000).toISOString();
+  let claim=db.from("velora_global_source_intake").update({
+    last_checked_at:startedAt,next_check_at:nextCheckAt,connector_state:"checking",last_error:null
+  }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
+  claim=claim.or("next_check_at.is.null,next_check_at.lte."+startedAt);
+  const {data:claimed,error:claimError}=await claim.select("id").maybeSingle();
+  if(claimError||!claimed)return {due:false,intake,registry,refreshMinutes};
+  return {due:true,intake,registry,refreshMinutes,startedAt,nextCheckAt};
+}
+
+async function fetchDataset() {
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),20_000);
+  try {
+    const response=await fetch(CSV_URL,{redirect:"manual",signal:controller.signal,headers:{
+      "User-Agent":"Velora-CanadaBuys-Connector/1.0","Accept":"text/csv"
+    }});
+    if(response.status>=300&&response.status<400){
+      await response.body?.cancel().catch(()=>{});
+      throw new Error("CanadaBuys redirect blocked; no records were verified.");
+    }
+    if(!response.ok)throw new Error("CanadaBuys returned HTTP "+response.status);
+    const contentType=response.headers.get("content-type")||"unknown";
+    const reader=response.body?.getReader();
+    if(!reader)throw new Error("CanadaBuys response body was empty.");
+    const chunks:Uint8Array[]=[];let total=0;
+    while(true){
+      const part=await reader.read();if(part.done)break;
+      chunks.push(part.value);total+=part.value.length;
+      if(total>MAX_BYTES){await reader.cancel().catch(()=>{});throw new Error("CanadaBuys CSV exceeded the 10 MB safety cap.");}
+    }
+    const bytes=new Uint8Array(total);let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    return {status:response.status,contentType,bytes:total,text:new TextDecoder("utf-8").decode(bytes).replace(/^\uFEFF/,"")};
+  } finally {clearTimeout(timer);}
+}
+
+export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ctx)=>{
+  if(req.method!=="POST")return json({error:"POST required."},405);
+  const db=ctx.supabaseAdmin;
+  let body:{commit?:boolean}={};try{body=await req.json();}catch{/* empty body is a cached dry run */}
+  if(body.commit!==true){
+    const {data:intake}=await db.from("velora_global_source_intake")
+      .select("status,last_success_at,last_import_at,last_import_count,next_check_at,refresh_interval_minutes,adapter_config")
+      .eq("id",SOURCE_ID).eq("organization_id",ORG_ID).maybeSingle();
+    return json({ok:true,dry_run:true,external_fetch_performed:false,outcome:"cached_preview_only",
+      last_success_at:intake?.last_success_at||null,last_import_at:intake?.last_import_at||null,
+      last_import_count:intake?.last_import_count||0,next_check_at:intake?.next_check_at||null,
+      refresh_interval_minutes:intake?.refresh_interval_minutes||null,
+      licence:LICENCE,note:"No external request was made. Set commit=true only for the scheduled daily import-and-reconcile run."});
+  }
+
+  let claim:any=null;
+  const startedAt=new Date().toISOString();
+  try {
+    claim=await assertSourceRightsAndClaim(db);
+    if(!claim.due)return json({ok:true,dry_run:false,external_fetch_performed:false,outcome:"not_due",
+      next_check_at:claim.intake?.next_check_at||null,refresh_interval_minutes:claim.refreshMinutes||null,
+      note:"The approved source refresh interval has not elapsed; no external request was made."});
+    const dataset=await fetchDataset();
+    const parsed=parseCanadaBuysCsv(dataset.text);
+    const nowMs=Date.now();
+    const open=parsed.records.filter(record=>{
+      const deadline=parseCanadaBuysDeadline(record.deadline);
+      return /^(open|ouvert)$/i.test(record.status.trim())&&deadline!==null&&Date.parse(deadline)>nowMs;
+    });
+    const rows=open.map(record=>{
+      const reference=record.referenceNumber||record.solicitationNumber;
+      const solicitation=record.solicitationNumber||record.referenceNumber;
+      return {
+        organization_id:ORG_ID,created_by:"b07f388c-71a4-42d4-9656-71167f21a8fc",
+        sector:"public_sector",opportunity_type:"Canada federal procurement notice — review required",
+        title:record.title.slice(0,500),
+        description:(record.description+"\nBuyer: "+record.buyer+"\nProcurement category: "+record.category+"\nSource licence: "+LICENCE).slice(0,12000),
+        published_at:iso(record.published),deadline_at:parseCanadaBuysDeadline(record.deadline),
+        source_name:SOURCE_NAME,source_url:safeUrl(record.url||"")||CSV_URL,
+        evidence_excerpt:(record.title+" "+record.description).slice(0,4000),
+        evidence_captured_at:claim.startedAt,source_record_id:reference,source_reference_id:solicitation,
+        status:"new",eligibility_status:"unknown",current_status_verification:"unverified",
+        current_status_checked_at:null,source_verified:false,match_score:0,
+        match_explanation:{adapter:"canadabuys_csv_v2_single_fetch",licence:"Open Government Licence - Canada",
+          eligibility_verified:false,current_status_verified:false},
+        duplicate_key:"canadabuys:"+normalizeReference(reference),
+        next_action:"Inspect the official notice and amendments, then assess supplier eligibility; no bid submission is authorized."
+      };
+    });
+    let inserted=0;
+    for(let offset=0;offset<rows.length;offset+=100){
+      const batch=rows.slice(offset,offset+100);
+      const {data,error}=await db.from("sector_opportunities")
+        .upsert(batch,{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
+      if(error)throw new Error("CanadaBuys opportunity import batch failed: "+error.message);
+      inserted+=(data||[]).length;
+    }
+
+    const existing=await loadExisting(db);
+    const reconciliation=reconcileExistingRecords(existing,parsed.records,Date.now());
+    let updated=0,verifiedOpen=0,verifiedNotOpen=0;
+    for(let offset=0;offset<reconciliation.matches.length;offset+=BATCH_SIZE){
+      const batch=reconciliation.matches.slice(offset,offset+BATCH_SIZE);
+      const {data,error}=await db.rpc("velora_reconcile_canadabuys_records",{
+        p_rows:batch,p_http_status:dataset.status,p_content_type:dataset.contentType
+      });
+      if(error)throw new Error("CanadaBuys status-reconciliation batch failed: "+error.message);
+      const result=typeof data==="string"?JSON.parse(data):data;
+      updated+=Number(result?.updated||0);
+      verifiedOpen+=Number(result?.verified_open||0);
+      verifiedNotOpen+=Number(result?.verified_not_open||0);
+    }
+    const completedAt=new Date().toISOString();
+    const metadata={records_parsed:parsed.records.length,open_rows:open.length,records_inserted:inserted,
+      existing_records:existing.length,matched_records:reconciliation.matches.length,updated_records:updated,
+      verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
+      title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,current_status_verified:true,
+      external_fetch_count:1,source_rights_preflight:true,source_action_verified:true,licence:LICENCE};
+    const {error:logError}=await db.from("velora_source_connector_runs").insert({
+      organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",integration_method:"csv",
+      outcome:"connected",http_status:dataset.status,content_type:dataset.contentType,probe_bytes:dataset.bytes,
+      error_message:null,started_at:claim.startedAt,completed_at:completedAt,metadata
+    });
+    if(logError)throw new Error("Records were processed but source-run audit logging failed: "+logError.message);
+    await db.from("velora_global_source_intake").update({
+      status:"connected",connector_state:"connected",detected_integration_method:"csv",
+      last_success_at:completedAt,last_http_status:dataset.status,last_content_type:dataset.contentType,
+      last_probe_bytes:dataset.bytes,last_error:null,consecutive_failures:0,adapter_tested_at:completedAt,
+      last_import_at:completedAt,last_import_count:inserted,next_check_at:claim.nextCheckAt,
+      adapter_config:{format:"csv",parser:"canadabuys_csv_v2_single_fetch",licence:"Open Government Licence - Canada",
+        last_reconciliation:metadata}
+    }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
+    await db.from("sector_source_registry").update({last_checked_at:claim.startedAt,last_success_at:completedAt})
+      .eq("id",claim.registry.id);
+    return json({ok:true,dry_run:false,external_fetch_performed:true,external_fetch_count:1,outcome:"connected",
+      http_status:dataset.status,bytes:dataset.bytes,records_parsed:parsed.records.length,open_rows:open.length,
+      records_inserted:inserted,matched_records:reconciliation.matches.length,updated_records:updated,
+      verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
+      title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,next_check_at:claim.nextCheckAt,
+      licence:LICENCE,note:"One official CSV download performed both import and current-status reconciliation. Supplier eligibility and bidding permission were not verified."});
+  } catch(error) {
+    const message=String((error as Error)?.message||error).slice(0,800);
+    if(claim?.due){
+      await db.from("velora_global_source_intake").update({
+        connector_state:"error",last_error:message,consecutive_failures:(Number(claim.intake?.consecutive_failures)||0)+1
+      }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
+      await db.from("velora_source_connector_runs").insert({
+        organization_id:ORG_ID,source_id:SOURCE_ID,run_kind:"csv_import_reconcile",
+        integration_method:"csv",outcome:"error",http_status:null,content_type:null,probe_bytes:null,
+        error_message:message,started_at:claim.startedAt||startedAt,completed_at:new Date().toISOString(),
+        metadata:{external_fetch_count:message.includes("CanadaBuys returned HTTP")||message.includes("CSV")?1:0,
+          source_rights_preflight:true,eligibility_verified:false}
+      });
+    }
+    return json({ok:false,error:message,external_fetch_performed:Boolean(claim?.due),
+      note:"No bid submission, outreach, payment or supplier eligibility decision was made."},500);
+  }
+})};
