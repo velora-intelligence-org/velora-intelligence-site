@@ -216,6 +216,9 @@ BEGIN
     RAISE EXCEPTION 'non-owner confirmed another user application';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  -- Switch to the application creator so the next assertion reaches the
+  -- inactive-handoff guard instead of failing the earlier creator check.
+  PERFORM set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
   BEGIN
     PERFORM public.velora_confirm_portal_submission(
       '30000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000002',
