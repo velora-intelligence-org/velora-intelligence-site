@@ -100,7 +100,7 @@ grant select, insert, update, delete, truncate on public.store_orders to service
 grant select on public.store_products to service_role;
 grant truncate on public.store_order_fulfilments to authenticated, service_role;
 revoke all on table public.global_revenue_ledger from public, anon, service_role;
-grant select, insert, update, delete, truncate on public.global_revenue_ledger to service_role;
+grant truncate on public.global_revenue_ledger to service_role;
 grant select, insert, update, delete on public.global_revenue_ledger to authenticated;
 
 -- The test uses the exact candidate migration and the Vault isolation migration
