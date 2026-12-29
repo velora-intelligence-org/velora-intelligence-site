@@ -4,7 +4,7 @@ on:
   pull_request:
     branches:
       - main
-      - feature/global-country-sector-platform-channel-coverage
+      - feature/global-funding-source-registry
     paths:
       - "supabase/functions/velora-scheduled-ted-discovery/index.ts"
       - "supabase/functions/velora-scheduled-worldbank-discovery/index.ts"
