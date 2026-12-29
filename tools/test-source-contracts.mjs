@@ -50,6 +50,7 @@ const proposalRlsOptimizationMigration = read("supabase/migrations/2026122315200
 const applicationCommand = read("application-command-centre.html");
 const workerSource = read("supabase/functions/velora-task-worker/index.ts");
 const scheduledPreparer = read("supabase/functions/velora-scheduled-application-preparer/index.ts");
+const manualPreparer = read("supabase/functions/velora-application-preparer/index.ts");
 const preparationGateMigration = read("supabase/migrations/20261224124000_application_preparation_enablement_rpc.sql");
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
@@ -442,6 +443,22 @@ check("commercial proposal RLS policies evaluate auth.uid once per statement", (
 
 
 
+check("manual application preparation blocks stale or unverified listings before CV download and provider calls", () => {
+  const opportunityLoaded = manualPreparer.indexOf("if (opportunityError || !opportunity)");
+  const freshnessGate = manualPreparer.indexOf("const listingIsCurrentAndOpen", opportunityLoaded);
+  const cvDownload = manualPreparer.indexOf("supabase.storage", opportunityLoaded);
+  const groqCall = manualPreparer.indexOf("api.groq.com/openai/v1/chat/completions", opportunityLoaded);
+  assert.ok(opportunityLoaded >= 0 && freshnessGate > opportunityLoaded, "manual preparer must check freshness after loading the opportunity");
+  assert.ok(freshnessGate < cvDownload && freshnessGate < groqCall, "freshness gate must precede CV download and all AI provider calls");
+  assert.match(manualPreparer, /opportunity\.source_verified === true/);
+  assert.match(manualPreparer, /opportunity\.current_status_verification === "verified_open"/);
+  assert.match(manualPreparer, /statusAgeMs >= 0/);
+  assert.match(manualPreparer, /statusAgeMs <= 24 \* 60 \* 60 \* 1000/);
+});
+check("preparation requeue only releases jobs held for source verification", () => {
+  assert.match(canadaBuysQueueRefresh, /j\.last_error LIKE 'WAITING_FOR_SOURCE_VERIFICATION%'/);
+  assert.match(canadaBuysQueueRefresh, /preserve unrelated manual\/legal\/consent holds/i);
+});
 check("scheduled application preparation checks a service-role-only profile gate before providers and claims", () => {
   assert.match(scheduledPreparer, /rpc\("velora_application_preparation_is_enabled"\)/);
   assert.match(scheduledPreparer, /preparationEnabled !== true[\s\S]*?paused: true[\s\S]*?claimed: 0/);
