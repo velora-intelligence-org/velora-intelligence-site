@@ -69,7 +69,8 @@ async function withMockedSupabase(userId: string, workspaceOwner: string, run: (
   Deno.env.set("SUPABASE_ANON_KEY", "test-anon-key");
   Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key");
   globalThis.fetch = async (input: RequestInfo | URL) => {
-    const url = String(input);
+    // Supabase JS may pass a Request instance rather than a URL string.
+    const url = input instanceof Request ? input.url : String(input);
     if (url.includes("/auth/v1/user")) {
       return Response.json({ id: userId, aud: "authenticated", role: "authenticated" });
     }
