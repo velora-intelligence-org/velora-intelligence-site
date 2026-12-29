@@ -32,17 +32,13 @@ test("Paystack verifier isolates Vault access from shared service_role", () => {
 
 test("only explicitly registered live Paystack signing secrets are visible to verifier", () => {
   assert.match(migration, /VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET/);
-  assert.match(migration, /VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY/);
   assert.match(migration, /left\(d\.decrypted_secret,6\)='whsec_'/);
-  assert.match(migration, /left\(d\.decrypted_secret,8\)='sk_live_'/);
   assert.match(migration, /Only the workspace owner can register the Paystack webhook signing secret/);
   assert.match(migration, /Only the workspace owner can retire a Paystack webhook signing secret/);
-  assert.match(migration, /p_secret_name<>'VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY' AND left\(p_secret,6\)<>'whsec_'/);
 });
 
-test("modern and deprecated Paystack signatures use their documented distinct HMAC inputs", () => {
+test("modern Paystack-Signature is the only accepted isolated HMAC format", () => {
   assert.match(migration, /convert_to\(v_timestamp_text\|\|'.','UTF8'\)\|\|v_raw_body/);
-  assert.match(migration, /extensions\.hmac\(v_raw_body,convert_to\(v_secret,'UTF8'\),'sha512'\)/);
   assert.match(migration, /signature_timestamp_out_of_window/);
   assert.match(migration, /private\.constant_time_bytea_equal/);
   assert.match(migration, /v_key_id ~ '\^whk_/);
@@ -56,8 +52,9 @@ test("only verified database authority can mark orders paid or verify provider r
   assert.match(migration, /CREATE TRIGGER guard_global_revenue_verification/);
   assert.match(migration, /Receipt verification must be performed by the trusted Paystack webhook verifier/);
   assert.match(migration, /REVOKE INSERT,UPDATE,DELETE ON public\.global_revenue_ledger FROM service_role/);
-  assert.match(migration, /REVOKE ALL ON FUNCTION private\.velora_process_paystack_webhook_core\(text,text,text\) FROM PUBLIC, anon, authenticated, service_role/);
-  assert.match(migration, /ALTER FUNCTION private\.velora_process_paystack_webhook_core\(text,text,text\) OWNER TO velora_paystack_verifier/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION private\.velora_process_paystack_webhook_core\(text,text\) FROM PUBLIC, anon, authenticated, service_role/);
+  assert.match(migration, /ALTER FUNCTION private\.velora_process_paystack_webhook_core\(text,text\) OWNER TO velora_paystack_verifier/);
+  assert.doesNotMatch(migration, /p_legacy_signature|sk_live_/);
   assert.match(migration, /GRANT UPDATE\(status,paid_at,updated_at\) ON public\.store_orders TO velora_paystack_verifier/);
 });
 
@@ -84,10 +81,11 @@ test("other Paystack API verification paths cannot bypass signed webhook reconci
   assert.doesNotMatch(adminOps, /\.from\("store_orders"\)\.update\(\{\s*status:\s*"paid"/);
 });
 
-test("Edge webhook forwards untouched raw bytes and both signature headers to database verifier", () => {
+test("Edge webhook forwards untouched raw bytes and modern signature only", () => {
   assert.match(handler, /new Uint8Array\(await req\.arrayBuffer\(\)\)/);
   assert.match(handler, /paystack-signature/);
-  assert.match(handler, /x-paystack-signature/);
+  assert.doesNotMatch(handler, /req\.headers\.get\("x-paystack-signature"\)/);
+  assert.doesNotMatch(handler, /p_legacy_signature/);
   assert.match(handler, /bytesToBase64\(rawBytes\)/);
   assert.match(handler, /admin\.rpc\("velora_process_paystack_webhook"/);
   assert.match(handler, /p_legacy_signature: legacySignature \|\| null/);
