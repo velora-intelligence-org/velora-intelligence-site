@@ -1,0 +1,47 @@
+# Paystack signed-webhook trust boundary
+
+**Status:** Proposed in draft PR #220. Not applied to staging or production.
+
+## Authority model
+
+Only the PostgreSQL `velora_paystack_verifier` NOLOGIN role may transition a store order from pending to paid or create a verified provider receipt. The role is not a member of `service_role`, and the shared Edge credential cannot assume it or execute its private core function.
+
+The public webhook RPC is a narrowly scoped SECURITY DEFINER wrapper granted only to `service_role`. It preserves the incoming JWT claim check, then invokes the private core as the dedicated verifier. The core validates the provider HMAC against the exact raw request bytes before touching order or revenue state. The order update, receipt insert, fulfilment queue insert, and idempotency record run in one database transaction.
+
+## Paystack signature formats
+
+- Modern `Paystack-Signature`: timestamped HMAC-SHA512 over `timestamp + "." + raw_body`, keyed by the live `whsec_` signing secret; the timestamp is limited to a five-minute window and all supplied `v1` signatures are checked.
+- Deprecated `X-Paystack-Signature`: HMAC-SHA512 over the exact raw body, keyed by the live `sk_live_` API secret. This is supported only during transition while the integration still receives the deprecated header.
+- Test-mode secrets are not accepted for live receipts. The database checks the signed event's live domain, success status, exact order reference, order ID, product slug, customer email, amount in minor units, and currency.
+- Event payload hashes and Paystack transaction IDs are unique, making webhook retries idempotent.
+
+## Secret registration and rotation
+
+The migration creates owner-authenticated registration and retirement RPCs. The registration RPC stores the secret in Supabase Vault and registers only an allowlisted secret name. The verifier sees only the filtered view of active, registered Paystack live secrets; shared Edge roles lose Vault schema, table, and function privileges.
+
+Supported names:
+- `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET`
+- `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_OLD`
+- `VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET_NEXT`
+- `VELORA_PAYSTACK_LIVE_API_SECRET_LEGACY` (only if the deprecated header is still delivered)
+
+Do not put secret values in source code, commits, logs, screenshots, issue comments, or browser bundles. Do not register a production secret until the migration has passed independent security review and staging validation. Confirm which header Paystack actually sends before deciding whether the legacy API secret is still needed.
+
+## Other payment paths
+
+- `paystack-verify` remains an authenticated read-only API verification endpoint. A successful API lookup is reported as provider-verified but pending signed-webhook reconciliation; it does not mark the order paid or write revenue/fulfilment rows.
+- `store-admin-ops` can still mark a pending order failed when Paystack reports failed/abandoned. For a successful API lookup, it reports that the signed webhook is still required; it does not mark the order paid or queue fulfilment.
+- `paystack-initialize` may still move a pending order to failed when checkout initialization fails. The paid-state trigger preserves this path.
+- Delivery-state changes remain separate from payment verification and require an already-paid order.
+
+## Required rollout gates
+
+1. Independent review by `velora-security-reviewers`.
+2. Supabase Postgres 17/Vault runtime test passes with production-equivalent roles and grants, including negative tests for generic `service_role` writes and direct core execution.
+3. Confirm the production Shopify OAuth finalizer and all other Vault consumers execute through trusted SECURITY DEFINER owners before revoking shared-role Vault access.
+4. Verify the exact Paystack payload fields against genuine test-mode webhook deliveries; never use synthetic data as production evidence.
+5. Register the correct live secret(s) through the owner-only path only after staging approval.
+6. Confirm the new webhook returns successful acknowledgements, retries remain idempotent, and order/receipt/fulfilment updates are atomic.
+7. Migrate or retire all other paid-order writers, validate rollback, then seek explicit production rollout authorization.
+
+No production migration, secret registration, payment, fulfilment, or deployment is part of this PR.
