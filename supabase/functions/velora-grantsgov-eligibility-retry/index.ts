@@ -48,11 +48,11 @@ async function fetchDetail(id: string): Promise<Record<string, unknown>> {
     body: JSON.stringify({ opportunityId: Number(id) }),
     signal: AbortSignal.timeout(20000)
   });
-  const raw = await response.text();
-  if (!response.ok) throw new Error("Grants.gov HTTP " + response.status + ": " + raw.slice(0, 250));
-  const payload = JSON.parse(raw);
+  if (!response.ok) throw new Error("UPSTREAM_HTTP_ERROR");
+  let payload: any;
+  try { payload = await response.json(); } catch { throw new Error("UPSTREAM_INVALID_JSON"); }
   if (Number(payload?.errorcode) !== 0 || !payload?.data || typeof payload.data !== "object") {
-    throw new Error("Grants.gov detail response invalid: " + raw.slice(0, 250));
+    throw new Error("UPSTREAM_INVALID_PAYLOAD");
   }
   return payload.data as Record<string, unknown>;
 }
@@ -67,23 +67,22 @@ export default {
     const batchSize = Math.max(1, Math.min(MAX_BATCH, Number(body.batch_size) || MAX_BATCH));
     const startedAt = new Date().toISOString();
     const { data: rows, error: queueError } = await db.rpc("get_grantsgov_eligibility_retry_batch", { p_limit: batchSize });
-    if (queueError) return Response.json({ ok: false, error: "Retry queue query failed: " + queueError.message }, { status: 502 });
+    if (queueError) return Response.json({ ok: false, error: "retry_queue_query_failed" }, { status: 502 });
     if (!rows?.length) return Response.json({ ok: true, importer: "Grants.gov eligibility evidence retry", selected: 0, no_op: true });
 
     let registryId: string;
     try {
       registryId = await assertScheduledSourceAllowed(db, ORG_ID, DETAIL_SOURCE, DETAIL_API, DETAIL_REQUIRED_FIELDS);
     } catch (error) {
-      const message = error instanceof Error ? error.message : text(error);
       await recordScheduledSourcePreflightFailure(db, ORG_ID, DETAIL_SOURCE, "grantsgov_eligibility_retry", DETAIL_API, DETAIL_REQUIRED_FIELDS, error);
-      return Response.json({ ok: false, blocked: true, error: "Grants.gov detail enrichment is blocked by source permissions; no external request was made.", detail: message }, { status: 403 });
+      return Response.json({ ok: false, blocked: true, error: "source_rights_preflight_denied" }, { status: 403 });
     }
     const { data: sourceRun, error: sourceRunError } = await db.from("sector_source_runs").insert({
       organization_id: ORG_ID, source_registry_id: registryId, source_name: DETAIL_SOURCE,
       importer_key: "grantsgov_eligibility_retry", trigger_type: "scheduled", status: "running",
       idempotency_key: crypto.randomUUID(), attempt_number: 1, started_at: startedAt, created_by: null
     }).select("id").single();
-    if (sourceRunError) return Response.json({ ok: false, error: "Source run could not be recorded: " + sourceRunError.message }, { status: 502 });
+    if (sourceRunError) return Response.json({ ok: false, error: "source_run_record_failed" }, { status: 502 });
     const runId = sourceRun.id;
 
     const results: Array<Record<string, unknown>> = [];
@@ -173,7 +172,7 @@ export default {
         results.push({ id, outcome: attempt.outcome, text_found: hasText, evidence_saved: !dryRun });
       } catch (e) {
         errors++;
-        results.push({ id, outcome: "retry_error", error: e instanceof Error ? e.message.slice(0, 250) : text(e) });
+        results.push({ id, outcome: "retry_error", error: "upstream_or_processing_error" });
       }
     }
     const completedAt = new Date().toISOString();
@@ -189,7 +188,7 @@ export default {
       completed_at: completedAt,
       result_summary: { dry_run: dryRun, selected: rows.length, fetched, text_found: textFound, identity_mismatches: identityMismatches, evidence_rows_saved: saved, errors }
     }).eq("id", runId);
-    if (runUpdate.error) return Response.json({ ok: false, error: "Source run completion failed: " + runUpdate.error.message, run_id: runId }, { status: 502 });
+    if (runUpdate.error) return Response.json({ ok: false, error: "source_run_completion_failed", run_id: runId }, { status: 502 });
     return Response.json({
       ok: errors === 0,
       importer: "Grants.gov eligibility evidence retry",
