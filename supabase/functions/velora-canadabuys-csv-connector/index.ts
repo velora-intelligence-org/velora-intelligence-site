@@ -85,7 +85,7 @@ async function assertSourceRightsAndClaim(db:any) {
   const startedAt=new Date(now).toISOString();
   const nextCheckAt=new Date(now+refreshMinutes*60_000).toISOString();
   let claim=db.from("velora_global_source_intake").update({
-    last_checked_at:startedAt,next_check_at:nextCheckAt,last_error:null
+    last_checked_at:startedAt,next_check_at:nextCheckAt,last_error:null,updated_at:startedAt
   }).eq("id",SOURCE_ID).eq("organization_id",ORG_ID);
   claim=claim.or("next_check_at.is.null,next_check_at.lte."+startedAt);
   const {data:claimed,error:claimError}=await claim.select("id").maybeSingle();
