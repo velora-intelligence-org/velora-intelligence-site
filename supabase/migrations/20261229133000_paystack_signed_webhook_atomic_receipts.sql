@@ -687,7 +687,7 @@ end;
 $function$;
 
 revoke all on function public.velora_process_paystack_webhook(text,text)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function public.velora_process_paystack_webhook(text,text)
   to service_role;
 
