@@ -61,7 +61,7 @@ async function assertSourceRightsAndClaim(db:any) {
     .eq("organization_id",ORG_ID).eq("source_name",REGISTRY_NAME).maybeSingle();
   if(registryError||!registry)throw new Error("CanadaBuys source-rights registry record is unavailable.");
   const fields=new Set<string>(Array.isArray(registry.permitted_fields)?registry.permitted_fields:[]);
-  if(registry.enabled!==true||registry.rights_status!=="open_data"||registry.access_mode!=="public_csv"||
+  if(registry.enabled!==true||registry.rights_status!=="open_data"||registry.access_mode!=="public_no_key"||
      REQUIRED_FIELDS.some(field=>!fields.has(field))){
     throw new Error("CanadaBuys field-scope registry does not authorize every field used by this adapter.");
   }
