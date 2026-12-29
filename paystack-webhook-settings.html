@@ -31,6 +31,8 @@ button.secondary{background:transparent;border:1px solid var(--line);color:var(-
     <form id="configure">
       <label for="secretName">Secret label</label>
       <input id="secretName" name="secretName" maxlength="76" pattern="VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET(_[A-Z0-9_]{1,40})?" value="VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET" autocomplete="off" spellcheck="false" required>
+      <label for="providerKeyId">Paystack webhook signing key ID (whk_…)</label>
+      <input id="providerKeyId" name="providerKeyId" maxlength="104" pattern="whk_[A-Za-z0-9_-]{1,100}" autocomplete="off" spellcheck="false" required>
       <label for="secret">Paystack live webhook signing secret</label>
       <input id="secret" name="secret" type="password" minlength="30" maxlength="1024" autocomplete="new-password" spellcheck="false" required>
       <button id="save" type="submit">Store securely in Vault</button>
@@ -63,13 +65,14 @@ else{
 document.getElementById('configure').addEventListener('submit',async event=>{
   event.preventDefault();
   const secretName=document.getElementById('secretName').value.trim();
+  const providerKeyId=document.getElementById('providerKeyId').value.trim();
   const secret=document.getElementById('secret').value;
-  if(!/^VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET(_[A-Z0-9_]{1,40})?$/.test(secretName)||!/^whsec_[!-~]{24,1018}$/.test(secret)){
+  if(!/^VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET(_[A-Z0-9_]{1,40})?$/.test(secretName)||!/^whk_[A-Za-z0-9_-]{1,100}$/.test(providerKeyId)||!/^whsec_[!-~]{24,1018}$/.test(secret)){
     show('Enter an allowed secret label and the matching Paystack whsec_ signing secret.',true);return;
   }
   const button=document.getElementById('save');button.disabled=true;show('Storing the signing secret in Vault…');
   try{
-    const {data,error}=await supabase.rpc('velora_register_paystack_webhook_secret',{p_secret:secret,p_secret_name:secretName});
+    const {data,error}=await supabase.rpc('velora_register_paystack_webhook_secret',{p_secret:secret,p_provider_key_id:providerKeyId,p_secret_name:secretName});
     if(error)throw error;
     show('Vault registration saved for '+String(data?.secret_name||secretName)+'. The secret value was not returned.');
     document.getElementById('configure').reset();
