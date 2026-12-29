@@ -27,7 +27,7 @@ Do not register or copy the `sk_live_` API key into the verifier's Vault view. D
 
 - `paystack-verify` remains an authenticated read-only API verification endpoint. A successful API lookup is reported as provider-verified but pending signed-webhook reconciliation; it does not mark the order paid or write revenue/fulfilment rows.
 - `store-admin-ops` can still mark a pending order failed when Paystack reports failed/abandoned. For a successful API lookup, it reports that the signed webhook is still required; it does not mark the order paid or queue fulfilment.
-- `paystack-initialize` may still move a pending order to failed when checkout initialization fails. The paid-state trigger preserves this path.
+- `paystack-initialize` may still move a pending order to failed when checkout initialization fails. A later cryptographically valid `charge.success` event may recover a failed order only after the same exact order/reference/user/product/amount/currency checks; the paid-state trigger preserves this narrow path.
 - Delivery-state changes remain separate from payment verification and require an already-paid order.
 
 ## Required rollout gates
