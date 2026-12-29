@@ -199,7 +199,7 @@ export default {
           } catch (e) {
             errors++;
             const message = safeErrorSummary(e);
-            if (errorSamples.length < 5) errorSamples.push(txt(row.source_record_id) + ": " + message);
+            if (errorSamples.length < 5) errorSamples.push(message);
             const priorEvidence = clean(row.evidence_excerpt, 3000);
             await db.from("sector_opportunities").update({
               evidence_excerpt: (priorEvidence + "\\nGRANTSGOV_DETAIL_ATTEMPTED_ERROR: " + message).slice(0, 5000),
