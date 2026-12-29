@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
         return json({error:"Paystack could not confirm this transaction yet. The order remains unchanged."},502);
       }
       const tx=verification.data;
-      if(tx.reference!==order.paystack_reference || Number(tx.amount)!==Number(order.amount_kobo) || tx.currency!==order.currency_code){
+      if(tx.domain!=="live" || tx.reference!==order.paystack_reference || !Number.isSafeInteger(Number(tx.amount)) || Number(tx.amount)!==Number(order.amount_kobo) || tx.currency!==order.currency_code){
         console.error("Paystack reconciliation details did not match the order.");
         return json({error:"Paystack transaction details do not match this order. No changes were made."},409);
       }
@@ -85,25 +85,23 @@ Deno.serve(async (req: Request) => {
         return json({success:true,paid:false,status:tx.status,message:"Paystack reports "+String(tx.status||"an unresolved status")+". No payment was recorded as revenue and delivery remains locked."});
       }
       if(order.status!=="paid"){
-        const {data:updated,error:updateError}=await admin.from("store_orders").update({
-          status:"paid",paid_at:tx.paid_at||new Date().toISOString(),updated_at:new Date().toISOString()
-        }).eq("id",order.id).eq("status","pending").select("id").maybeSingle();
-        if(updateError) throw updateError;
-        if(!updated){
-          const {data:latest,error:latestError}=await admin.from("store_orders").select("status").eq("id",order.id).maybeSingle();
-          if(latestError) throw latestError;
-          if(latest?.status!=="paid") return json({error:"Order status changed during reconciliation. Refresh and check again."},409);
-        }
+        return json({
+          success:true,
+          paid:false,
+          status:"awaiting_signed_webhook",
+          provider_status:"success",
+          message:"Paystack API reports a successful live transaction, but the order remains unpaid until its timestamped signed webhook is verified inside the database. No paid status, revenue receipt or fulfilment record was created. Do not pay again; allow webhook reconciliation or contact support with the reference."
+        });
       }
       const {error:fulfilmentError}=await admin.from("store_order_fulfilments").upsert({
         order_id:order.id,user_id:order.user_id,
         fulfilment_type:order.store_products?.product_type==="digital"?"digital":"service",
         delivery_status:"not_started",
-        delivery_summary:"Payment verified against Paystack. Awaiting fulfilment.",
+        delivery_summary:"Payment already confirmed by the database-verified signed Paystack webhook. Awaiting fulfilment.",
         updated_at:new Date().toISOString()
       },{onConflict:"order_id",ignoreDuplicates:true});
       if(fulfilmentError) throw fulfilmentError;
-      return json({success:true,paid:true,status:"success",message:"Paystack confirms successful payment. Velora has marked the order paid and queued fulfilment."});
+      return json({success:true,paid:true,status:"paid",message:"The signed Paystack webhook has already reconciled this order. Fulfilment is queued."});
     }
     const orderId=String(body.order_id||"");
     const status=String(body.delivery_status||"");
