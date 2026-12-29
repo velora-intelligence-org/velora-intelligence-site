@@ -46,6 +46,10 @@ assert.match(sqlTest, /submission-case claim did not pass with active route and 
 assert.match(sqlTest, /fresh append-only evidence did not permit the guarded claim/);
 assert.match(browserQueue, /velora_check_provider_attestations/);
 assert.match(browserQueue, /append-only provider attestations are not currently valid/);
+assert.match(browserQueue, /applicationPackage\\.autoSubmitAllowed=false/);
+assert.match(browserQueue, /applicationPackage\\.autoSubmitPermission=null/);
+assert.match(browserQueue, /applicationPackage\\.routeMode="fill_and_human_review"/);
+assert.doesNotMatch(browserQueue, /const permission=evidence\\.automation_permission/);
 assert.match(packageFunction, /velora_check_provider_attestations/);
 assert.match(packageFunction, /Private document release is blocked/);
 assert.match(packageFunction, /Private document release was cancelled because provider attestations changed during package preparation/);

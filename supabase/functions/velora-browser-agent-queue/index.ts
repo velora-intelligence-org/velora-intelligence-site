@@ -85,46 +85,13 @@ Deno.serve(async(req:Request)=>{
     applicationPackage.targetHost=new URL(app.verified_submission_url).hostname.toLowerCase();
     applicationPackage.portalProvider=app.portal_provider||"generic";
     applicationPackage.portalAdapterVersion=app.portal_adapter_version||"";
-    const {data:profile}=await db.from("application_profiles")
-      .select("auto_submit_enabled,require_approval_for_portal")
-      .eq("user_id",who.user.id).maybeSingle();
-    const evidence=app.adapter_verification_evidence&&typeof app.adapter_verification_evidence==="object"?app.adapter_verification_evidence:{};
-    const permission=evidence.automation_permission&&typeof evidence.automation_permission==="object"?evidence.automation_permission:{};
-    const now=Date.now();
-    const freshEvidence=(value:unknown)=>{
-      const timestamp=typeof value==="string"?Date.parse(value):NaN;
-      return Number.isFinite(timestamp)&&timestamp<=now&&timestamp>=now-30*24*60*60*1000;
-    };
-    const providerKey=String(app.portal_provider||"").trim().toLowerCase();
-    const exactProvider=providerKey.length>0&&providerKey!=="generic"&&
-      String(evidence.provider_key||"").trim().toLowerCase()===providerKey&&
-      String(permission.provider_key||"").trim().toLowerCase()===providerKey;
-    const exactRoute=String(evidence.tested_submission_url||"")===String(app.verified_submission_url||"")&&
-      String(permission.verified_submission_url||"")===String(app.verified_submission_url||"");
-    const termsUrl=(()=>{try{const u=new URL(String(permission.terms_url||""));return u.protocol==="https:"&&!u.username&&!u.password;}catch{return false;}})();
-    const permissionIsExplicit=permission.status==="permitted"&&exactProvider&&exactRoute&&termsUrl&&
-      freshEvidence(permission.checked_at)&&
-      String(permission.permission_basis||"").trim().length>=30&&
-      (permission.explicit_vendor_approval===true||String(permission.terms_clause||"").trim().length>=20);
-    const adapterPassed=app.adapter_verified===true&&evidence.adapter_test_result==="passed"&&
-      exactProvider&&exactRoute&&freshEvidence(evidence.adapter_tested_at);
-    const authorizationStillValid=permissionIsExplicit&&adapterPassed;
-    if(!authorizationStillValid){
-      const {error:blockError}=await db.rpc("velora_report_browser_application_task",{
-        p_job_id:job.id,p_worker_id:workerId,p_outcome:"blocked",
-        p_report:{reason:"Provider authorization or adapter evidence failed the post-claim revalidation. No portal interaction was started.",stage:"provider_authorization_revalidation"}
-      });
-      if(blockError)return json({error:"Provider authorization failed revalidation and the task lease could not be released safely.",job_id:job.id,lease_released:false,detail:blockError.message},500,origin);
-      return json({error:"Provider authorization is no longer valid. The task was blocked before portal interaction.",job_id:job.id,lease_released:true},409,origin);
-    }
-    applicationPackage.autoSubmitAllowed=Boolean(profile?.auto_submit_enabled===true&&
-      profile?.require_approval_for_portal===false&&authorizationStillValid);
-    applicationPackage.autoSubmitPermission=applicationPackage.autoSubmitAllowed?{
-      terms_url:permission.terms_url,checked_at:permission.checked_at,
-      permission_basis:permission.permission_basis,adapter_tested_at:evidence.adapter_tested_at,
-      provider_key:providerKey,verified_submission_url:app.verified_submission_url
-    }:null;
-    applicationPackage.routeMode=applicationPackage.autoSubmitAllowed?"permitted_auto_submit":"fill_and_human_review";
+    // Automatic submission is deliberately disabled until provider attestations
+    // carry independently verifiable issuer provenance, permission scope and
+    // adapter build/test digests. The legacy mutable JSON below is not trusted
+    // to authorize an automated submit action.
+    applicationPackage.autoSubmitAllowed=false;
+    applicationPackage.autoSubmitPermission=null;
+    applicationPackage.routeMode="fill_and_human_review";
     // Revalidate once more at the outermost response boundary. The package
     // function already checks after file assembly; this closes the handoff gap.
     const {data:finalEvidenceActive,error:finalEvidenceError}=await db.rpc("velora_check_provider_attestations",{
