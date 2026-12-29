@@ -882,3 +882,11 @@ The workflow job endpoint was inspected for the latest #176, #187, #192 and #194
 - Exact-head source workflow [52537466778](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52537466778): the PostgreSQL migration test, source validation and Shopify migration jobs have completed successfully; Vault runtime and Shopify OAuth E2E were still running at the last check. Action audit run [52537466989](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52537466989) was still running. Do not claim exact-head CI complete until both runs finish.
 - Independent `velora-security-reviewers` approval is still absent. PR #220 remains draft/open/unmerged. The prior PR #214 is closed and must not be merged or separately revived.
 - A read-only production SQL privilege query timed out during this update; no fresh production privilege state is claimed. No production migration, privilege change, deployment, secret registration, payment, order/receipt mutation, fulfilment, email, external application, purchase or paid upgrade occurred. **PRODUCTION NOT READY**.
+
+
+### Exact-head CI completion for consolidated Paystack verifier — 29 December 2026
+
+- PR #220 head `ac32fe92f34ea245e6c4c7861f3e296160fc7fed` passed source validation run [52537466778](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52537466778), all five jobs, including PostgreSQL migration/privilege regression tests, isolated Vault runtime, Shopify migration and OAuth E2E.
+- The same exact head passed action approval/audit run [52537466989](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/52537466989).
+- The expanded disposable-database test confirms candidate revocation of API-role TRUNCATE and TRIGGER privileges after first seeding those grants. It also seeds service_role DELETE on store_orders. This is isolated CI evidence, not a fresh production privilege check or staging result.
+- PR #220 remains draft/open/unmerged and independent security review is still outstanding. No production change or provider secret configuration occurred.
