@@ -372,7 +372,7 @@ BEGIN
     v_key:=btrim(substr(v_part,1,v_equal-1));
     v_value:=btrim(substr(v_part,v_equal+1));
     IF v_key='t' THEN
-      IF v_timestamp_text IS NOT NULL OR v_value !~ '^[0-9]{10,}$' THEN
+      IF v_timestamp_text IS NOT NULL OR v_value !~ '^[0-9]{10,12}$' THEN
         RETURN jsonb_build_object('ok',false,'http_status',401,'code','invalid_signature_header');
       END IF;
       v_timestamp_text:=v_value;
