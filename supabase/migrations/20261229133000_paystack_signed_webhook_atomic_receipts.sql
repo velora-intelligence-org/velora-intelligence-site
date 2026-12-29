@@ -4,6 +4,21 @@
 -- after 20261229120000_restrict_service_role_vault_access.sql.
 begin;
 
+-- Do not grandfather legacy self-verified receipts into the new provider-proof
+-- boundary. Audit and reconcile any existing verified receipts before rollout.
+do $legacy_receipt_guard$
+begin
+  if exists (
+    select 1
+    from public.global_revenue_ledger
+    where entry_type = 'receipt'
+      and status = 'verified'
+  ) then
+    raise exception 'Verified receipt rows exist; audit them before enabling signed-webhook-only receipt verification';
+  end if;
+end
+$legacy_receipt_guard$;
+
 create table if not exists private.velora_paystack_webhook_secrets (
   label text primary key,
   vault_secret_id uuid not null unique,
@@ -473,6 +488,1097 @@ drop trigger if exists guard_verified_revenue_delete on public.global_revenue_le
 create trigger guard_verified_revenue_delete
 before delete on public.global_revenue_ledger
 for each row execute function public.guard_verified_revenue_delete();
+
+create or replace function private.velora_receipt_has_signed_paystack_proof(p_evidence_notes text)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $function$
+declare
+  v_evidence jsonb;
+begin
+  if p_evidence_notes is null then return false; end if;
+  begin
+    v_evidence := p_evidence_notes::jsonb;
+  exception when others then
+    return false;
+  end;
+
+  if jsonb_typeof(v_evidence) <> 'object' then return false; end if;
+  return v_evidence ->> 'provider' = 'Paystack'
+     and v_evidence ->> 'verification' = 'signed_webhook'
+     and v_evidence ->> 'paystack_domain' = 'live'
+     and coalesce(v_evidence ->> 'transaction_id','') ~ '^[0-9]+  p_raw_body text,
+  p_signature text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_signed jsonb;
+  v_event jsonb;
+  v_data jsonb;
+  v_order public.store_orders%rowtype;
+  v_product_type text;
+  v_reference text;
+  v_paid_at timestamptz;
+  v_amount_major numeric(18,2);
+  v_evidence text;
+  v_receipt public.global_revenue_ledger%rowtype;
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise insufficient_privilege using message = 'Service role required';
+  end if;
+
+  if not exists (
+    select 1 from private.velora_paystack_webhook_secrets s where s.active = true
+  ) then
+    raise exception 'Paystack webhook signing secret is not configured';
+  end if;
+
+  v_signed := private.velora_verified_paystack_event(p_raw_body, p_signature);
+  if v_signed is null then
+    raise insufficient_privilege using message = 'Invalid or expired Paystack webhook signature, or no active signing secret is configured';
+  end if;
+
+  v_event := v_signed -> 'event';
+  if v_event ->> 'event' is distinct from 'charge.success' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  v_data := v_event -> 'data';
+  if v_data ->> 'domain' is distinct from 'live' then
+    return jsonb_build_object('received', true, 'ignored', true, 'reason', 'non_live_domain');
+  end if;
+
+  v_reference := v_data ->> 'reference';
+  if v_reference is null or v_reference !~ '^VELORA-[A-F0-9]{32}$' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  select * into v_order
+  from public.store_orders o
+  where o.paystack_reference = v_reference
+  for update;
+
+  if not found then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  if not private.velora_paystack_event_matches_order(v_event, v_order) then
+    raise exception 'Signed Paystack event does not match the pending store order';
+  end if;
+
+  if v_order.status not in ('pending','failed','paid') then
+    raise exception 'Store order is not eligible for payment reconciliation';
+  end if;
+
+  v_paid_at := coalesce(nullif(v_data ->> 'paid_at', '')::timestamptz, now());
+  v_amount_major := v_order.amount_kobo::numeric / 100.0;
+  v_evidence := jsonb_build_object(
+    'provider', 'Paystack',
+    'verification', 'signed_webhook',
+    'paystack_domain', 'live',
+    'transaction_id', v_data ->> 'id',
+    'amount_minor', v_order.amount_kobo,
+    'amount_major', v_amount_major,
+    'currency', v_order.currency_code,
+    'channel', v_data ->> 'channel',
+    'paid_at', v_paid_at,
+    'signature_key_id', v_signed ->> 'key_id',
+    'signature_timestamp', v_signed ->> 'timestamp',
+    'webhook_body_sha256', encode(extensions.digest(convert_to(p_raw_body, 'UTF8'), 'sha256'), 'hex')
+  )::text;
+
+  perform set_config('velora.paystack.raw_body', p_raw_body, true);
+  perform set_config('velora.paystack.signature', p_signature, true);
+
+  if v_order.status <> 'paid' then
+    update public.store_orders
+       set status = 'paid',
+           paid_at = v_paid_at,
+           updated_at = now()
+     where id = v_order.id;
+  end if;
+
+  insert into public.global_revenue_ledger as existing(
+    organization_id, created_by, store_order_id, entry_type, title,
+    amount, currency_code, status, event_date, payment_reference,
+    evidence_notes, verified_at, verified_by, updated_at
+  ) values (
+    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,
+    v_order.user_id,
+    v_order.id,
+    'receipt',
+    'Velora Store order payment',
+    v_amount_major,
+    v_order.currency_code,
+    'verified',
+    v_paid_at::date,
+    v_order.paystack_reference,
+    v_evidence,
+    now(),
+    null,
+    now()
+  )
+  on conflict (organization_id, store_order_id) do update
+    set title = excluded.title,
+        status = 'verified',
+        amount = excluded.amount,
+        currency_code = excluded.currency_code,
+        event_date = excluded.event_date,
+        payment_reference = excluded.payment_reference,
+        evidence_notes = excluded.evidence_notes,
+        verified_at = now(),
+        verified_by = null,
+        updated_at = now()
+    where existing.entry_type = 'receipt'
+      and existing.status = 'reported'
+      and existing.created_by = excluded.created_by
+      and existing.amount = excluded.amount
+      and existing.currency_code = excluded.currency_code
+      and existing.payment_reference = excluded.payment_reference;
+
+  select * into v_receipt
+  from public.global_revenue_ledger r
+  where r.organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    and r.store_order_id = v_order.id
+  for share;
+
+  if not found
+     or v_receipt.entry_type <> 'receipt'
+     or v_receipt.status <> 'verified'
+     or v_receipt.created_by is distinct from v_order.user_id
+     or v_receipt.amount is distinct from v_amount_major
+     or v_receipt.currency_code is distinct from v_order.currency_code
+     or v_receipt.payment_reference is distinct from v_order.paystack_reference
+     or (v_receipt.evidence_notes::jsonb ->> 'transaction_id') is distinct from (v_data ->> 'id') then
+    raise exception 'Paystack order and verified revenue receipt could not be reconciled atomically';
+  end if;
+
+  select p.product_type into v_product_type
+  from public.store_products p
+  where p.id = v_order.product_id;
+
+  insert into public.store_order_fulfilments(
+    order_id, user_id, fulfilment_type, delivery_status, delivery_summary, updated_at
+  ) values (
+    v_order.id,
+    v_order.user_id,
+    case when v_product_type = 'digital' then 'digital' else 'service' end,
+    'not_started',
+    'Payment confirmed by a database-verified signed Paystack webhook. Awaiting manual fulfilment.',
+    now()
+  )
+  on conflict (order_id) do nothing;
+
+  return jsonb_build_object(
+    'received', true,
+    'paid', true,
+    'reference', v_reference,
+    'order_id', v_order.id,
+    'user_id', v_order.user_id,
+    'product_type', v_product_type,
+    'paid_at', v_paid_at,
+    'duplicate', (v_order.status = 'paid')
+  );
+end;
+$function$;
+
+revoke all on function public.velora_process_paystack_webhook(text,text)
+  from public, anon, authenticated;
+grant execute on function public.velora_process_paystack_webhook(text,text)
+  to service_role;
+
+revoke all on function private.velora_constant_time_bytea_equal(bytea,bytea)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_verified_paystack_event(text,text)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_paystack_event_matches_order(jsonb,public.store_orders)
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_store_order_payment_transition()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_global_revenue_verification()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_verified_revenue_delete()
+  from public, anon, authenticated, service_role;
+
+commit;
+
+     and coalesce(v_evidence ->> 'signature_key_id','') ~ '^whk_[A-Za-z0-9_-]{1,100}  p_raw_body text,
+  p_signature text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_signed jsonb;
+  v_event jsonb;
+  v_data jsonb;
+  v_order public.store_orders%rowtype;
+  v_product_type text;
+  v_reference text;
+  v_paid_at timestamptz;
+  v_amount_major numeric(18,2);
+  v_evidence text;
+  v_receipt public.global_revenue_ledger%rowtype;
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise insufficient_privilege using message = 'Service role required';
+  end if;
+
+  if not exists (
+    select 1 from private.velora_paystack_webhook_secrets s where s.active = true
+  ) then
+    raise exception 'Paystack webhook signing secret is not configured';
+  end if;
+
+  v_signed := private.velora_verified_paystack_event(p_raw_body, p_signature);
+  if v_signed is null then
+    raise insufficient_privilege using message = 'Invalid or expired Paystack webhook signature, or no active signing secret is configured';
+  end if;
+
+  v_event := v_signed -> 'event';
+  if v_event ->> 'event' is distinct from 'charge.success' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  v_data := v_event -> 'data';
+  if v_data ->> 'domain' is distinct from 'live' then
+    return jsonb_build_object('received', true, 'ignored', true, 'reason', 'non_live_domain');
+  end if;
+
+  v_reference := v_data ->> 'reference';
+  if v_reference is null or v_reference !~ '^VELORA-[A-F0-9]{32}$' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  select * into v_order
+  from public.store_orders o
+  where o.paystack_reference = v_reference
+  for update;
+
+  if not found then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  if not private.velora_paystack_event_matches_order(v_event, v_order) then
+    raise exception 'Signed Paystack event does not match the pending store order';
+  end if;
+
+  if v_order.status not in ('pending','failed','paid') then
+    raise exception 'Store order is not eligible for payment reconciliation';
+  end if;
+
+  v_paid_at := coalesce(nullif(v_data ->> 'paid_at', '')::timestamptz, now());
+  v_amount_major := v_order.amount_kobo::numeric / 100.0;
+  v_evidence := jsonb_build_object(
+    'provider', 'Paystack',
+    'verification', 'signed_webhook',
+    'paystack_domain', 'live',
+    'transaction_id', v_data ->> 'id',
+    'amount_minor', v_order.amount_kobo,
+    'amount_major', v_amount_major,
+    'currency', v_order.currency_code,
+    'channel', v_data ->> 'channel',
+    'paid_at', v_paid_at,
+    'signature_key_id', v_signed ->> 'key_id',
+    'signature_timestamp', v_signed ->> 'timestamp',
+    'webhook_body_sha256', encode(extensions.digest(convert_to(p_raw_body, 'UTF8'), 'sha256'), 'hex')
+  )::text;
+
+  perform set_config('velora.paystack.raw_body', p_raw_body, true);
+  perform set_config('velora.paystack.signature', p_signature, true);
+
+  if v_order.status <> 'paid' then
+    update public.store_orders
+       set status = 'paid',
+           paid_at = v_paid_at,
+           updated_at = now()
+     where id = v_order.id;
+  end if;
+
+  insert into public.global_revenue_ledger as existing(
+    organization_id, created_by, store_order_id, entry_type, title,
+    amount, currency_code, status, event_date, payment_reference,
+    evidence_notes, verified_at, verified_by, updated_at
+  ) values (
+    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,
+    v_order.user_id,
+    v_order.id,
+    'receipt',
+    'Velora Store order payment',
+    v_amount_major,
+    v_order.currency_code,
+    'verified',
+    v_paid_at::date,
+    v_order.paystack_reference,
+    v_evidence,
+    now(),
+    null,
+    now()
+  )
+  on conflict (organization_id, store_order_id) do update
+    set title = excluded.title,
+        status = 'verified',
+        amount = excluded.amount,
+        currency_code = excluded.currency_code,
+        event_date = excluded.event_date,
+        payment_reference = excluded.payment_reference,
+        evidence_notes = excluded.evidence_notes,
+        verified_at = now(),
+        verified_by = null,
+        updated_at = now()
+    where existing.entry_type = 'receipt'
+      and existing.status = 'reported'
+      and existing.created_by = excluded.created_by
+      and existing.amount = excluded.amount
+      and existing.currency_code = excluded.currency_code
+      and existing.payment_reference = excluded.payment_reference;
+
+  select * into v_receipt
+  from public.global_revenue_ledger r
+  where r.organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    and r.store_order_id = v_order.id
+  for share;
+
+  if not found
+     or v_receipt.entry_type <> 'receipt'
+     or v_receipt.status <> 'verified'
+     or v_receipt.created_by is distinct from v_order.user_id
+     or v_receipt.amount is distinct from v_amount_major
+     or v_receipt.currency_code is distinct from v_order.currency_code
+     or v_receipt.payment_reference is distinct from v_order.paystack_reference
+     or (v_receipt.evidence_notes::jsonb ->> 'transaction_id') is distinct from (v_data ->> 'id') then
+    raise exception 'Paystack order and verified revenue receipt could not be reconciled atomically';
+  end if;
+
+  select p.product_type into v_product_type
+  from public.store_products p
+  where p.id = v_order.product_id;
+
+  insert into public.store_order_fulfilments(
+    order_id, user_id, fulfilment_type, delivery_status, delivery_summary, updated_at
+  ) values (
+    v_order.id,
+    v_order.user_id,
+    case when v_product_type = 'digital' then 'digital' else 'service' end,
+    'not_started',
+    'Payment confirmed by a database-verified signed Paystack webhook. Awaiting manual fulfilment.',
+    now()
+  )
+  on conflict (order_id) do nothing;
+
+  return jsonb_build_object(
+    'received', true,
+    'paid', true,
+    'reference', v_reference,
+    'order_id', v_order.id,
+    'user_id', v_order.user_id,
+    'product_type', v_product_type,
+    'paid_at', v_paid_at,
+    'duplicate', (v_order.status = 'paid')
+  );
+end;
+$function$;
+
+revoke all on function public.velora_process_paystack_webhook(text,text)
+  from public, anon, authenticated;
+grant execute on function public.velora_process_paystack_webhook(text,text)
+  to service_role;
+
+revoke all on function private.velora_constant_time_bytea_equal(bytea,bytea)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_verified_paystack_event(text,text)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_paystack_event_matches_order(jsonb,public.store_orders)
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_store_order_payment_transition()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_global_revenue_verification()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_verified_revenue_delete()
+  from public, anon, authenticated, service_role;
+
+commit;
+
+     and coalesce(v_evidence ->> 'signature_timestamp','') ~ '^[0-9]{10}  p_raw_body text,
+  p_signature text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_signed jsonb;
+  v_event jsonb;
+  v_data jsonb;
+  v_order public.store_orders%rowtype;
+  v_product_type text;
+  v_reference text;
+  v_paid_at timestamptz;
+  v_amount_major numeric(18,2);
+  v_evidence text;
+  v_receipt public.global_revenue_ledger%rowtype;
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise insufficient_privilege using message = 'Service role required';
+  end if;
+
+  if not exists (
+    select 1 from private.velora_paystack_webhook_secrets s where s.active = true
+  ) then
+    raise exception 'Paystack webhook signing secret is not configured';
+  end if;
+
+  v_signed := private.velora_verified_paystack_event(p_raw_body, p_signature);
+  if v_signed is null then
+    raise insufficient_privilege using message = 'Invalid or expired Paystack webhook signature, or no active signing secret is configured';
+  end if;
+
+  v_event := v_signed -> 'event';
+  if v_event ->> 'event' is distinct from 'charge.success' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  v_data := v_event -> 'data';
+  if v_data ->> 'domain' is distinct from 'live' then
+    return jsonb_build_object('received', true, 'ignored', true, 'reason', 'non_live_domain');
+  end if;
+
+  v_reference := v_data ->> 'reference';
+  if v_reference is null or v_reference !~ '^VELORA-[A-F0-9]{32}$' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  select * into v_order
+  from public.store_orders o
+  where o.paystack_reference = v_reference
+  for update;
+
+  if not found then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  if not private.velora_paystack_event_matches_order(v_event, v_order) then
+    raise exception 'Signed Paystack event does not match the pending store order';
+  end if;
+
+  if v_order.status not in ('pending','failed','paid') then
+    raise exception 'Store order is not eligible for payment reconciliation';
+  end if;
+
+  v_paid_at := coalesce(nullif(v_data ->> 'paid_at', '')::timestamptz, now());
+  v_amount_major := v_order.amount_kobo::numeric / 100.0;
+  v_evidence := jsonb_build_object(
+    'provider', 'Paystack',
+    'verification', 'signed_webhook',
+    'paystack_domain', 'live',
+    'transaction_id', v_data ->> 'id',
+    'amount_minor', v_order.amount_kobo,
+    'amount_major', v_amount_major,
+    'currency', v_order.currency_code,
+    'channel', v_data ->> 'channel',
+    'paid_at', v_paid_at,
+    'signature_key_id', v_signed ->> 'key_id',
+    'signature_timestamp', v_signed ->> 'timestamp',
+    'webhook_body_sha256', encode(extensions.digest(convert_to(p_raw_body, 'UTF8'), 'sha256'), 'hex')
+  )::text;
+
+  perform set_config('velora.paystack.raw_body', p_raw_body, true);
+  perform set_config('velora.paystack.signature', p_signature, true);
+
+  if v_order.status <> 'paid' then
+    update public.store_orders
+       set status = 'paid',
+           paid_at = v_paid_at,
+           updated_at = now()
+     where id = v_order.id;
+  end if;
+
+  insert into public.global_revenue_ledger as existing(
+    organization_id, created_by, store_order_id, entry_type, title,
+    amount, currency_code, status, event_date, payment_reference,
+    evidence_notes, verified_at, verified_by, updated_at
+  ) values (
+    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,
+    v_order.user_id,
+    v_order.id,
+    'receipt',
+    'Velora Store order payment',
+    v_amount_major,
+    v_order.currency_code,
+    'verified',
+    v_paid_at::date,
+    v_order.paystack_reference,
+    v_evidence,
+    now(),
+    null,
+    now()
+  )
+  on conflict (organization_id, store_order_id) do update
+    set title = excluded.title,
+        status = 'verified',
+        amount = excluded.amount,
+        currency_code = excluded.currency_code,
+        event_date = excluded.event_date,
+        payment_reference = excluded.payment_reference,
+        evidence_notes = excluded.evidence_notes,
+        verified_at = now(),
+        verified_by = null,
+        updated_at = now()
+    where existing.entry_type = 'receipt'
+      and existing.status = 'reported'
+      and existing.created_by = excluded.created_by
+      and existing.amount = excluded.amount
+      and existing.currency_code = excluded.currency_code
+      and existing.payment_reference = excluded.payment_reference;
+
+  select * into v_receipt
+  from public.global_revenue_ledger r
+  where r.organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    and r.store_order_id = v_order.id
+  for share;
+
+  if not found
+     or v_receipt.entry_type <> 'receipt'
+     or v_receipt.status <> 'verified'
+     or v_receipt.created_by is distinct from v_order.user_id
+     or v_receipt.amount is distinct from v_amount_major
+     or v_receipt.currency_code is distinct from v_order.currency_code
+     or v_receipt.payment_reference is distinct from v_order.paystack_reference
+     or (v_receipt.evidence_notes::jsonb ->> 'transaction_id') is distinct from (v_data ->> 'id') then
+    raise exception 'Paystack order and verified revenue receipt could not be reconciled atomically';
+  end if;
+
+  select p.product_type into v_product_type
+  from public.store_products p
+  where p.id = v_order.product_id;
+
+  insert into public.store_order_fulfilments(
+    order_id, user_id, fulfilment_type, delivery_status, delivery_summary, updated_at
+  ) values (
+    v_order.id,
+    v_order.user_id,
+    case when v_product_type = 'digital' then 'digital' else 'service' end,
+    'not_started',
+    'Payment confirmed by a database-verified signed Paystack webhook. Awaiting manual fulfilment.',
+    now()
+  )
+  on conflict (order_id) do nothing;
+
+  return jsonb_build_object(
+    'received', true,
+    'paid', true,
+    'reference', v_reference,
+    'order_id', v_order.id,
+    'user_id', v_order.user_id,
+    'product_type', v_product_type,
+    'paid_at', v_paid_at,
+    'duplicate', (v_order.status = 'paid')
+  );
+end;
+$function$;
+
+revoke all on function public.velora_process_paystack_webhook(text,text)
+  from public, anon, authenticated;
+grant execute on function public.velora_process_paystack_webhook(text,text)
+  to service_role;
+
+revoke all on function private.velora_constant_time_bytea_equal(bytea,bytea)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_verified_paystack_event(text,text)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_paystack_event_matches_order(jsonb,public.store_orders)
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_store_order_payment_transition()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_global_revenue_verification()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_verified_revenue_delete()
+  from public, anon, authenticated, service_role;
+
+commit;
+
+     and coalesce(v_evidence ->> 'webhook_body_sha256','') ~ '^[0-9a-f]{64}  p_raw_body text,
+  p_signature text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_signed jsonb;
+  v_event jsonb;
+  v_data jsonb;
+  v_order public.store_orders%rowtype;
+  v_product_type text;
+  v_reference text;
+  v_paid_at timestamptz;
+  v_amount_major numeric(18,2);
+  v_evidence text;
+  v_receipt public.global_revenue_ledger%rowtype;
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise insufficient_privilege using message = 'Service role required';
+  end if;
+
+  if not exists (
+    select 1 from private.velora_paystack_webhook_secrets s where s.active = true
+  ) then
+    raise exception 'Paystack webhook signing secret is not configured';
+  end if;
+
+  v_signed := private.velora_verified_paystack_event(p_raw_body, p_signature);
+  if v_signed is null then
+    raise insufficient_privilege using message = 'Invalid or expired Paystack webhook signature, or no active signing secret is configured';
+  end if;
+
+  v_event := v_signed -> 'event';
+  if v_event ->> 'event' is distinct from 'charge.success' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  v_data := v_event -> 'data';
+  if v_data ->> 'domain' is distinct from 'live' then
+    return jsonb_build_object('received', true, 'ignored', true, 'reason', 'non_live_domain');
+  end if;
+
+  v_reference := v_data ->> 'reference';
+  if v_reference is null or v_reference !~ '^VELORA-[A-F0-9]{32}$' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  select * into v_order
+  from public.store_orders o
+  where o.paystack_reference = v_reference
+  for update;
+
+  if not found then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  if not private.velora_paystack_event_matches_order(v_event, v_order) then
+    raise exception 'Signed Paystack event does not match the pending store order';
+  end if;
+
+  if v_order.status not in ('pending','failed','paid') then
+    raise exception 'Store order is not eligible for payment reconciliation';
+  end if;
+
+  v_paid_at := coalesce(nullif(v_data ->> 'paid_at', '')::timestamptz, now());
+  v_amount_major := v_order.amount_kobo::numeric / 100.0;
+  v_evidence := jsonb_build_object(
+    'provider', 'Paystack',
+    'verification', 'signed_webhook',
+    'paystack_domain', 'live',
+    'transaction_id', v_data ->> 'id',
+    'amount_minor', v_order.amount_kobo,
+    'amount_major', v_amount_major,
+    'currency', v_order.currency_code,
+    'channel', v_data ->> 'channel',
+    'paid_at', v_paid_at,
+    'signature_key_id', v_signed ->> 'key_id',
+    'signature_timestamp', v_signed ->> 'timestamp',
+    'webhook_body_sha256', encode(extensions.digest(convert_to(p_raw_body, 'UTF8'), 'sha256'), 'hex')
+  )::text;
+
+  perform set_config('velora.paystack.raw_body', p_raw_body, true);
+  perform set_config('velora.paystack.signature', p_signature, true);
+
+  if v_order.status <> 'paid' then
+    update public.store_orders
+       set status = 'paid',
+           paid_at = v_paid_at,
+           updated_at = now()
+     where id = v_order.id;
+  end if;
+
+  insert into public.global_revenue_ledger as existing(
+    organization_id, created_by, store_order_id, entry_type, title,
+    amount, currency_code, status, event_date, payment_reference,
+    evidence_notes, verified_at, verified_by, updated_at
+  ) values (
+    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,
+    v_order.user_id,
+    v_order.id,
+    'receipt',
+    'Velora Store order payment',
+    v_amount_major,
+    v_order.currency_code,
+    'verified',
+    v_paid_at::date,
+    v_order.paystack_reference,
+    v_evidence,
+    now(),
+    null,
+    now()
+  )
+  on conflict (organization_id, store_order_id) do update
+    set title = excluded.title,
+        status = 'verified',
+        amount = excluded.amount,
+        currency_code = excluded.currency_code,
+        event_date = excluded.event_date,
+        payment_reference = excluded.payment_reference,
+        evidence_notes = excluded.evidence_notes,
+        verified_at = now(),
+        verified_by = null,
+        updated_at = now()
+    where existing.entry_type = 'receipt'
+      and existing.status = 'reported'
+      and existing.created_by = excluded.created_by
+      and existing.amount = excluded.amount
+      and existing.currency_code = excluded.currency_code
+      and existing.payment_reference = excluded.payment_reference;
+
+  select * into v_receipt
+  from public.global_revenue_ledger r
+  where r.organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    and r.store_order_id = v_order.id
+  for share;
+
+  if not found
+     or v_receipt.entry_type <> 'receipt'
+     or v_receipt.status <> 'verified'
+     or v_receipt.created_by is distinct from v_order.user_id
+     or v_receipt.amount is distinct from v_amount_major
+     or v_receipt.currency_code is distinct from v_order.currency_code
+     or v_receipt.payment_reference is distinct from v_order.paystack_reference
+     or (v_receipt.evidence_notes::jsonb ->> 'transaction_id') is distinct from (v_data ->> 'id') then
+    raise exception 'Paystack order and verified revenue receipt could not be reconciled atomically';
+  end if;
+
+  select p.product_type into v_product_type
+  from public.store_products p
+  where p.id = v_order.product_id;
+
+  insert into public.store_order_fulfilments(
+    order_id, user_id, fulfilment_type, delivery_status, delivery_summary, updated_at
+  ) values (
+    v_order.id,
+    v_order.user_id,
+    case when v_product_type = 'digital' then 'digital' else 'service' end,
+    'not_started',
+    'Payment confirmed by a database-verified signed Paystack webhook. Awaiting manual fulfilment.',
+    now()
+  )
+  on conflict (order_id) do nothing;
+
+  return jsonb_build_object(
+    'received', true,
+    'paid', true,
+    'reference', v_reference,
+    'order_id', v_order.id,
+    'user_id', v_order.user_id,
+    'product_type', v_product_type,
+    'paid_at', v_paid_at,
+    'duplicate', (v_order.status = 'paid')
+  );
+end;
+$function$;
+
+revoke all on function public.velora_process_paystack_webhook(text,text)
+  from public, anon, authenticated;
+grant execute on function public.velora_process_paystack_webhook(text,text)
+  to service_role;
+
+revoke all on function private.velora_constant_time_bytea_equal(bytea,bytea)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_verified_paystack_event(text,text)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_paystack_event_matches_order(jsonb,public.store_orders)
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_store_order_payment_transition()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_global_revenue_verification()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_verified_revenue_delete()
+  from public, anon, authenticated, service_role;
+
+commit;
+;
+end;
+$function$;
+
+create or replace function public.velora_get_customer_order_status(p_reference text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_order public.store_orders%rowtype;
+  v_has_signed_receipt boolean := false;
+begin
+  if auth.uid() is null then
+    raise insufficient_privilege using message = 'Sign in to check your order';
+  end if;
+
+  if p_reference is null or p_reference !~ '^VELORA-[A-F0-9]{32}  p_raw_body text,
+  p_signature text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_signed jsonb;
+  v_event jsonb;
+  v_data jsonb;
+  v_order public.store_orders%rowtype;
+  v_product_type text;
+  v_reference text;
+  v_paid_at timestamptz;
+  v_amount_major numeric(18,2);
+  v_evidence text;
+  v_receipt public.global_revenue_ledger%rowtype;
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise insufficient_privilege using message = 'Service role required';
+  end if;
+
+  if not exists (
+    select 1 from private.velora_paystack_webhook_secrets s where s.active = true
+  ) then
+    raise exception 'Paystack webhook signing secret is not configured';
+  end if;
+
+  v_signed := private.velora_verified_paystack_event(p_raw_body, p_signature);
+  if v_signed is null then
+    raise insufficient_privilege using message = 'Invalid or expired Paystack webhook signature, or no active signing secret is configured';
+  end if;
+
+  v_event := v_signed -> 'event';
+  if v_event ->> 'event' is distinct from 'charge.success' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  v_data := v_event -> 'data';
+  if v_data ->> 'domain' is distinct from 'live' then
+    return jsonb_build_object('received', true, 'ignored', true, 'reason', 'non_live_domain');
+  end if;
+
+  v_reference := v_data ->> 'reference';
+  if v_reference is null or v_reference !~ '^VELORA-[A-F0-9]{32}$' then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  select * into v_order
+  from public.store_orders o
+  where o.paystack_reference = v_reference
+  for update;
+
+  if not found then
+    return jsonb_build_object('received', true, 'ignored', true);
+  end if;
+
+  if not private.velora_paystack_event_matches_order(v_event, v_order) then
+    raise exception 'Signed Paystack event does not match the pending store order';
+  end if;
+
+  if v_order.status not in ('pending','failed','paid') then
+    raise exception 'Store order is not eligible for payment reconciliation';
+  end if;
+
+  v_paid_at := coalesce(nullif(v_data ->> 'paid_at', '')::timestamptz, now());
+  v_amount_major := v_order.amount_kobo::numeric / 100.0;
+  v_evidence := jsonb_build_object(
+    'provider', 'Paystack',
+    'verification', 'signed_webhook',
+    'paystack_domain', 'live',
+    'transaction_id', v_data ->> 'id',
+    'amount_minor', v_order.amount_kobo,
+    'amount_major', v_amount_major,
+    'currency', v_order.currency_code,
+    'channel', v_data ->> 'channel',
+    'paid_at', v_paid_at,
+    'signature_key_id', v_signed ->> 'key_id',
+    'signature_timestamp', v_signed ->> 'timestamp',
+    'webhook_body_sha256', encode(extensions.digest(convert_to(p_raw_body, 'UTF8'), 'sha256'), 'hex')
+  )::text;
+
+  perform set_config('velora.paystack.raw_body', p_raw_body, true);
+  perform set_config('velora.paystack.signature', p_signature, true);
+
+  if v_order.status <> 'paid' then
+    update public.store_orders
+       set status = 'paid',
+           paid_at = v_paid_at,
+           updated_at = now()
+     where id = v_order.id;
+  end if;
+
+  insert into public.global_revenue_ledger as existing(
+    organization_id, created_by, store_order_id, entry_type, title,
+    amount, currency_code, status, event_date, payment_reference,
+    evidence_notes, verified_at, verified_by, updated_at
+  ) values (
+    'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,
+    v_order.user_id,
+    v_order.id,
+    'receipt',
+    'Velora Store order payment',
+    v_amount_major,
+    v_order.currency_code,
+    'verified',
+    v_paid_at::date,
+    v_order.paystack_reference,
+    v_evidence,
+    now(),
+    null,
+    now()
+  )
+  on conflict (organization_id, store_order_id) do update
+    set title = excluded.title,
+        status = 'verified',
+        amount = excluded.amount,
+        currency_code = excluded.currency_code,
+        event_date = excluded.event_date,
+        payment_reference = excluded.payment_reference,
+        evidence_notes = excluded.evidence_notes,
+        verified_at = now(),
+        verified_by = null,
+        updated_at = now()
+    where existing.entry_type = 'receipt'
+      and existing.status = 'reported'
+      and existing.created_by = excluded.created_by
+      and existing.amount = excluded.amount
+      and existing.currency_code = excluded.currency_code
+      and existing.payment_reference = excluded.payment_reference;
+
+  select * into v_receipt
+  from public.global_revenue_ledger r
+  where r.organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+    and r.store_order_id = v_order.id
+  for share;
+
+  if not found
+     or v_receipt.entry_type <> 'receipt'
+     or v_receipt.status <> 'verified'
+     or v_receipt.created_by is distinct from v_order.user_id
+     or v_receipt.amount is distinct from v_amount_major
+     or v_receipt.currency_code is distinct from v_order.currency_code
+     or v_receipt.payment_reference is distinct from v_order.paystack_reference
+     or (v_receipt.evidence_notes::jsonb ->> 'transaction_id') is distinct from (v_data ->> 'id') then
+    raise exception 'Paystack order and verified revenue receipt could not be reconciled atomically';
+  end if;
+
+  select p.product_type into v_product_type
+  from public.store_products p
+  where p.id = v_order.product_id;
+
+  insert into public.store_order_fulfilments(
+    order_id, user_id, fulfilment_type, delivery_status, delivery_summary, updated_at
+  ) values (
+    v_order.id,
+    v_order.user_id,
+    case when v_product_type = 'digital' then 'digital' else 'service' end,
+    'not_started',
+    'Payment confirmed by a database-verified signed Paystack webhook. Awaiting manual fulfilment.',
+    now()
+  )
+  on conflict (order_id) do nothing;
+
+  return jsonb_build_object(
+    'received', true,
+    'paid', true,
+    'reference', v_reference,
+    'order_id', v_order.id,
+    'user_id', v_order.user_id,
+    'product_type', v_product_type,
+    'paid_at', v_paid_at,
+    'duplicate', (v_order.status = 'paid')
+  );
+end;
+$function$;
+
+revoke all on function public.velora_process_paystack_webhook(text,text)
+  from public, anon, authenticated;
+grant execute on function public.velora_process_paystack_webhook(text,text)
+  to service_role;
+
+revoke all on function private.velora_constant_time_bytea_equal(bytea,bytea)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_verified_paystack_event(text,text)
+  from public, anon, authenticated, service_role;
+revoke all on function private.velora_paystack_event_matches_order(jsonb,public.store_orders)
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_store_order_payment_transition()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_global_revenue_verification()
+  from public, anon, authenticated, service_role;
+revoke all on function public.guard_verified_revenue_delete()
+  from public, anon, authenticated, service_role;
+
+commit;
+ then
+    return jsonb_build_object('found', false);
+  end if;
+
+  select * into v_order
+  from public.store_orders o
+  where o.paystack_reference = p_reference
+    and o.user_id = auth.uid();
+
+  if not found then
+    return jsonb_build_object('found', false);
+  end if;
+
+  select exists (
+    select 1
+    from public.global_revenue_ledger r
+    where r.organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
+      and r.store_order_id = v_order.id
+      and r.entry_type = 'receipt'
+      and r.status = 'verified'
+      and r.created_by = v_order.user_id
+      and r.amount = (v_order.amount_kobo::numeric / 100.0)
+      and r.currency_code = v_order.currency_code
+      and r.payment_reference = v_order.paystack_reference
+      and private.velora_receipt_has_signed_paystack_proof(r.evidence_notes)
+  ) into v_has_signed_receipt;
+
+  if v_order.status = 'paid' and v_has_signed_receipt then
+    return jsonb_build_object(
+      'found', true,
+      'paid', true,
+      'status', 'paid',
+      'reference', v_order.paystack_reference,
+      'paid_at', v_order.paid_at
+    );
+  elsif v_order.status = 'paid' then
+    return jsonb_build_object(
+      'found', true,
+      'paid', false,
+      'status', 'reconciliation_pending',
+      'reference', v_order.paystack_reference
+    );
+  end if;
+
+  return jsonb_build_object(
+    'found', true,
+    'paid', false,
+    'status', v_order.status,
+    'reference', v_order.paystack_reference
+  );
+end;
+$function$;
+
+revoke all on function private.velora_receipt_has_signed_paystack_proof(text)
+  from public, anon, authenticated, service_role;
+revoke all on function public.velora_get_customer_order_status(text)
+  from public, anon, service_role;
+grant execute on function public.velora_get_customer_order_status(text)
+  to authenticated;
 
 create or replace function public.velora_process_paystack_webhook(
   p_raw_body text,
