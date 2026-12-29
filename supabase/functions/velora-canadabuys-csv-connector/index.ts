@@ -202,7 +202,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     const completedAt=new Date().toISOString();
     const metadata={records_parsed:parsed.records.length,open_rows:open.length,records_inserted:inserted,
       existing_records:existing.length,matched_records:reconciliation.matches.length,updated_records:updated,
-      verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
+      verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,inconclusive_records:reconciliation.inconclusive,
       title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,current_status_reconciliation_performed:true,
       external_fetch_count:1,source_rights_preflight:true,source_action_verified:true,licence:LICENCE};
     const {error:intakeUpdateError}=await db.from("velora_global_source_intake").update({
@@ -226,7 +226,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
     return json({ok:true,dry_run:false,external_fetch_performed:true,external_fetch_count:1,outcome:"connected",
       http_status:dataset.status,bytes:dataset.bytes,records_parsed:parsed.records.length,open_rows:open.length,
       records_inserted:inserted,matched_records:reconciliation.matches.length,updated_records:updated,
-      verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,
+      verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,inconclusive_records:reconciliation.inconclusive,
       title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,next_check_at:claim.nextCheckAt,
       licence:LICENCE,note:"One official CSV download performed both import and current-status reconciliation. Supplier eligibility and bidding permission were not verified."});
   } catch(error) {
