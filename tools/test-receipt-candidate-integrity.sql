@@ -21,6 +21,16 @@ CREATE TABLE public.job_applications(
  submitted_at timestamptz,submission_reference text,submission_evidence_url text,
  execution_state text,execution_last_report jsonb,execution_last_error text,updated_at timestamptz
 );
+
+CREATE TABLE public.velora_application_portal_handoffs(
+ id uuid PRIMARY KEY,application_id uuid NOT NULL,organization_id uuid NOT NULL,
+ initiated_by uuid NOT NULL,state text NOT NULL,completed_at timestamptz,
+ evidence jsonb,updated_at timestamptz
+);
+CREATE TABLE public.velora_action_audit(
+ organization_id uuid,action_request_id uuid,actor_id uuid,event_type text,details jsonb
+);
+
 CREATE TABLE public.velora_submission_cases(
  id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
  application_type text NOT NULL,execution_job_id uuid,execution_report jsonb,execution_error text,
@@ -33,13 +43,23 @@ CREATE TABLE public.automation_job_events(
  organization_id uuid,job_id uuid,actor_id uuid,event_type text,message text,details jsonb
 );
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.organization_members,public.automation_jobs,
- public.job_applications,public.velora_submission_cases,public.automation_job_events TO authenticated;
+ public.job_applications,public.velora_submission_cases,public.automation_job_events,
+ public.velora_application_portal_handoffs,public.velora_action_audit TO authenticated;
 
 INSERT INTO public.organization_members VALUES
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001');
 INSERT INTO public.job_applications(id,organization_id,created_by,status,execution_state)
 VALUES('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
 '20000000-0000-0000-0000-000000000001','Ready for review','ready');
+
+INSERT INTO public.velora_application_portal_handoffs
+(id,application_id,organization_id,initiated_by,state,evidence)
+VALUES
+('90000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001',
+ '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','opened','{}'),
+('90000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000001',
+ '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','cancelled','{}');
+
 INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,execution_job_id)
 VALUES('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
 '20000000-0000-0000-0000-000000000001','human_checkpoint','job',
@@ -181,6 +201,71 @@ BEGIN
   END IF;
 END
 $handoff_success$;
+
+
+-- Legacy portal-confirmation RPC remains functional through a narrowly scoped
+-- SECURITY DEFINER path, while direct authenticated evidence writes stay blocked.
+DO $legacy_handoff_denial$
+BEGIN
+  BEGIN
+    PERFORM public.velora_confirm_portal_submission(
+      '30000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000001',
+      'not-owner','https://portal.example/not-owner'
+    );
+    RAISE EXCEPTION 'non-owner confirmed another user application';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.velora_confirm_portal_submission(
+      '30000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000002',
+      'inactive-handoff','https://portal.example/inactive'
+    );
+    RAISE EXCEPTION 'inactive portal handoff was accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END
+$legacy_handoff_denial$;
+DO $legacy_handoff_success$
+DECLARE result jsonb; handoff_state text; app_status text; provider_verified text;
+BEGIN
+  result:=public.velora_confirm_portal_submission(
+    '30000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000001',
+    'portal-ref-789','https://portal.example/receipt'
+  );
+  IF result->>'status'<>'Submitted' OR result->>'idempotent'<>'false' THEN
+    RAISE EXCEPTION 'creator portal confirmation failed: %',result;
+  END IF;
+  SELECT state,evidence->>'provider_delivery_independently_verified'
+    INTO handoff_state,provider_verified
+    FROM public.velora_application_portal_handoffs
+    WHERE id='90000000-0000-0000-0000-000000000001';
+  SELECT status INTO app_status FROM public.job_applications
+    WHERE id='30000000-0000-0000-0000-000000000001';
+  IF handoff_state<>'completed' OR app_status<>'Submitted' OR provider_verified<>'false' THEN
+    RAISE EXCEPTION 'portal handoff did not preserve human-attested, unverified state';
+  END IF;
+  result:=public.velora_confirm_portal_submission(
+    '30000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000001',
+    'portal-ref-789','https://portal.example/receipt'
+  );
+  IF result->>'idempotent'<>'true' THEN RAISE EXCEPTION 'identical portal confirmation was not idempotent'; END IF;
+END
+$legacy_handoff_success$;
+DO $legacy_direct_write_denial$
+BEGIN
+  BEGIN
+    UPDATE public.job_applications SET submission_reference='direct-forgery'
+    WHERE id='30000000-0000-0000-0000-000000000001';
+    RAISE EXCEPTION 'direct authenticated evidence update unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF (SELECT submission_reference FROM public.job_applications
+      WHERE id='30000000-0000-0000-0000-000000000001')<>'portal-ref-789' THEN
+    RAISE EXCEPTION 'direct authenticated update changed portal evidence';
+  END IF;
+END
+$legacy_direct_write_denial$;
+
 
 -- Seed a legitimately submitted job-application row as the database owner,
 -- then prove authenticated callers cannot replace its receipt evidence.
