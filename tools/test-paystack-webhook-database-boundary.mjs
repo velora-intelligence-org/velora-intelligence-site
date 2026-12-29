@@ -78,7 +78,7 @@ test("modern Paystack-Signature is the only accepted isolated HMAC format", () =
 test("only verified database authority can mark orders paid or verify provider receipts", () => {
   assert.match(migration, /CREATE TRIGGER guard_store_order_paid_transition/);
   assert.match(migration, /Only the trusted Paystack verifier can mark a store order paid/);
-  assert.match(migration, /Paid order payment identity is immutable outside the trusted Paystack verifier/);
+  assert.match(migration, /Store order payment identity is immutable outside the trusted Paystack verifier/);
   assert.match(migration, /IF current_user<>'velora_paystack_verifier'[\\s\\S]*?NEW\\.amount_kobo IS DISTINCT FROM OLD\\.amount_kobo/);
   assert.doesNotMatch(migration, /IF OLD\\.status='paid'[\\s\\S]*?NEW\\.amount_kobo IS DISTINCT FROM OLD\\.amount_kobo/,
     "payment identity must be immutable before as well as after the paid transition");
