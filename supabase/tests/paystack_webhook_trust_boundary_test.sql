@@ -358,6 +358,26 @@ INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,cu
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
         'buyer@example.com',250000,'NGN','VELORA-33333333333333333333333333333333','pending')
 RETURNING id AS blocked_order_id \gset
+
+-- Pending order identity is immutable too; a service-role caller cannot swap the
+-- amount/reference/customer/product before a genuine provider webhook arrives.
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+DO $pending_identity$
+BEGIN
+  BEGIN
+    UPDATE public.store_orders SET amount_kobo=1
+    WHERE id=:'blocked_order_id';
+    RAISE EXCEPTION 'pending order payment identity unexpectedly mutable';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='pending order payment identity unexpectedly mutable' THEN RAISE; END IF;
+  END;
+END
+$pending_identity$;
+RESET ROLE;
+RESET request.jwt.claim.role;
+SELECT 1 / ((SELECT amount_kobo=250000 AND status='pending' FROM public.store_orders WHERE id=:'blocked_order_id')::int);
+
 WITH p AS (
   SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
     'id',987650003,'status','success','domain','live',
