@@ -45,7 +45,7 @@ Deno.serve(async (req: Request) => {
       admin.from("global_sales_prospects").select("id,company_name,website,source_url,verification_status,lead_status,notes,created_at").eq("organization_id", ORG_ID).eq("prospect_type", "partner").order("created_at", { ascending: false }).limit(100),
       admin.from("global_sales_prospects").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
       admin.from("commercial_deals").select("id", { count: "exact", head: true }).eq("organization_id", ORG_ID),
-      userClient.rpc("velora_list_verified_revenue_receipts"),
+      userClient.rpc("velora_list_verified_revenue_receipts", { p_organization_id: ORG_ID }),
     ]);
     if (partners.error || prospects.error || deals.error || receipts.error) return reply(500, { error: "Could not load revenue dashboard.", detail: [partners.error, prospects.error, deals.error, receipts.error].find(Boolean)?.message });
     return reply(200, {
@@ -124,6 +124,7 @@ Deno.serve(async (req: Request) => {
     const validDate = (value: string) => { if (!value) return true; if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const parsed = new Date(value + "T00:00:00.000Z"); return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; };
     if (!validDate(eventDate) || !validDate(dueDate)) return reply(400, { error: "Event and due dates must be valid YYYY-MM-DD dates." });
     const { data, error } = await userClient.rpc("velora_record_manual_revenue", {
+      p_organization_id: ORG_ID,
       p_entry_type: type,
       p_title: title,
       p_amount: amount,
