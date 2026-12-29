@@ -16,5 +16,13 @@ COMMENT ON FUNCTION public.record_sector_source_run(
 comment on table public.sector_source_runs is
   'Operational importer telemetry only. A run status or caller-supplied result summary is not provider authorization, evidence that an opportunity is currently open, or an applicant-side submission receipt.';
 
-comment on table public.global_discovery_run_history is
-  'Mirrored operational discovery telemetry only. Do not use run success as provider permission or as proof that any individual opportunity is currently open or eligible.';
+do $history_telemetry_comment$
+begin
+  if to_regclass('public.global_discovery_run_history') is not null then
+    execute $comment$
+      comment on table public.global_discovery_run_history is
+        'Mirrored operational discovery telemetry only. Do not use run success as provider permission or as proof that any individual opportunity is currently open or eligible.'
+    $comment$;
+  end if;
+end
+$history_telemetry_comment$;
