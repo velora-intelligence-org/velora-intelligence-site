@@ -50,6 +50,7 @@ const proposalRlsOptimizationMigration = read("supabase/migrations/2026122315200
 const applicationCommand = read("application-command-centre.html");
 const workerSource = read("supabase/functions/velora-task-worker/index.ts");
 const scheduledPreparer = read("supabase/functions/velora-scheduled-application-preparer/index.ts");
+const grantsGovDetailEnrichment = read("supabase/functions/velora-grantsgov-detail-enrichment/index.ts");
 const preparationGateMigration = read("supabase/migrations/20261224124000_application_preparation_enablement_rpc.sql");
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
@@ -450,6 +451,19 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /set search_path to ''/i);
   assert.match(preparationGateMigration, /revoke all on function public\.velora_application_preparation_is_enabled\(\) from public, anon, authenticated/i);
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
+});
+
+check("Grants.gov detail enrichment requires exact enabled, open-data, healthy registry authorization before run creation and publisher detail requests", () => {
+  const lookup = grantsGovDetailEnrichment.indexOf('.select("id,enabled,rights_status,health_status")');
+  const guard = grantsGovDetailEnrichment.indexOf('if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy")');
+  const runInsert = grantsGovDetailEnrichment.indexOf('db.from("sector_source_runs").insert');
+  const detailRequest = grantsGovDetailEnrichment.indexOf('const detail = await fetchDetail(id)');
+  assert.match(grantsGovDetailEnrichment, /const SOURCE_URL = "https:\/\/api\.grants\.gov\/v1\/api\/search2"/);
+  assert.ok(lookup >= 0 && guard > lookup, "detail worker must read the exact source authorization fields before its fail-closed guard");
+  assert.ok(runInsert > guard, "blocked attempts must not create a running source-run row");
+  assert.ok(detailRequest > guard, "publisher detail requests must occur only after authorization");
+  assert.doesNotMatch(grantsGovDetailEnrichment, /from\("sector_source_registry"\)\.upsert\(/, "detail worker must not create or self-authorize registry rows");
+  assert.doesNotMatch(grantsGovDetailEnrichment, /enabled:\s*true|rights_status:\s*"open_data"/, "detail worker must not grant source permissions");
 });
 
 console.log("Velora source contract checks passed: " + checks.length);

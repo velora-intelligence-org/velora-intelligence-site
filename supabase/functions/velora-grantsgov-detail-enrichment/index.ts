@@ -2,6 +2,7 @@ import { withSupabase } from "npm:@supabase/server@1";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE = "Grants.gov Applicant Search API";
+const SOURCE_URL = "https://api.grants.gov/v1/api/search2";
 const DETAIL_API = "https://api.grants.gov/v1/api/fetchOpportunity";
 const DETAIL_MARKER = "GRANTSGOV_DETAIL_CAPTURED";
 
@@ -92,15 +93,24 @@ export default {
     let runId: string | null = null;
     try {
       const { data: registry, error: registryError } = await db.from("sector_source_registry")
-        .select("id")
+        .select("id,enabled,rights_status,health_status")
         .eq("organization_id", ORG_ID)
         .eq("source_name", SOURCE)
+        .eq("source_url", SOURCE_URL)
         .maybeSingle();
       if (registryError) throw registryError;
+      if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy") {
+        return Response.json({
+          ok: false,
+          importer: "Grants.gov detail enrichment",
+          blocked: true,
+          reason: "Source is not explicitly enabled, rights-approved and healthy in the source registry. No publisher request was made."
+        }, { status: 409 });
+      }
 
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
         organization_id: ORG_ID,
-        source_registry_id: registry?.id ?? null,
+        source_registry_id: registry.id,
         source_name: SOURCE,
         importer_key: "grantsgov-details",
         trigger_type: "scheduled",
