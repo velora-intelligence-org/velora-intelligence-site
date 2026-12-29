@@ -10,3 +10,11 @@ COMMENT ON FUNCTION public.record_sector_source_run(
   uuid,text,text,text,text,text,integer,integer,integer,integer,integer,integer,text,jsonb,timestamptz,timestamptz
 ) IS
 'Disabled for API roles: authenticated callers cannot assert importer execution, status, or counts. Existing server-side importers retain direct service_role table writes. Those writes still share a broad credential and are not independently attested by importer identity; do not interpret their rows as cryptographic proof of execution.';
+
+
+-- Source-run rows are operational telemetry, not provider permission or current-status evidence.
+comment on table public.sector_source_runs is
+  'Operational importer telemetry only. A run status or caller-supplied result summary is not provider authorization, evidence that an opportunity is currently open, or an applicant-side submission receipt.';
+
+comment on table public.global_discovery_run_history is
+  'Mirrored operational discovery telemetry only. Do not use run success as provider permission or as proof that any individual opportunity is currently open or eligible.';
