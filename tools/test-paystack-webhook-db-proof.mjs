@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const webhook = read("../supabase/functions/paystack-webhook/index.ts");
 const verify = read("../supabase/functions/paystack-verify/index.ts");
 const admin = read("../supabase/functions/store-admin-ops/index.ts");
-const migration = read("../supabase/migrations/20261229133000_paystack_signed_webhook_atomic_receipts.sql");
+const migration = read("../supabase/migrations/20261229133000_paystack_signed_webhook_atomic_receipts.sql") + read("../supabase/migrations/20261229140000_paystack_customer_status_and_legacy_guard.sql");
 const settings = read("../paystack-webhook-settings.html");
 const revenuePage = read("../global-revenue-intelligence-commission-reconciliation-engine.html");
 
