@@ -113,12 +113,17 @@ INSERT INTO public.global_revenue_ledger(
    'https://payments.example.test/duplicate-a',now(),NULL),
   ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
    'receipt','Duplicate reference B',15,'NGN','verified',current_date,'PAY-DUPLICATE',
-   'https://payments.example.test/duplicate-b',now(),NULL);
+   'https://payments.example.test/duplicate-b',now(),NULL),
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   'receipt','Duplicate reference C normalized',16,'NGN','verified',current_date,' pay-duplicate ',
+   'https://payments.example.test/duplicate-c',now(),NULL);
 SET ROLE authenticated;
 
-SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7'))=1)::int;
+SELECT set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
 SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222'))=1)::int;
 SELECT 1 / ((public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222')->0->>'payment_reference')='PAY-B-VERIFIED')::int;
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7'))=1)::int;
 SELECT 1 / ((public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7')->0->>'payment_reference')='PAY-VERIFIED')::int;
 
 DO $dashboard_non_owner_denied$
@@ -182,7 +187,7 @@ END
 $receipt_denied$;
 RESET ROLE;
 
-SELECT 1 / ((SELECT count(*)=13 FROM public.global_revenue_ledger)::int);
+SELECT 1 / ((SELECT count(*)=14 FROM public.global_revenue_ledger)::int);
 SELECT 1 / ((SELECT count(*)=4 AND bool_and(payment_reference IS NULL AND evidence_url IS NULL AND verified_at IS NULL AND verified_by IS NULL AND store_order_id IS NULL) FROM public.global_revenue_ledger WHERE entry_type<>'receipt')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='expected_commission' AND status='forecast')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='commission_agreement' AND status='agreed')::int);
