@@ -23,14 +23,14 @@ BEGIN
 
   SELECT * INTO v_registry
   FROM public.sector_source_registry
-  WHERE id = '75a7b8e4-9d39-49c9-8b52-6e4c38f6d9e2'::uuid
+  WHERE id = '75a7b4ff-53bd-4820-972e-5887099f6e3b'::uuid
     AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
     AND source_name = 'CanadaBuys federal tender opportunities';
 
   IF NOT FOUND
      OR v_registry.enabled IS NOT TRUE
      OR v_registry.rights_status <> 'open_data'
-     OR v_registry.access_mode <> 'public_csv'
+     OR v_registry.access_mode <> 'public_no_key'
      OR v_registry.source_url NOT ILIKE 'https://canadabuys.canada.ca/%'
      OR v_registry.terms_url NOT ILIKE '%6abd20d4-7a1c-4b38-baa2-9525d0bb2fd2%' THEN
     RAISE EXCEPTION 'CanadaBuys field-scope registry precondition failed; no permissions were changed.';
@@ -62,7 +62,7 @@ SET permitted_fields = ARRAY(
     ),
     refresh_interval_minutes = 1440,
     notes = coalesce(notes,'') || E'\n\nCanadaBuys CSV field scope: reference_number, solicitation_number, tender_status and procurement_category are included for official notice matching and current-status reconciliation under the Open Government Licence – Canada. Only public notice metadata is stored; free-text tender descriptions and personal contact details are excluded. One daily CSV fetch performs import and reconciliation; the separate reconciliation fetch remains disabled.'
-WHERE id = '75a7b8e4-9d39-49c9-8b52-6e4c38f6d9e2'::uuid
+WHERE id = '75a7b4ff-53bd-4820-972e-5887099f6e3b'::uuid
   AND organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
   AND source_name = 'CanadaBuys federal tender opportunities';
 
