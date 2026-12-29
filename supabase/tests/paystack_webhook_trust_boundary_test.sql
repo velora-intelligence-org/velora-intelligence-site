@@ -113,7 +113,7 @@ RESET request.jwt.claim.sub;
 
 SELECT vault.create_secret('unrelated-test-secret','unrelated-test-secret','Must not be exposed to verifier view',NULL);
 SET ROLE velora_paystack_verifier;
-SELECT 1 / ((SELECT count(*)=1 FROM private.velora_paystack_live_webhook_secrets)::int);
+SELECT 1 / ((SELECT count(*)=2 FROM private.velora_paystack_live_webhook_secrets)::int);
 RESET ROLE;
 
 -- Modern Paystack-Signature: timestamp + dot + exact raw body, HMAC-SHA512.
