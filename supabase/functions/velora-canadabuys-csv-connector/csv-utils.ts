@@ -2,7 +2,6 @@ export type CanadaBuysRecord = {
   referenceNumber:string;
   solicitationNumber:string;
   title:string;
-  description:string;
   deadline:string;
   status:string;
   published:string;
@@ -36,7 +35,6 @@ export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaB
     reference:findColumn(headers,[/^referencenumber/,/numero.?reference/]),
     solicitation:findColumn(headers,[/^solicitationnumber/,/numero.?sollicitation/]),
     title:findColumn(headers,[/^title-titre-eng$/, /^title/, /^titre/]),
-    description:findColumn(headers,[/^tenderdescription/,/description.?appel.?offres/]),
     deadline:findColumn(headers,[/^tenderclosingdate/,/date.?cloture/]),
     status:findColumn(headers,[/^tenderstatus.*-eng$/, /^tenderstatus/, /appel.?offres.?statut/]),
     published:findColumn(headers,[/^publicationdate/,/date.?publication/]),
@@ -48,7 +46,7 @@ export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaB
   if(c.title<0||c.status<0||c.deadline<0)throw new Error("CanadaBuys CSV is missing title, tender-status or closing-date columns.");
   const records=rows.slice(1).map(r=>({
     referenceNumber:value(r,c.reference),solicitationNumber:value(r,c.solicitation),title:value(r,c.title),
-    description:value(r,c.description),deadline:value(r,c.deadline),status:value(r,c.status),
+    deadline:value(r,c.deadline),status:value(r,c.status),
     published:value(r,c.published),url:value(r,c.url)||null,buyer:value(r,c.buyer),category:value(r,c.category)
   })).filter(x=>x.title&&(x.referenceNumber||x.solicitationNumber));
   return {headers,records};
