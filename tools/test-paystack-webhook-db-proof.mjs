@@ -18,6 +18,7 @@ test("public webhook forwards the exact raw body and timestamped signature to Po
   assert.match(webhook, /p_signature: signature/);
   assert.doesNotMatch(webhook, /PAYSTACK_(?:LIVE_)?WEBHOOK_SECRET|PAYSTACK_SECRET_KEY|x-paystack-signature/);
   assert.doesNotMatch(webhook, /from\(["']store_orders["']\)\.update|from\(["']global_revenue_ledger["']\)/);
+  assert.doesNotMatch(webhook, /store_order_fulfilments/);
 });
 
 test("browser payment verifier is read-only and waits for the signed webhook", () => {
