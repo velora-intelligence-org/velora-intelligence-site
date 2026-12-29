@@ -26,11 +26,11 @@ export async function fetchOcdsJson(
       await sleep(retryDelay(response, attempt));
       continue;
     }
-    const raw = await response.text();
     if (!response.ok) {
-      throw new Error("South Africa eTenders API HTTP " + response.status + ": " + raw.slice(0, 500));
+      throw new Error("UPSTREAM_HTTP_ERROR");
     }
-    const payload: unknown = JSON.parse(raw);
+    let payload: unknown;
+    try { payload = await response.json(); } catch { throw new Error("UPSTREAM_INVALID_JSON"); }
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       throw new Error("South Africa eTenders API returned a non-object JSON payload.");
     }
