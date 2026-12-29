@@ -720,8 +720,7 @@ BEGIN
 
   SELECT * INTO v_order
   FROM public.store_orders o
-  WHERE o.id=p_order_id AND o.status='paid'
-  FOR UPDATE;
+  WHERE o.id=p_order_id AND o.status='paid';
   IF NOT FOUND THEN
     RAISE insufficient_privilege USING MESSAGE='Only a paid order can be fulfilled';
   END IF;
