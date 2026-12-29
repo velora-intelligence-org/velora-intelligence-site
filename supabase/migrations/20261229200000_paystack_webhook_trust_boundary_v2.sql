@@ -58,6 +58,9 @@ WHERE r.active=true
 ALTER VIEW private.velora_paystack_live_webhook_secrets OWNER TO supabase_admin;
 REVOKE ALL ON private.velora_paystack_live_webhook_secrets FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON private.velora_paystack_live_webhook_secrets TO velora_paystack_verifier;
+-- Supabase Vault's decrypted_secrets view invokes this internal decryptor as the querying role.
+-- Grant it only to the isolated NOLOGIN verifier; shared Edge/API roles remain revoked.
+GRANT EXECUTE ON FUNCTION vault._crypto_aead_det_decrypt(bytea,bytea,bigint,bytea,bytea) TO velora_paystack_verifier;
 
 -- Prevent ordinary Edge Functions (service_role) from reading or managing any Vault secret.
 -- SECURITY DEFINER database routines owned by postgres (e.g. Shopify OAuth and pg_cron)
