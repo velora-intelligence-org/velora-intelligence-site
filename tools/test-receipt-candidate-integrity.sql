@@ -19,7 +19,14 @@ CREATE TABLE public.automation_jobs(
 CREATE TABLE public.job_applications(
  id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
  submitted_at timestamptz,submission_reference text,submission_evidence_url text,
- execution_state text,execution_last_report jsonb,execution_last_error text,updated_at timestamptz
+ execution_state text,execution_last_report jsonb,execution_last_error text,next_action text,updated_at timestamptz
+);
+CREATE TABLE public.velora_application_portal_handoffs(
+ id uuid PRIMARY KEY,application_id uuid NOT NULL,organization_id uuid NOT NULL,
+ initiated_by uuid NOT NULL,state text NOT NULL,completed_at timestamptz,evidence jsonb,updated_at timestamptz
+);
+CREATE TABLE public.velora_action_audit(
+ organization_id uuid,action_request_id uuid,actor_id uuid,event_type text,details jsonb
 );
 CREATE TABLE public.velora_submission_cases(
  id uuid PRIMARY KEY,organization_id uuid NOT NULL,created_by uuid NOT NULL,status text NOT NULL,
@@ -36,7 +43,8 @@ CREATE TABLE public.automation_job_events(
  organization_id uuid,job_id uuid,actor_id uuid,event_type text,message text,details jsonb
 );
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.organization_members,public.automation_jobs,
- public.job_applications,public.velora_submission_cases,public.automation_job_events TO authenticated;
+ public.job_applications,public.velora_submission_cases,public.automation_job_events,
+ public.velora_application_portal_handoffs,public.velora_action_audit TO authenticated;
 
 
 -- Minimal source-table contract fixtures so the real SECURITY DEFINER sync RPC
@@ -133,6 +141,14 @@ INSERT INTO public.organization_members VALUES
 INSERT INTO public.job_applications(id,organization_id,created_by,status,execution_state)
 VALUES('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
 '20000000-0000-0000-0000-000000000001','Ready for review','ready');
+
+INSERT INTO public.velora_application_portal_handoffs
+(id,application_id,organization_id,initiated_by,state,evidence)
+VALUES
+('90000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001',
+ '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','opened','{}'),
+('90000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000001',
+ '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','cancelled','{}');
 INSERT INTO public.velora_submission_cases(id,organization_id,created_by,status,application_type,source_table,source_record_id,title,execution_job_id)
 VALUES('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',
 '20000000-0000-0000-0000-000000000001','human_checkpoint','job','job_applications','90000000-0000-0000-0000-000000000002','Existing test case',
