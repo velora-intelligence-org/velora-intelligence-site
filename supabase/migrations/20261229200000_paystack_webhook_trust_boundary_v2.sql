@@ -768,7 +768,12 @@ BEGIN
     accepted_at=EXCLUDED.accepted_at,
     internal_notes=EXCLUDED.internal_notes,
     updated_at=EXCLUDED.updated_at
-  RETURNING to_jsonb(f) INTO v_result;
+  RETURNING jsonb_build_object(
+    'id',id,'order_id',order_id,'user_id',user_id,'fulfilment_type',fulfilment_type,
+    'delivery_status',delivery_status,'delivery_summary',delivery_summary,'delivery_url',delivery_url,
+    'tracking_reference',tracking_reference,'due_at',due_at,'delivered_at',delivered_at,
+    'accepted_at',accepted_at,'internal_notes',internal_notes,'created_at',created_at,'updated_at',updated_at
+  ) INTO v_result;
 
   RETURN v_result;
 END;
