@@ -87,7 +87,6 @@ export default {
     try {
       registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, API, REQUIRED_FIELDS);
     } catch (error) {
-      const message = errText(error);
       await recordScheduledSourcePreflightFailure(db, ORG_ID, SOURCE, "grantsgov_status_reconciler", API, REQUIRED_FIELDS, error);
       return Response.json({ ok: false, blocked: true, error: "source_rights_preflight_denied" }, { status: 403 });
     }
