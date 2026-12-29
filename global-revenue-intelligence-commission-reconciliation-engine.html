@@ -62,15 +62,17 @@ async function load(){
  for(const r of [d,p,e])if(r.error)throw r.error;deals=d.data||[];prospects=p.data||[];entries=e.data||[];populateLinks();render();
 }
 async function verifyEntry(id){
- if(!['owner','admin'].includes(role)){msg('Only workspace owners or admins can verify revenue entries.',true);return;}
- if(!confirm('Verify this entry based on evidence you have independently checked? This only records your verification; it does not contact a bank.'))return;
- try{const {error}=await supabase.from('global_revenue_ledger').update({status:'verified'}).eq('id',id).eq('organization_id',orgId);if(error)throw error;await load();msg('Entry marked verified by workspace admin. Bank settlement is not independently connected.');}catch(e){msg(e.message,true);}
+ const entry=entries.find(x=>x.id===id);
+ if(entry?.entry_type==='receipt'){msg('Receipt settlement can only be verified by the trusted Paystack server-to-server verifier.',true);return;}
+ if(!['owner','admin'].includes(role)){msg('Only workspace owners or admins can verify non-receipt revenue entries.',true);return;}
+ if(!confirm('Verify this non-receipt entry based on evidence you have independently checked?'))return;
+ try{const {error}=await supabase.from('global_revenue_ledger').update({status:'verified'}).eq('id',id).eq('organization_id',orgId).neq('entry_type','receipt');if(error)throw error;await load();msg('Non-receipt entry marked verified.');}catch(e){msg(e.message,true);}
 }
 $('entryForm').addEventListener('submit',async ev=>{
  ev.preventDefault();const form=ev.currentTarget,btn=form.querySelector('button[type=submit]'),d=Object.fromEntries(new FormData(form).entries());
  if(d.deal_id&&d.prospect_id){msg('Link an entry to a deal or a prospect, not both.',true);return;}if(d.evidence_url&&!/^https?:\/\//i.test(d.evidence_url)){msg('Evidence links must use http or https.',true);return;}
  if(d.entry_type==='receipt'&&d.status==='forecast')d.status='reported';
- if(d.entry_type==='receipt'&&d.status==='verified'&&!['owner','admin'].includes(role)){msg('Only workspace owners or admins can verify a receipt.',true);return;}
+ if(d.entry_type==='receipt'&&d.status==='verified'){msg('Receipt settlement cannot be verified by a workspace user. Use the trusted Paystack server-to-server verifier.',true);return;}
  btn.disabled=true;
  try{const payload={organization_id:orgId,created_by:userId,deal_id:d.deal_id||null,prospect_id:d.prospect_id||null,entry_type:d.entry_type,title:d.title.trim(),counterparty_name:d.counterparty_name||null,amount:Number(d.amount),currency_code:d.currency_code,commission_rate:d.commission_rate===''?null:Number(d.commission_rate),status:d.status,event_date:d.event_date||new Date().toISOString().slice(0,10),due_date:d.due_date||null,invoice_reference:d.invoice_reference||null,payment_reference:d.payment_reference||null,evidence_url:d.evidence_url||null,evidence_notes:d.evidence_notes||null,notes:d.notes||null};
  const {error}=await supabase.from('global_revenue_ledger').insert(payload);if(error)throw error;form.reset();await load();msg('Revenue event saved. No payment was initiated or independently checked.');}
