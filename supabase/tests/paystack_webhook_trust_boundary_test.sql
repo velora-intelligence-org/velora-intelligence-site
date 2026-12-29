@@ -145,6 +145,14 @@ SELECT 1 / ((SELECT status='paid' FROM public.store_orders WHERE id=:'modern_ord
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE store_order_id=:'modern_order_id' AND status='verified' AND verified_by IS NULL)::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.store_order_fulfilments WHERE order_id=:'modern_order_id')::int);
 
+-- An oversized timestamp is rejected before bigint conversion.
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(:'modern_body_b64','t=999999999999999999999999,v1=whk_test:'||repeat('0',128))->>'http_status')::int AS oversized_timestamp_status \\gset
+SELECT 1 / (:'oversized_timestamp_status'::int=401)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+
 -- A correct HMAC paired with the wrong provider key ID is not accepted.
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
