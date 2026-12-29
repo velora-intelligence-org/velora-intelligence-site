@@ -57,7 +57,7 @@ Deno.serve(async (req: Request) => {
         : {data:[],error:null};
       if(fulfilError) throw fulfilError;
       return json({orders:orders||[],fulfilments:fulfilments||[],retrieved_at:new Date().toISOString(),
-        note:"Paid revenue is counted only from orders whose status is paid after server-side Paystack verification. Pending orders are not revenue."});
+        note:"Paid revenue is counted only from orders whose paid status and matching verified receipt were committed by the database-verified timestamped Paystack webhook. Pending orders are not revenue."});
     }
 
     const body=await req.json();
