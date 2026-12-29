@@ -26,6 +26,10 @@ const revenuePage = await readFile(
   new URL("../global-revenue-intelligence-commission-reconciliation-engine.html", import.meta.url),
   "utf8",
 );
+const digitalDelivery = await readFile(
+  new URL("../supabase/functions/store-digital-delivery/index.ts", import.meta.url),
+  "utf8",
+);
 
 test("Paystack verifier isolates Vault access from shared service_role", () => {
   assert.match(migration, /CREATE ROLE velora_paystack_verifier NOLOGIN/);
@@ -110,6 +114,7 @@ test("owner settings page registers and retires Vault secrets without browser pe
 test("other Paystack API verification paths cannot bypass signed webhook reconciliation", () => {
   assert.match(apiVerify, /awaiting_signed_webhook/);
   assert.match(apiVerify, /provider_verified: true/);
+  assert.match(digitalDelivery, /database-verified signed Paystack receipt/);
   assert.doesNotMatch(apiVerify, /\.from\("store_orders"\)\s*\.update\(\{[\s\S]{0,100}status:\s*"paid"/);
   assert.doesNotMatch(apiVerify, /\.from\("global_revenue_ledger"\)/);
   assert.doesNotMatch(apiVerify, /\.from\("store_order_fulfilments"\)/);
