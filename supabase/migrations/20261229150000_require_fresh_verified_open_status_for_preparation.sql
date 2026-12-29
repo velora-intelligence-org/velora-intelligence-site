@@ -54,6 +54,7 @@ BEGIN
     AND so.source_verified IS TRUE
     AND so.current_status_verification = 'verified_open'
     AND so.current_status_checked_at >= now() - interval '24 hours'
+    AND so.current_status_checked_at <= now()
     AND jsonb_typeof(aj.input_refs) = 'array'
     AND jsonb_array_length(aj.input_refs) > 0
     AND (
@@ -76,7 +77,8 @@ BEGIN
       WHEN so.current_status_verification IS DISTINCT FROM 'verified_open' THEN
         'WAITING_FOR_OFFICIAL_CANADABUYS_OPEN_STATUS: current tender status is not verified open.'
       WHEN so.current_status_checked_at IS NULL
-        OR so.current_status_checked_at < now() - interval '24 hours' THEN
+        OR so.current_status_checked_at < now() - interval '24 hours'
+        OR so.current_status_checked_at > now() THEN
         'WAITING_FOR_OFFICIAL_CANADABUYS_OPEN_STATUS: current status check is missing or stale.'
       ELSE
         'WAITING_FOR_OFFICIAL_CANADABUYS_OPEN_STATUS: source status did not pass the open-listing gate.'
@@ -95,6 +97,7 @@ BEGIN
       so.source_verified IS TRUE
       AND so.current_status_verification = 'verified_open'
       AND so.current_status_checked_at >= now() - interval '24 hours'
+    AND so.current_status_checked_at <= now()
     )
     AND (
       aj.available_at < '2099-01-01T00:00:00Z'::timestamptz
@@ -147,7 +150,8 @@ BEGIN
     AND j.available_at >= '2099-01-01T00:00:00Z'::timestamptz
     AND so.source_verified IS TRUE
     AND so.current_status_verification = 'verified_open'
-    AND so.current_status_checked_at >= now() - interval '24 hours';
+    AND so.current_status_checked_at >= now() - interval '24 hours'
+    AND so.current_status_checked_at <= now();
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count;
 END;
