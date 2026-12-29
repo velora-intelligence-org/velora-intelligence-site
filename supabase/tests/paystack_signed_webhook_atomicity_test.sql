@@ -195,6 +195,7 @@ select encode(extensions.hmac(
 ),'hex') as test_domain_sig \gset
 select 't=' || :'webhook_timestamp' || ',v1=whk_testkey123:' || :'test_domain_sig' as test_domain_header \gset
 select public.velora_process_paystack_webhook(:'test_domain_body', :'test_domain_header');
+reset role;
 do $test_domain$
 begin
   if not exists(select 1 from public.store_orders where id='22222222-2222-4222-8222-222222222222' and status='pending')
@@ -206,6 +207,7 @@ end
 $test_domain$;
 
 -- Invalid provider signatures are rejected by the only permitted RPC.
+set role service_role;
 select set_config('test.invalid_body', :'webhook_body', false);
 select set_config(
   'test.invalid_header',
