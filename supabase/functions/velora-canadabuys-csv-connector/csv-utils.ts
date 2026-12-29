@@ -93,3 +93,14 @@ export function reconcileExistingRecords(existing:ExistingOpportunity[],records:
   }
   return {matches,unmatched,titleMismatches,inconclusive};
 }
+
+export function isCanadaBuysClaimDue(input:{connectorState:string;nextCheckAt:string|null;lastCheckedAt:string|null;refreshMinutes:number;nowMs:number}):boolean {
+  const nextCheck=input.nextCheckAt?Date.parse(input.nextCheckAt):Number.NaN;
+  // A running connector uses next_check_at as a short lease, not as its daily cadence.
+  // Once that lease expires, recover even if last_checked_at records the abandoned attempt.
+  if(input.connectorState==="running")return !Number.isFinite(nextCheck)||nextCheck<=input.nowMs;
+  if(Number.isFinite(nextCheck)&&nextCheck>input.nowMs)return false;
+  const lastCheck=input.lastCheckedAt?Date.parse(input.lastCheckedAt):Number.NaN;
+  if(Number.isFinite(lastCheck)&&input.nowMs-lastCheck<input.refreshMinutes*60_000)return false;
+  return true;
+}
