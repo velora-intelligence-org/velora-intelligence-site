@@ -102,7 +102,8 @@ insert into public.application_preparation_jobs(id,application_id,organization_i
  ('c0000000-0000-4000-8000-000000000001','b0000000-0000-4000-8000-000000000001','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION'),
  ('c0000000-0000-4000-8000-000000000002','b0000000-0000-4000-8000-000000000002','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION'),
  ('c0000000-0000-4000-8000-000000000003','b0000000-0000-4000-8000-000000000003','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION'),
- ('c0000000-0000-4000-8000-000000000004','b0000000-0000-4000-8000-000000000004','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION');
+ ('c0000000-0000-4000-8000-000000000004','b0000000-0000-4000-8000-000000000004','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_SOURCE_VERIFICATION'),
+ ('c0000000-0000-4000-8000-000000000005','b0000000-0000-4000-8000-000000000001','fe577b61-ce5a-4a47-9663-32cf9a19b2d7','queued','2099-12-31T23:59:59Z','WAITING_FOR_USER_CONFIRMATION: owner review required');
 
 set role service_role;
 select public.velora_refresh_canadabuys_triage_tasks();
@@ -135,6 +136,9 @@ begin
   end if;
   if not exists(select 1 from public.application_preparation_jobs where id='c0000000-0000-4000-8000-000000000004' and available_at >= '2099-01-01'::timestamptz) then
     raise exception 'FAIL: application preparation job with missing check timestamp was released';
+  end if;
+  if not exists(select 1 from public.application_preparation_jobs where id='c0000000-0000-4000-8000-000000000005' and available_at >= '2099-01-01'::timestamptz and last_error='WAITING_FOR_USER_CONFIRMATION: owner review required') then
+    raise exception 'FAIL: unrelated owner-confirmation hold was released by source verification';
   end if;
 end
 $assert_freshness$;
