@@ -103,11 +103,21 @@ Deno.serve(async (req: Request) => {
           message:"Paystack API reports a successful live transaction, but the order remains unpaid until its timestamped signed webhook is verified inside the database. No paid status, revenue receipt or fulfilment record was created. Do not pay again; allow webhook reconciliation or contact support with the reference."
         });
       }
+      const {data:trust,error:trustError}=await admin.rpc("velora_get_store_order_trust_status",{p_order_id:order.id});
+      if(trustError) throw trustError;
+      if(!trust?.found || trust.paid!==true){
+        return json({
+          success:true,
+          paid:false,
+          status:trust?.status||"reconciliation_pending",
+          message:"The order row is marked paid, but this endpoint cannot confirm a matching database-verified signed receipt. No fulfilment or revenue changes were made; recover the signed Paystack webhook or escalate before treating this as collected cash."
+        });
+      }
       return json({
         success:true,
         paid:true,
         status:"paid",
-        message:"The signed Paystack webhook has already reconciled this order. Fulfilment is managed by the same atomic database transaction; this API reconciliation endpoint makes no fulfilment or revenue changes."
+        message:"The database confirms a matching provider-signed Paystack receipt. Fulfilment was queued atomically; this API reconciliation endpoint makes no revenue or fulfilment changes."
       });
     }
     const orderId=String(body.order_id||"");
