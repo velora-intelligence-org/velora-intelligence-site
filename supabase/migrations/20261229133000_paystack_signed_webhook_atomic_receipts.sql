@@ -4,27 +4,23 @@
 -- after 20261229120000_restrict_service_role_vault_access.sql.
 begin;
 
--- Do not grandfather legacy self-verified receipts into the new provider-proof
--- boundary. Audit and reconcile any existing verified receipts before rollout.
-do $legacy_receipt_guard$
+-- Fail closed rather than grandfathering historical paid orders or self-verified receipts.
+do $legacy_state_guard$
 begin
   if exists (
-    select 1
-    from public.global_revenue_ledger
-    where entry_type = 'receipt'
-      and status = 'verified'
+    select 1 from public.global_revenue_ledger
+    where entry_type = 'receipt' and status = 'verified'
   ) then
     raise exception 'Verified receipt rows exist; audit them before enabling signed-webhook-only receipt verification';
   end if;
   if exists (
-    select 1
-    from public.store_orders
+    select 1 from public.store_orders
     where status = 'paid'
   ) then
     raise exception 'Paid store orders exist; audit them before enabling signed-webhook-only paid transitions';
   end if;
 end
-$legacy_receipt_guard$;
+$legacy_state_guard$;
 
 create table if not exists private.velora_paystack_webhook_secrets (
   label text primary key,
@@ -390,26 +386,26 @@ begin
       end if;
 
       if new.id is distinct from old.id
-           or new.organization_id is distinct from old.organization_id
-           or new.created_by is distinct from old.created_by
-           or new.title is distinct from old.title
-           or new.amount is distinct from old.amount
-           or new.currency_code is distinct from old.currency_code
-           or new.counterparty_name is distinct from old.counterparty_name
-           or new.deal_id is distinct from old.deal_id
-           or new.prospect_id is distinct from old.prospect_id
-           or new.client_id is distinct from old.client_id
-           or new.parent_entry_id is distinct from old.parent_entry_id
-           or new.event_date is distinct from old.event_date
-           or new.due_date is distinct from old.due_date
-           or new.invoice_reference is distinct from old.invoice_reference
-           or new.commission_rate is distinct from old.commission_rate
-           or new.payment_reference is distinct from old.payment_reference
-           or new.evidence_url is distinct from old.evidence_url
-           or new.evidence_notes is distinct from old.evidence_notes
-           or new.notes is distinct from old.notes
-           or new.created_at is distinct from old.created_at
-           or new.store_order_id is distinct from old.store_order_id then
+         or new.organization_id is distinct from old.organization_id
+         or new.created_by is distinct from old.created_by
+         or new.title is distinct from old.title
+         or new.amount is distinct from old.amount
+         or new.currency_code is distinct from old.currency_code
+         or new.counterparty_name is distinct from old.counterparty_name
+         or new.deal_id is distinct from old.deal_id
+         or new.prospect_id is distinct from old.prospect_id
+         or new.client_id is distinct from old.client_id
+         or new.parent_entry_id is distinct from old.parent_entry_id
+         or new.event_date is distinct from old.event_date
+         or new.due_date is distinct from old.due_date
+         or new.invoice_reference is distinct from old.invoice_reference
+         or new.commission_rate is distinct from old.commission_rate
+         or new.payment_reference is distinct from old.payment_reference
+         or new.evidence_url is distinct from old.evidence_url
+         or new.evidence_notes is distinct from old.evidence_notes
+         or new.notes is distinct from old.notes
+         or new.created_at is distinct from old.created_at
+         or new.store_order_id is distinct from old.store_order_id then
         raise exception 'Verified revenue financial evidence is immutable; use a reversal or adjustment entry';
       end if;
 
