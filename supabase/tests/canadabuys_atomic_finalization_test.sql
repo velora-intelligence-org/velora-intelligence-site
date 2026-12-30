@@ -71,6 +71,21 @@ $$;
 create trigger test_canadabuys_run_failure before insert on public.velora_source_connector_runs
 for each row execute function public.test_canadabuys_run_insert_failure();
 
+select set_config('request.jwt.claim.role','authenticated',false);
+do $role_denial$
+declare v_denied boolean:=false;
+begin
+ begin
+  perform public.velora_finalize_canadabuys_csv_run(
+   'fe577b61-ce5a-4a47-9663-32cf9a19b2d7','74766e20-30b4-48e5-9360-f59a970c10c3',
+   '75a7b4ff-53bd-4820-972e-5887099f6e3b',(select next_check_at from public.velora_global_source_intake),
+   now()-interval '1 minute',now(),200,'text/csv',1234,7,'{}','{"test":"role denial"}'
+  );
+ exception when insufficient_privilege then v_denied:=true; end;
+ if not v_denied then raise exception 'FAIL: authenticated role executed service-role-only finalization'; end if;
+end
+$role_denial$;
+
 select set_config('request.jwt.claim.role','service_role',false);
 select set_config('test.fail_registry','on',false);
 do $registry_failure$
