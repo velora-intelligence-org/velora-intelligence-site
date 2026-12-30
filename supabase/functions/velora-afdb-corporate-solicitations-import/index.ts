@@ -91,7 +91,7 @@ export default {
   if(feedHeartbeatError||feedHeartbeatOk!==true)throw new Error("AfDB importer lost its source-run lease after feed retrieval.");
   if(xml.length>5*1024*1024)throw new Error("AfDB RSS response exceeded 5 MB limit.");
   if(!/<(?:rss|feed|rdf:RDF)\b/i.test(xml))throw new Error("AfDB endpoint did not return a recognised RSS/Atom document.");
-  const blocks=[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>m[1]);fetchedCount=blocks.length;fetchedCount=blocks.length;
+  const blocks=[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>m[1]);fetchedCount=blocks.length;
   if(!blocks.length)throw new Error("No RSS item entries were found in the AfDB feed.");
   const rows:any[]=[];let skipped=0,invalid=0,old=0;
   for(const block of blocks.slice(0,100)){
