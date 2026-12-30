@@ -266,17 +266,20 @@ export default {
       }, { status: errors > 0 && enriched === 0 ? 502 : 200 });
     } catch (e) {
       const message = errorText(e);
+      let finalizationError: string | null = null;
       if (runId) {
-        const { error: finalizeError } = await db.rpc("velora_finalize_source_run", {
+        const { data: finalized, error: finalizeError } = await db.rpc("velora_finalize_source_run", {
           p_run_id: runId, p_lease_token: runKey, p_status: "failed",
           p_fetched_count: total, p_candidate_count: total, p_inserted_count: 0,
           p_duplicate_count: 0, p_rejected_count: 0, p_error_count: Math.max(1, errors),
           p_error_summary: message.slice(0, 1000), p_next_retry_at: null,
           p_result_summary: { partial: true, attempted: total, enriched, errors }
         });
-        if (finalizeError) console.error("Grants.gov detail source-run finalization failed:", finalizeError.message);
+        if (finalizeError) finalizationError = finalizeError.message;
+        else if (finalized !== true) finalizationError = "Source-run failure finalization did not confirm lease ownership.";
+        if (finalizationError) console.error("Grants.gov detail source-run finalization failed:", finalizationError);
       }
-      return Response.json({ ok: false, error: message }, { status: 502 });
+      return Response.json({ ok: false, error: message, finalization_error: finalizationError }, { status: 502 });
     }
   })
 };

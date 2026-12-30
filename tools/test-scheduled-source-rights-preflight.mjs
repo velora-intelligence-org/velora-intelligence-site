@@ -13,7 +13,7 @@ const grantsgovDetails = read("supabase/functions/velora-grantsgov-detail-enrich
 const sqlTest = read("supabase/tests/opportunity_verification_write_guards_test.sql");
 
 const importers = [
-  ["Grants.gov discovery", "supabase/functions/velora-scheduled-grantsgov-discovery/index.ts", "const pages = []"],
+  ["Grants.gov discovery", "supabase/functions/velora-scheduled-grantsgov-discovery/index.ts", "const page = await searchPage(start)"],
   ["TED discovery", "supabase/functions/velora-scheduled-ted-discovery/index.ts", "const response = await fetch(API"],
   ["USTDA discovery", "supabase/functions/velora-scheduled-ustda-discovery/index.ts", "const response=await fetch(FEED_URL"],
   ["AfDB project procurement", "supabase/functions/velora-afdb-procurement-import/index.ts", "const response=await fetch(FEED_URL"],
@@ -119,5 +119,39 @@ for (const path of [
   assert.match(source, /source_registry_id/, path + " must bind run evidence to the reviewed source registry row");
 }
 
+for (const path of [
+  "supabase/functions/velora-scheduled-grantsgov-discovery/index.ts",
+  "supabase/functions/velora-scheduled-ted-discovery/index.ts",
+  "supabase/functions/velora-scheduled-ustda-discovery/index.ts",
+  "supabase/functions/velora-scheduled-worldbank-discovery/index.ts",
+  "supabase/functions/velora-afdb-procurement-import/index.ts"
+]) {
+  const source = read(path);
+  assert.doesNotMatch(source, /p_fetched_count\s*:\s*0/, path + " must not erase fetched counts after a partial failure");
+  assert.match(source, /p_candidate_count\s*:\s*candidateCount/, path + " must retain candidate counts after a partial failure");
+  assert.match(source, /p_inserted_count\s*:\s*insertedCount/, path + " must retain inserted counts after a partial failure");
+  assert.match(source, /finalization_error/, path + " must expose failed source-run finalization");
+  assert.match(source, /finalized\s*!==\s*true/, path + " must detect a compare-and-set finalization miss");
+}
+
+for (const path of [
+  "supabase/functions/velora-scheduled-grantsgov-discovery/index.ts",
+  "supabase/functions/velora-scheduled-ted-discovery/index.ts",
+  "supabase/functions/velora-scheduled-ustda-discovery/index.ts",
+  "supabase/functions/velora-scheduled-worldbank-discovery/index.ts",
+  "supabase/functions/velora-afdb-procurement-import/index.ts",
+  "supabase/functions/velora-afdb-corporate-solicitations-import/index.ts",
+  "supabase/functions/velora-kadppa-open-data-import/index.ts",
+  "supabase/functions/velora-freelance-opportunity-import/index.ts",
+  "supabase/functions/velora-scheduled-remote-work-discovery/index.ts",
+  "supabase/functions/velora-public-feed-import/index.ts",
+  "supabase/functions/velora-worldbank-procurement-import/index.ts",
+  "supabase/functions/velora-ted-procurement-import/index.ts",
+  "supabase/functions/velora-grantsgov-detail-enrichment/index.ts"
+]) {
+  const source = read(path);
+  assert.match(source, /finalization_error/, path + " must surface a failed finalization to the caller");
+  assert.match(source, /finalized\s*!==\s*true/, path + " must detect a false compare-and-set result");
+}
 
 console.log("PASS: scheduled source-rights preflight contracts (" + importers.length + " importers)");

@@ -83,6 +83,12 @@ export default {
     const now = new Date().toISOString();
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
+    let notices: Record<string, unknown>[] = [];
+    const rows: Record<string, unknown>[] = [];
+    let fetchedCount = 0;
+    let candidateCount = 0;
+    let insertedCount = 0;
+    let rejectedCount = 0;
 
     try {
       const registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, SOURCE_URL, ["title", "description", "source_url", "deadline", "buyer", "estimated_value", "classification"]);
@@ -111,11 +117,9 @@ export default {
       if (fetchHeartbeatError) throw fetchHeartbeatError;
       if (fetchHeartbeatOk !== true) throw new Error("TED importer lost ownership after fetching notices.");
 
-      const notices: Record<string, unknown>[] = Array.isArray(payload.notices) ? payload.notices : [];
+      notices = Array.isArray(payload.notices) ? payload.notices : [];
+      fetchedCount = notices.length;
 
-
-
-      const rows = [];
       for (const notice of notices) {
         const publication = asText(notice["publication-number"]).trim();
         if (!publication) continue;
@@ -159,6 +163,8 @@ export default {
           next_action: "Review the original notice, Nigerian bidder eligibility, place of performance, consortium options, registration requirements and deadline."
         });
       }
+      candidateCount = rows.length;
+      rejectedCount = Math.max(0, fetchedCount - candidateCount);
 
       let inserted = 0;
       for (let offset = 0; offset < rows.length; offset += 50) {
@@ -173,6 +179,7 @@ export default {
           .select("id");
         if (error) throw error;
         inserted += data?.length ?? 0;
+        insertedCount = inserted;
       }
       const { data: finalized, error: ledgerError } = await db.rpc("velora_finalize_source_run", {
         p_run_id: runId,
@@ -199,24 +206,34 @@ export default {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Scheduled TED import failed.";
+      let finalizationError: string | null = null;
       if (runId) {
-        await db.rpc("velora_finalize_source_run", {
+        const { data: finalized, error: finalizeError } = await db.rpc("velora_finalize_source_run", {
           p_run_id: runId,
           p_lease_token: runKey,
           p_status: "failed",
-          p_fetched_count: 0,
-          p_candidate_count: 0,
-          p_inserted_count: 0,
-          p_duplicate_count: 0,
-          p_rejected_count: 0,
+          p_fetched_count: fetchedCount,
+          p_candidate_count: candidateCount,
+          p_inserted_count: insertedCount,
+          p_duplicate_count: Math.max(0, candidateCount - insertedCount),
+          p_rejected_count: rejectedCount,
           p_error_count: 1,
           p_error_summary: message.slice(0, 1000),
           p_next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-          p_result_summary: {}
+          p_result_summary: {
+            partial: true,
+            fetched_count: fetchedCount,
+            candidate_count: candidateCount,
+            inserted_count: insertedCount,
+            rejected_count: rejectedCount
+          }
         });
+        if (finalizeError) finalizationError = finalizeError.message;
+        else if (finalized !== true) finalizationError = "Source-run failure finalization did not confirm lease ownership.";
+        if (finalizationError) console.error("TED source-run failure finalization failed:", finalizationError);
       }
 
-      return Response.json({ ok: false, importer: "TED", error: message, checked_at: now }, { status: 502 });
+      return Response.json({ ok: false, importer: "TED", error: message, finalization_error: finalizationError, checked_at: now }, { status: 502 });
     }
   })
 };

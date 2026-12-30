@@ -75,15 +75,18 @@ Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{head
  if(finalized!==true)throw new Error("Himalayas freelance importer lost source-run lease before finalization.");
  return json({ok:true,feeds:feeds.map(f=>({source:f.name,records:f.items.length,error:f.error||null})),records_examined:all.length,valid_recent_unique:rows.length,new_records_saved:saved,duplicates_or_existing:rows.length-saved,note:"Remote listings are not guaranteed to accept Nigerian applicants. No application was submitted; all imported records remain unverified."});
  }catch(e){const message=e instanceof Error?e.message:"Freelance import failed.";
+  let finalizationError:string|null=null;
   if(runId&&registryDb){
-   const {error:finalizeError}=await registryDb.rpc("velora_finalize_source_run",{
+   const {data:finalized,error:finalizeError}=await registryDb.rpc("velora_finalize_source_run",{
     p_run_id:runId,p_lease_token:runKey,p_status:"failed",
     p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,
     p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:0,
     p_error_count:Math.max(1,errorCount),p_error_summary:message.slice(0,1000),p_next_retry_at:null,
     p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount}
    });
-   if(finalizeError)console.error("Himalayas freelance source-run failure finalization failed:",finalizeError.message);
+   if(finalizeError)finalizationError=finalizeError.message;
+   else if(finalized!==true)finalizationError="Source-run failure finalization did not confirm lease ownership.";
+   if(finalizationError)console.error("Himalayas freelance source-run failure finalization failed:",finalizationError);
   }
-  return json({error:message},502)
+  return json({error:message,finalization_error:finalizationError},502)
  }});

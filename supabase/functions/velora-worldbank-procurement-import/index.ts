@@ -122,5 +122,21 @@ Deno.serve(async(req)=>{
   }
   const {data:finalized,error:runUpdateError}=await registryDb.rpc("velora_finalize_source_run",{p_run_id:sourceRunId,p_lease_token:runKey,p_status:"succeeded",p_fetched_count:records.length,p_candidate_count:rows.length,p_inserted_count:saved,p_duplicate_count:Math.max(0,rows.length-saved),p_rejected_count:rejectedCount+Math.max(0,records.length-rows.length),p_error_count:0,p_error_summary:null,p_next_retry_at:null,p_result_summary:{total_dataset_records:payload.count??null,batch_limit:1000}});if(runUpdateError)throw runUpdateError;if(finalized!==true)throw new Error("World Bank importer lost ownership before finalization.");
   return Response.json({ok:true,source:SOURCE,records_returned:records.length,valid_records:rows.length,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),total_dataset_records:payload.count??null,batch_limit:1000,note:"Dataset includes historical procurement notices. Verify open status, deadline, full notice and Nigerian bidder eligibility before pursuing."},{headers:cors});
- }catch(e){const message=e instanceof Error?e.message:"World Bank import failed.";if(sourceRunId&&registryDb){const {error:finalizeError}=await registryDb.rpc("velora_finalize_source_run",{p_run_id:sourceRunId,p_lease_token:runKey,p_status:"failed",p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,p_error_count:1,p_error_summary:message.slice(0,1000),p_next_retry_at:null,p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount,rejected_count:rejectedCount}});if(finalizeError)console.error("World Bank source-run failure finalization failed:",finalizeError.message);}return Response.json({error:message},{status:502,headers:cors});}
+ }catch(e){
+  const message=e instanceof Error?e.message:"World Bank import failed.";
+  let finalizationError:string|null=null;
+  if(sourceRunId&&registryDb){
+   const {data:finalized,error:finalizeError}=await registryDb.rpc("velora_finalize_source_run",{
+    p_run_id:sourceRunId,p_lease_token:runKey,p_status:"failed",
+    p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,
+    p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,
+    p_error_count:1,p_error_summary:message.slice(0,1000),p_next_retry_at:null,
+    p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount,rejected_count:rejectedCount}
+   });
+   if(finalizeError)finalizationError=finalizeError.message;
+   else if(finalized!==true)finalizationError="Source-run failure finalization did not confirm lease ownership.";
+   if(finalizationError)console.error("World Bank source-run failure finalization failed:",finalizationError);
+  }
+  return Response.json({error:message,finalization_error:finalizationError},{status:502,headers:cors});
+ }
 });

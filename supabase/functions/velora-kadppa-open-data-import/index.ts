@@ -111,16 +111,19 @@ Deno.serve(async(req)=>{
   if(finalized!==true)throw new Error("KADPPA importer lost source-run lease before finalization.");
   return json({ok:true,source:SOURCE,pages_fetched:pagesFetched,records_received:all.length,valid_records:rows.length,skipped_unrecognised:skipped,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),sample_shape:endpointMeta,note:"Public infrastructure project records are not necessarily open tenders or supplier opportunities. Verify each record and its current procurement stage before pursuit."});
  }catch(e){const message=e instanceof Error?e.message:"KADPPA import failed.";
+  let finalizationError:string|null=null;
   if(sourceRunId&&registryDb&&runKey){
-   const {error:finalizeError}=await registryDb.rpc("velora_finalize_source_run",{
+   const {data:finalized,error:finalizeError}=await registryDb.rpc("velora_finalize_source_run",{
     p_run_id:sourceRunId,p_lease_token:runKey,p_status:"failed",
     p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,
     p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,
     p_error_count:1,p_error_summary:message.slice(0,1000),p_next_retry_at:null,
     p_result_summary:{partial:true,pages_fetched:pagesFetchedCount,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount}
    });
-   if(finalizeError)console.error("KADPPA source-run failure finalization failed:",finalizeError.message);
+   if(finalizeError)finalizationError=finalizeError.message;
+   else if(finalized!==true)finalizationError="Source-run failure finalization did not confirm lease ownership.";
+   if(finalizationError)console.error("KADPPA source-run failure finalization failed:",finalizationError);
   }
-  return json({error:message},502);
+  return json({error:message,finalization_error:finalizationError},502);
  }
 });

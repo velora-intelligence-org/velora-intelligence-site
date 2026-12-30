@@ -34,5 +34,23 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
   const feedErrors=feeds.filter(f=>f.error).map(f=>f.name+": "+f.error);errorCount=feedErrors.length;
   const {data:finalized,error:ledgerErr}=await db.rpc("velora_finalize_source_run",{p_run_id:runId,p_lease_token:runKey,p_status:feedErrors.length?"partial":"succeeded",p_fetched_count:all.length,p_candidate_count:rows.length,p_inserted_count:inserted,p_duplicate_count:Math.max(0,rows.length-inserted),p_rejected_count:Math.max(0,all.length-rows.length),p_error_count:feedErrors.length,p_error_summary:feedErrors.join("; ")||null,p_next_retry_at:null,p_result_summary:{feeds:feeds.map(f=>({source:f.name,items:f.items.length,error:f.error})),recent_filter_days:45}});if(ledgerErr)throw ledgerErr;if(finalized!==true)throw new Error("Remote-work importer lost ownership before finalization.");
   return Response.json({ok:true,run_id:runId,feeds:feeds.map(f=>({source:f.name,records:f.items.length,error:f.error})),records_examined:all.length,valid_recent_unique:rows.length,inserted,duplicates_or_existing:rows.length-inserted,note:"Remote listings are unverified; country eligibility is not guaranteed. No applications were submitted."});
- }catch(e){const message=errorText(e);console.error("Velora remote-work scheduled discovery failed:",message);if(runId)await db.rpc("velora_finalize_source_run",{p_run_id:runId,p_lease_token:runKey,p_status:"failed",p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,p_error_count:Math.max(1,errorCount),p_error_summary:message.slice(0,1000),p_next_retry_at:new Date(Date.now()+15*60*1000).toISOString(),p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount}});return Response.json({ok:false,run_id:runId,error:message},{status:502});}
+ }catch(e){
+  const message=errorText(e);
+  console.error("Velora remote-work scheduled discovery failed:",message);
+  let finalizationError:string|null=null;
+  if(runId){
+   const {data:finalized,error:finalizeError}=await db.rpc("velora_finalize_source_run",{
+    p_run_id:runId,p_lease_token:runKey,p_status:"failed",p_fetched_count:fetchedCount,
+    p_candidate_count:candidateCount,p_inserted_count:insertedCount,
+    p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,
+    p_error_count:Math.max(1,errorCount),p_error_summary:message.slice(0,1000),
+    p_next_retry_at:new Date(Date.now()+15*60*1000).toISOString(),
+    p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount}
+   });
+   if(finalizeError)finalizationError=finalizeError.message;
+   else if(finalized!==true)finalizationError="Source-run failure finalization did not confirm lease ownership.";
+   if(finalizationError)console.error("Remote-work source-run failure finalization failed:",finalizationError);
+  }
+  return Response.json({ok:false,run_id:runId,error:message,finalization_error:finalizationError},{status:502});
+ }
 })};

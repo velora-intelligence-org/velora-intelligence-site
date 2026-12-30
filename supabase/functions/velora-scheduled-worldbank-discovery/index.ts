@@ -61,6 +61,9 @@ export default {
   const runKey=crypto.randomUUID();
   const started=new Date().toISOString();
   let runId:string|null=null;
+  const records:Record<string,unknown>[]=[];
+  const rows:Record<string,unknown>[]=[];
+  let fetchedCount=0,candidateCount=0,insertedCount=0,rejectedCount=0;
   try {
    const sourceRegistryId=await assertScheduledSourceAllowed(db,ORG_ID,SOURCE,SOURCE_URL,
     ["publication-number","notice-type","notice-title","buyer-name","buyer-country","publication-date","deadline-receipt-tender-date-lot","estimated-value-proc","estimated-value-cur-proc","classification-cpv"]);
@@ -90,7 +93,6 @@ export default {
    const pageSize=200;
    const pagesToFetch=1;
    const skip=0;
-   const records:Record<string,unknown>[]=[];
    for(let page=0;page<pagesToFetch;page++) {
     const pageSkip=skip+page*pageSize;
     const response=await fetch(API_BASE+"?format=json&rows="+pageSize+"&os="+pageSkip+"&srt=noticedate&order=desc",{
@@ -108,12 +110,12 @@ export default {
     const pageRows:Record<string,unknown>[]=Array.isArray(noticeRows)?noticeRows:noticeRows&&typeof noticeRows==="object"?Object.values(noticeRows) as Record<string,unknown>[]:Array.isArray(payload.data)?payload.data:Array.isArray(payload)?payload:[];
     if(!pageRows.length)break;
     records.push(...pageRows);
+    fetchedCount=records.length;
     if(pageRows.length<pageSize)break;
    }
    if(!records.length)throw new Error("World Bank API latest-page window returned no records.");
    if(!Array.isArray(records))throw new Error("World Bank API returned an unrecognised data shape.");
    const now=new Date().toISOString();
-   const rows=[];
    for(const n of records) {
     const noticeType=str(n.notice_type);
     if(/contract\s*award/i.test(noticeType))continue;
@@ -159,6 +161,8 @@ export default {
      next_action:"Open the original notice and verify it is still open, deadline, place of performance, eligibility for the bidder's country of registration, local registration, capacity and consortium requirements."
     });
    }
+   candidateCount=rows.length;
+   rejectedCount=Math.max(0,records.length-rows.length);
    let inserted=0;
    for(let i=0;i<rows.length;i+=50) {
     const {data:heartbeatOk,error:heartbeatError}=await db.rpc("velora_heartbeat_source_run",{
@@ -171,6 +175,7 @@ export default {
      .select("id");
     if(error)throw error;
     inserted+=data?.length??0;
+    insertedCount=inserted;
    }
    const {data:verifyHeartbeatOk,error:verifyHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{
     p_run_id:runId,p_lease_token:runKey
@@ -201,13 +206,21 @@ export default {
    });
   } catch(e) {
    const message=e instanceof Error?e.message:"World Bank scheduled import failed.";
-   if(runId)await db.rpc("velora_finalize_source_run",{
-    p_run_id:runId,p_lease_token:runKey,p_status:"failed",
-    p_fetched_count:0,p_candidate_count:0,p_inserted_count:0,p_duplicate_count:0,p_rejected_count:0,
-    p_error_count:1,p_error_summary:message.slice(0,1000),
-    p_next_retry_at:new Date(Date.now()+15*60*1000).toISOString(),p_result_summary:{}
-   });
-   return Response.json({ok:false,importer:"World Bank",run_id:runId,error:message},{status:502});
+   let finalizationError:string|null=null;
+   if(runId){
+    const {data:finalized,error:finalizeError}=await db.rpc("velora_finalize_source_run",{
+     p_run_id:runId,p_lease_token:runKey,p_status:"failed",
+     p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,
+     p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,
+     p_error_count:1,p_error_summary:message.slice(0,1000),
+     p_next_retry_at:new Date(Date.now()+15*60*1000).toISOString(),
+     p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount,rejected_count:rejectedCount}
+    });
+    if(finalizeError)finalizationError=finalizeError.message;
+    else if(finalized!==true)finalizationError="Source-run failure finalization did not confirm lease ownership.";
+    if(finalizationError)console.error("World Bank source-run failure finalization failed:",finalizationError);
+   }
+   return Response.json({ok:false,importer:"World Bank",run_id:runId,error:message,finalization_error:finalizationError},{status:502});
   }
  })
 };
