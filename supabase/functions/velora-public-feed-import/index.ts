@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
   let registryDb: any = null;
   let sourceRunId: string | null = null;
   let runKey: string | null = null;
-  let fetchedCount = 0, candidateCount = 0, insertedCount = 0;
+  let fetchedCount = 0, candidateCount = 0, insertedCount = 0, rejectedCount = 0;
 
   try {
     const { data: userData, error: userError } = await db.auth.getUser(auth.slice(7));
@@ -137,7 +137,7 @@ Deno.serve(async (req) => {
       const title = plainText(xmlValue(block, "title"));
       const linkRaw = plainText(xmlValue(block, "link"));
       const sourceUrl = canonicalUrl(linkRaw);
-      if (!title || !sourceUrl) continue;
+      if (!title || !sourceUrl) { rejectedCount++; continue; }
       const descriptionRaw = xmlValue(block, "description") || xmlValue(block, "content:encoded");
       const excerpt = (plainText(descriptionRaw) || title).slice(0, 2800);
       const guid = plainText(xmlValue(block, "guid")) || sourceUrl;
@@ -186,7 +186,7 @@ Deno.serve(async (req) => {
     const { data: finalized, error: runUpdateError } = await registryDb.rpc("velora_finalize_source_run", {
       p_run_id: sourceRunId, p_lease_token: runKey, p_status: "succeeded",
       p_fetched_count: itemBlocks.length, p_candidate_count: rows.length, p_inserted_count: saved,
-      p_duplicate_count: Math.max(0, rows.length - saved), p_rejected_count: Math.max(0, itemBlocks.length - rows.length),
+      p_duplicate_count: Math.max(0, rows.length - saved), p_rejected_count: rejectedCount,
       p_error_count: 0, p_error_summary: null, p_next_retry_at: null,
       p_result_summary: { feed_items_examined: itemBlocks.length }
     });
@@ -207,9 +207,9 @@ Deno.serve(async (req) => {
       const { error: finalizeError } = await registryDb.rpc("velora_finalize_source_run", {
         p_run_id: sourceRunId, p_lease_token: runKey, p_status: "failed",
         p_fetched_count: fetchedCount, p_candidate_count: candidateCount, p_inserted_count: insertedCount,
-        p_duplicate_count: Math.max(0, candidateCount - insertedCount), p_rejected_count: 0,
+        p_duplicate_count: Math.max(0, candidateCount - insertedCount), p_rejected_count: rejectedCount,
         p_error_count: 1, p_error_summary: message.slice(0, 1000), p_next_retry_at: null,
-        p_result_summary: { partial: true, fetched_count: fetchedCount, candidate_count: candidateCount, inserted_count: insertedCount }
+        p_result_summary: { partial: true, fetched_count: fetchedCount, candidate_count: candidateCount, inserted_count: insertedCount, rejected_count: rejectedCount }
       });
       if (finalizeError) console.error("USTDA source-run failure finalization failed:", finalizeError.message);
     }
