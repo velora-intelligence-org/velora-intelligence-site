@@ -24,20 +24,68 @@ BEGIN
   INTO v_result
   FROM (
     SELECT r.id,r.amount,r.currency_code,r.payment_reference,r.evidence_url,r.verified_at,r.title
-    FROM public.global_revenue_ledger r
-    WHERE r.organization_id=p_organization_id
-      AND r.entry_type='receipt' AND r.status='verified'
-      AND NULLIF(btrim(r.payment_reference),'') IS NOT NULL
-      AND r.verified_at IS NOT NULL
-      AND r.evidence_url ~* '^https://[a-z0-9][a-z0-9.-]*(:[0-9]{1,5})?([/?#][^[:space:]]*)?$'
+    FROM (
+      SELECT r.id,r.amount,r.currency_code,r.payment_reference,r.evidence_url,
+             r.verified_at,r.title,
+             CASE WHEN pg_input_is_valid(r.evidence_notes,'jsonb')
+                  THEN r.evidence_notes::jsonb ELSE '{}'::jsonb END AS evidence_json,
+             o.status AS order_status,o.paystack_reference AS order_reference,
+             o.amount_kobo AS order_amount_kobo,o.currency_code AS order_currency,
+             o.paid_at AS order_paid_at
+      FROM public.global_revenue_ledger r
+      JOIN public.store_orders o ON o.id=r.store_order_id
+      WHERE r.organization_id=p_organization_id
+        AND r.entry_type='receipt' AND r.status='verified'
+    ) AS verified
+    WHERE verified.order_status='paid'
+      AND verified.payment_reference=verified.order_reference
+      AND verified.amount*100=verified.order_amount_kobo::numeric
+      AND verified.currency_code=verified.order_currency
+      AND verified.evidence_json->>'provider'='Paystack'
+      AND verified.evidence_json->>'verification'='paystack_webhook_signature'
+      AND verified.evidence_json->>'paystack_domain'='live'
+      AND NULLIF(btrim(verified.evidence_json->>'transaction_id'),'') IS NOT NULL
+      AND verified.evidence_json->>'transaction_id' ~ '^[0-9]+
+  ) l;
+  RETURN v_result;
+END;
+$function$;
+ALTER FUNCTION public.velora_list_verified_revenue_receipts(uuid) OWNER TO velora_manual_revenue_executor;
+REVOKE ALL ON FUNCTION public.velora_list_verified_revenue_receipts(uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.velora_list_verified_revenue_receipts(uuid) TO authenticated;
+
+      AND verified.evidence_json->>'payload_sha256' ~ '^[a-f0-9]{64}
+  ) l;
+  RETURN v_result;
+END;
+$function$;
+ALTER FUNCTION public.velora_list_verified_revenue_receipts(uuid) OWNER TO velora_manual_revenue_executor;
+REVOKE ALL ON FUNCTION public.velora_list_verified_revenue_receipts(uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.velora_list_verified_revenue_receipts(uuid) TO authenticated;
+
+      AND pg_input_is_valid(verified.evidence_json->>'paid_at','timestamptz')
+      AND pg_input_is_valid(verified.evidence_json->>'signature_timestamp','timestamptz')
+      AND verified.evidence_json->>'paid_at' IS NOT NULL
+      AND verified.evidence_json->>'signature_timestamp' IS NOT NULL
+      AND NULLIF(btrim(verified.payment_reference),'') IS NOT NULL
+      AND verified.verified_at IS NOT NULL
+      AND verified.evidence_url ~* '^https://[a-z0-9][a-z0-9.-]*(:[0-9]{1,5})?([/?#][^[:space:]]*)?
+  ) l;
+  RETURN v_result;
+END;
+$function$;
+ALTER FUNCTION public.velora_list_verified_revenue_receipts(uuid) OWNER TO velora_manual_revenue_executor;
+REVOKE ALL ON FUNCTION public.velora_list_verified_revenue_receipts(uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.velora_list_verified_revenue_receipts(uuid) TO authenticated;
+
       AND NOT EXISTS (
         SELECT 1 FROM public.global_revenue_ledger duplicate
-        WHERE duplicate.organization_id=r.organization_id
+        WHERE duplicate.organization_id=p_organization_id
           AND duplicate.entry_type='receipt' AND duplicate.status='verified'
-          AND lower(btrim(duplicate.payment_reference))=lower(btrim(r.payment_reference))
-          AND duplicate.id<>r.id
+          AND lower(btrim(duplicate.payment_reference))=lower(btrim(verified.payment_reference))
+          AND duplicate.id<>verified.id
       )
-    ORDER BY r.verified_at DESC LIMIT 100
+    ORDER BY verified.verified_at DESC LIMIT 100
   ) l;
   RETURN v_result;
 END;
