@@ -23,6 +23,10 @@ assert.match(connector,/next_check_at/);
 assert.match(connector,/connector_state:"running"/,
   "an atomic source reservation must enter the explicit running state");
 assert.match(connector,/leaseExpiresAt/);
+assert.match(connector,/velora_finalize_canadabuys_csv_run/,
+  "registry success, run audit and terminal intake state must be committed through one transactional RPC");
+assert.doesNotMatch(connector,/\.from\("sector_source_registry"\)\s*\.update\(/,
+  "success finalization must not update the source registry outside the atomic RPC");
 assert.match(connector,/next_check_at:claim\.scheduledNextCheckAt/,
   "successful connector response must return the persisted daily next-check schedule");
 assert.doesNotMatch(connector,/next_check_at:claim\.nextCheckAt/,
