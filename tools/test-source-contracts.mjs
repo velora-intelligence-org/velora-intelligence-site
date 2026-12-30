@@ -38,6 +38,7 @@ const submissionEvidence = read("supabase/migrations/20261220160000_evidence_bac
 const submissionHandoffGuard = read("supabase/migrations/20261220170000_require_completed_handoff_for_submitted.sql");
 const globalOperations = read("global-operations-health.html");
 const preparationMetricsMigration = read("supabase/migrations/20261223142000_velora_preparation_metrics_rpc.sql");
+const sourceRunRecorderRevocation = read("supabase/migrations/20261228030000_revoke_untrusted_sector_source_run_recorder.sql");
 const worldBankSearchFunction = read("supabase/functions/worldbank-discovery/index.ts");
 const tedSearchFunction = read("supabase/functions/market-discovery/index.ts");
 const globalSweep = read("global-opportunity-sweep.html");
@@ -488,6 +489,12 @@ check("Grants.gov detail enrichment requires exact enabled, open-data, healthy r
   assert.ok(detailRequest > guard, "publisher detail requests must occur only after authorization");
   assert.doesNotMatch(grantsGovDetailEnrichment, /from\("sector_source_registry"\)\.upsert\(/, "detail worker must not create or self-authorize registry rows");
   assert.doesNotMatch(grantsGovDetailEnrichment, /enabled:\s*true|rights_status:\s*"open_data"/, "detail worker must not grant source permissions");
+});
+
+check("untrusted source-run recorder is not executable by API roles", () => {
+  assert.ok(sourceRunRecorderRevocation.toLowerCase().includes("revoke all on function public.record_sector_source_run("));
+  assert.ok(sourceRunRecorderRevocation.includes("caller-supplied run status and counts are not trusted importer evidence"));
+  assert.doesNotMatch(sourceRunRecorderRevocation, /grant execute on function public.record_sector_source_run/i);
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
