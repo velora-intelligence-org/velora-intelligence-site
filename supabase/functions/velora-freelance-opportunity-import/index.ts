@@ -23,7 +23,7 @@ Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{head
  const auth=req.headers.get("Authorization")||"";if(!auth.startsWith("Bearer "))return json({error:"Sign in required."},401);
  const url=Deno.env.get("SUPABASE_URL"),anon=_publishable||Deno.env.get("SUPABASE_PUBLISHABLE_KEY");if(!url||!anon)return json({error:"Supabase configuration unavailable."},503);
  const db=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
- let registryDb:any=null;let runId:string|null=null;let fetchedCount=0,candidateCount=0,insertedCount=0,errorCount=0;
+ let registryDb:any=null;let runId:string|null=null;const runKey=crypto.randomUUID();let fetchedCount=0,candidateCount=0,insertedCount=0,errorCount=0;
  try{const {data:u,error:ue}=await db.auth.getUser();if(ue||!u.user)return json({error:"Session invalid or expired."},401);
  const {data:members,error:me}=await db.from("organization_members").select("organization_id,organizations(name)").eq("user_id",u.user.id).order("created_at",{ascending:true});if(me)throw me;if(!members?.length)return json({error:"No workspace membership found."},403);
  const m=members.find((x:any)=>String(x.organizations?.name||"").trim()==="VELORA INTELLIGENCE")||members[0];const org=m.organization_id;
@@ -33,7 +33,6 @@ Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{head
  const sourceUrl="https://himalayas.app/jobs/api?limit=20";
  const sourceRegistryId=await assertScheduledSourceAllowed(registryDb,org,sourceName,sourceUrl,
   ["title","companyName","locationRestrictions","timezoneRestrictions","categories","employmentType","pubDate","expiryDate","applicationLink","guid","description"]);
- const runKey=crypto.randomUUID();
  const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
   organization_id:org,source_registry_id:sourceRegistryId,source_name:sourceName,
   importer_key:"freelance_himalayas",trigger_type:"manual",status:"running",
