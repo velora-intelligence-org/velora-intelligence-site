@@ -18,7 +18,7 @@ test("all five source tables require current organization membership before case
     assert.ok(casesFn.includes("om.organization_id=" + alias + ".organization_id and om.user_id=v_user"), "missing source membership predicate for " + alias);
   }
   assert.equal((casesFn.match(/om.organization_id=s.organization_id and om.user_id=v_user/g) || []).length, 2, "freelance and supplier sources must both be scoped");
-  assert.equal((casesFn.match(/do update set[\s\S]*?where exists\(select 1 from public\.organization_members/g) || []).length, 5, "every conflict update must recheck membership");
+  assert.equal((casesFn.match(/do update set[\s\S]*?where velora_submission_cases\.created_by=v_user and exists\(select 1 from public\.organization_members/g) || []).length, 5, "every conflict update must recheck creator ownership and membership");
 });
 
 test("document linking requires current membership and matching source/case workspace", () => {
