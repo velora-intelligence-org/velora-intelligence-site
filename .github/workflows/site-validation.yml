@@ -75,6 +75,16 @@ jobs:
           createdb -h localhost -U postgres canadabuys_source_rights_test
           psql -h localhost -U postgres -d canadabuys_source_rights_test -v ON_ERROR_STOP=1 -f supabase/tests/canadabuys_source_rights_migration_test.sql
 
+      - name: Test CanadaBuys atomic source finalization and lease rollback
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres canadabuys_atomic_finalization_test
+          psql -h localhost -U postgres -d canadabuys_atomic_finalization_test -v ON_ERROR_STOP=1 -f supabase/tests/canadabuys_atomic_finalization_test.sql
+
   validate-source:
     runs-on: ubuntu-latest
     timeout-minutes: 10
