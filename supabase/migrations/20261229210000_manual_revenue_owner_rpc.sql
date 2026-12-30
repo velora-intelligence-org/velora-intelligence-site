@@ -17,8 +17,11 @@ GRANT INSERT(
   commission_rate,status,event_date,due_date,invoice_reference,notes
 ) ON public.global_revenue_ledger TO velora_manual_revenue_executor;
 GRANT SELECT(
-  id,organization_id,entry_type,title,amount,currency_code,status,payment_reference,evidence_url,verified_at
+  id,organization_id,entry_type,title,amount,currency_code,status,payment_reference,
+  evidence_url,evidence_notes,verified_at,store_order_id
 ) ON public.global_revenue_ledger TO velora_manual_revenue_executor;
+GRANT SELECT(id,status,paystack_reference,amount_kobo,currency_code)
+  ON public.store_orders TO velora_manual_revenue_executor;
 
 -- Allow authenticated workspace owners to create forecast/agreement/invoice ledger entries
 -- without restoring shared service_role write access to the payment ledger.
