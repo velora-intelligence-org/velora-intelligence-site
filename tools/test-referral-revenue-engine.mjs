@@ -29,7 +29,7 @@ test("revenue engine accepts only the canonical production origin", () => {
 test("revenue dashboard reads only verified receipts through the owner-only RPC", () => {
   assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts", { p_organization_id: organizationId })'));
   assert.ok(!source.includes('admin.from("global_revenue_ledger").select'));
-  assert.match(receiptReadMigration, /r\\.entry_type='receipt'\\s+AND r\\.status='verified'/);
+  assert.match(receiptReadMigration, /r\.entry_type='receipt'\s+AND r\.status='verified'/);
   assert.ok(receiptReadMigration.includes("NULLIF(btrim(verified.payment_reference),'') IS NOT NULL"));
   assert.ok(receiptReadMigration.includes("verified.verified_at IS NOT NULL"));
   assert.ok(receiptReadMigration.includes("verified.evidence_url ~* '^https://"));
