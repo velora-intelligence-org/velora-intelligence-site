@@ -126,7 +126,8 @@ Deno.serve(async(req)=>{
     next_action:"Review full TED notice, place of performance, eligibility for a Nigerian bidder, consortium/subcontracting options, deadlines and required registrations."
    });
   }
-  candidateCount=rows.length;\n  let saved=0;
+  candidateCount=rows.length;
+  let saved=0;
   for(let i=0;i<rows.length;i+=50){
    const {data:heartbeatOk,error:heartbeatError}=await registryDb.rpc("velora_heartbeat_source_run",{p_run_id:sourceRunId,p_lease_token:runKey});if(heartbeatError||heartbeatOk!==true)throw new Error("TED importer lost its source-run lease before an opportunity batch.");
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
