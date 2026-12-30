@@ -509,6 +509,30 @@ BEGIN
   FOR UPDATE;
 
   IF FOUND THEN
+    -- A transaction ID is globally unique at Paystack. Reuse against another
+    -- Velora order/payment tuple is an integrity conflict, not an idempotent retry.
+    IF v_existing.order_id IS DISTINCT FROM v_order.id
+       OR v_existing.reference IS DISTINCT FROM v_reference
+       OR v_existing.amount_minor IS DISTINCT FROM v_amount_minor
+       OR v_existing.currency_code IS DISTINCT FROM v_currency THEN
+      -- Preserve an auditable anomaly row without claiming the provider transaction
+      -- ID a second time (the column is intentionally UNIQUE).
+      INSERT INTO private.paystack_webhook_events(
+        payload_sha256,transaction_id,order_id,reference,amount_minor,currency_code,
+        signature_timestamp,outcome,reason,processed_at
+      )
+      VALUES(
+        v_payload_hash,NULL,v_order.id,v_reference,v_amount_minor,v_currency,
+        to_timestamp(v_timestamp),'manual_review',
+        'transaction_id_reused_for_different_payment',now()
+      )
+      ON CONFLICT (payload_sha256) DO NOTHING;
+      RETURN jsonb_build_object(
+        'ok',true,'http_status',200,'received',true,'processed',false,
+        'already_processed',false,'reason','transaction_id_reused_for_different_payment'
+      );
+    END IF;
+
     RETURN jsonb_build_object(
       'ok',true,'http_status',200,'received',true,
       'processed',v_existing.outcome='processed',
