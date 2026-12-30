@@ -67,6 +67,7 @@ export default {
    const {data:run,error:runError}=await db.from("sector_source_runs").insert({
     organization_id:ORG_ID,source_registry_id:sourceRegistryId,source_name:SOURCE,importer_key:"worldbank",
     trigger_type:"scheduled",status:"running",idempotency_key:runKey,
+    lease_token:runKey,heartbeat_at:started,
     attempt_number:1,started_at:started,created_by:null
    }).select("id").single();
    if(runError)throw runError;
@@ -79,6 +80,11 @@ export default {
    const probeRaw=await probeResponse.text();
    if(!probeResponse.ok)throw new Error("World Bank API count request HTTP "+probeResponse.status+": "+probeRaw.slice(0,500));
    const probe=JSON.parse(probeRaw);
+   const {data:probeHeartbeatOk,error:probeHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{
+    p_run_id:runId,p_lease_token:runKey
+   });
+   if(probeHeartbeatError)throw probeHeartbeatError;
+   if(probeHeartbeatOk!==true)throw new Error("World Bank importer lost ownership after its dataset-count request.");
    const datasetCount=Number(probe.total);
    if(!Number.isFinite(datasetCount)||datasetCount<1)throw new Error("World Bank API returned an invalid dataset count.");
    const pageSize=200;
@@ -93,6 +99,11 @@ export default {
     const raw=await response.text();
     if(!response.ok)throw new Error("World Bank API page "+(page+1)+" HTTP "+response.status+": "+raw.slice(0,500));
     const payload=JSON.parse(raw);
+    const {data:pageHeartbeatOk,error:pageHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{
+     p_run_id:runId,p_lease_token:runKey
+    });
+    if(pageHeartbeatError)throw pageHeartbeatError;
+    if(pageHeartbeatOk!==true)throw new Error("World Bank importer lost ownership after fetching a notice page.");
     const noticeRows=payload.procnotices;
     const pageRows:Record<string,unknown>[]=Array.isArray(noticeRows)?noticeRows:noticeRows&&typeof noticeRows==="object"?Object.values(noticeRows) as Record<string,unknown>[]:Array.isArray(payload.data)?payload.data:Array.isArray(payload)?payload:[];
     if(!pageRows.length)break;
@@ -150,12 +161,22 @@ export default {
    }
    let inserted=0;
    for(let i=0;i<rows.length;i+=50) {
+    const {data:heartbeatOk,error:heartbeatError}=await db.rpc("velora_heartbeat_source_run",{
+     p_run_id:runId,p_lease_token:runKey
+    });
+    if(heartbeatError)throw heartbeatError;
+    if(heartbeatOk!==true)throw new Error("World Bank importer lost ownership before writing an opportunity batch.");
     const {data,error}=await db.from("sector_opportunities")
      .upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true})
      .select("id");
     if(error)throw error;
     inserted+=data?.length??0;
    }
+   const {data:verifyHeartbeatOk,error:verifyHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{
+    p_run_id:runId,p_lease_token:runKey
+   });
+   if(verifyHeartbeatError)throw verifyHeartbeatError;
+   if(verifyHeartbeatOk!==true)throw new Error("World Bank importer lost ownership before source verification.");
    const noticeIds = rows.map((row:any) => String(row.source_record_id)).filter(Boolean);
    const { data: sourceVerifiedCount, error: verifyError } = await db.rpc("mark_worldbank_source_verified", {
     p_notice_ids: noticeIds,
@@ -163,15 +184,15 @@ export default {
    });
    if(verifyError)throw verifyError;
 
-   if(runId) {
-    const {error}=await db.from("sector_source_runs").update({
-     status:"succeeded",fetched_count:records.length,candidate_count:rows.length,
-     inserted_count:inserted,duplicate_count:Math.max(0,rows.length-inserted),
-     rejected_count:Math.max(0,records.length-rows.length),completed_at:new Date().toISOString(),
-     result_summary:{page_size:pageSize,pages_fetched:Math.ceil(records.length/pageSize),window_records:records.length,dataset_count:datasetCount,offset:skip,latest_window:true,contract_awards_excluded:true,non_award_candidates:rows.length,source_verified_count:sourceVerifiedCount??0}
-    }).eq("id",runId);
-    if(error)throw error;
-   }
+   const {data:finalized,error:finalizeError}=await db.rpc("velora_finalize_source_run",{
+    p_run_id:runId,p_lease_token:runKey,p_status:"succeeded",
+    p_fetched_count:records.length,p_candidate_count:rows.length,p_inserted_count:inserted,
+    p_duplicate_count:Math.max(0,rows.length-inserted),p_rejected_count:Math.max(0,records.length-rows.length),
+    p_error_count:0,p_error_summary:null,p_next_retry_at:null,
+    p_result_summary:{page_size:pageSize,pages_fetched:Math.ceil(records.length/pageSize),window_records:records.length,dataset_count:datasetCount,offset:skip,latest_window:true,contract_awards_excluded:true,non_award_candidates:rows.length,source_verified_count:sourceVerifiedCount??0}
+   });
+   if(finalizeError)throw finalizeError;
+   if(finalized!==true)throw new Error("World Bank importer lost ownership before finalization.");
    return Response.json({
     ok:true,importer:"World Bank",run_id:runId,records_returned:records.length,
     valid_records:rows.length,inserted,duplicates_or_existing:Math.max(0,rows.length-inserted),
@@ -180,11 +201,12 @@ export default {
    });
   } catch(e) {
    const message=e instanceof Error?e.message:"World Bank scheduled import failed.";
-   if(runId)await db.from("sector_source_runs").update({
-    status:"failed",error_count:1,error_summary:message.slice(0,1000),
-    completed_at:new Date().toISOString(),
-    next_retry_at:new Date(Date.now()+15*60*1000).toISOString()
-   }).eq("id",runId);
+   if(runId)await db.rpc("velora_finalize_source_run",{
+    p_run_id:runId,p_lease_token:runKey,p_status:"failed",
+    p_fetched_count:0,p_candidate_count:0,p_inserted_count:0,p_duplicate_count:0,p_rejected_count:0,
+    p_error_count:1,p_error_summary:message.slice(0,1000),
+    p_next_retry_at:new Date(Date.now()+15*60*1000).toISOString(),p_result_summary:{}
+   });
    return Response.json({ok:false,importer:"World Bank",run_id:runId,error:message},{status:502});
   }
  })
