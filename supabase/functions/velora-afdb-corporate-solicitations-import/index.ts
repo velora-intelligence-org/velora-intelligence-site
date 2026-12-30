@@ -125,6 +125,7 @@ export default {
     next_action:"Open the original AfDB notice and verify live status, deadline, country and bidder eligibility before pursuing."
    });
   }
+  candidateCount=rows.length;rejectedCount=skipped+invalid+old;
   let inserted=0;
   for(let i=0;i<rows.length;i+=40){
    const {data:heartbeatOk,error:heartbeatError}=await db.rpc("velora_heartbeat_source_run",{p_run_id:runId,p_lease_token:runKey});
