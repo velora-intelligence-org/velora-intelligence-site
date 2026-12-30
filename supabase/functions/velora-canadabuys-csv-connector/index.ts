@@ -222,25 +222,22 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,current_status_reconciliation_performed:true,
       external_fetch_count:1,source_rights_preflight:true,source_action_verified:true,licence:LICENCE};
     await renewClaim(db,claim);
-    const {data:intakeUpdated,error:intakeUpdateError}=await db.from("velora_global_source_intake").update({
-      status:"connected",connector_state:"connected",detected_integration_method:"csv",
-      last_success_at:completedAt,last_http_status:dataset.status,last_content_type:dataset.contentType,
-      last_probe_bytes:dataset.bytes,last_error:null,consecutive_failures:0,adapter_tested_at:completedAt,
-      last_import_at:completedAt,last_import_count:inserted,next_check_at:claim.scheduledNextCheckAt,updated_at:completedAt
-      ,adapter_config:{format:"csv",parser:"canadabuys_csv_v2_single_fetch",licence:"Open Government Licence - Canada",
-        last_reconciliation:metadata}
-    }).eq("id",claim.sourceId).eq("organization_id",ORG_ID)
-      .eq("connector_state","running").eq("next_check_at",claim.leaseExpiresAt).select("id").maybeSingle();
-    if(intakeUpdateError||!intakeUpdated)throw new Error("Source-intake success state could not be saved because the claim lease was lost or the update failed.");
-    const {error:registryUpdateError}=await db.from("sector_source_registry")
-      .update({last_checked_at:claim.startedAt,last_success_at:completedAt,updated_at:completedAt}).eq("id",claim.registry.id);
-    if(registryUpdateError)throw new Error("Source-registry success state could not be saved: "+registryUpdateError.message);
-    const {error:logError}=await db.from("velora_source_connector_runs").insert({
-      organization_id:ORG_ID,source_id:claim.sourceId,run_kind:"csv_import_reconcile",integration_method:"csv",
-      outcome:"connected",http_status:dataset.status,content_type:dataset.contentType,probe_bytes:dataset.bytes,
-      error_message:null,started_at:claim.startedAt,completed_at:completedAt,metadata
+    const {data:finalized,error:finalizeError}=await db.rpc("velora_finalize_canadabuys_csv_run",{
+      p_organization_id:ORG_ID,
+      p_source_id:claim.sourceId,
+      p_registry_id:claim.registry.id,
+      p_expected_lease:claim.leaseExpiresAt,
+      p_started_at:claim.startedAt,
+      p_completed_at:completedAt,
+      p_http_status:dataset.status,
+      p_content_type:dataset.contentType,
+      p_probe_bytes:dataset.bytes,
+      p_import_count:inserted,
+      p_adapter_config:{format:"csv",parser:"canadabuys_csv_v2_single_fetch",licence:"Open Government Licence - Canada",
+        last_reconciliation:metadata},
+      p_metadata:metadata
     });
-    if(logError)throw new Error("Records were processed but source-run audit logging failed: "+logError.message);
+    if(finalizeError||!finalized?.ok)throw new Error("CanadaBuys atomic finalization failed: "+(finalizeError?.message||"RPC returned no success confirmation."));
     return json({ok:true,dry_run:false,external_fetch_performed:true,external_fetch_count:1,outcome:"connected",
       http_status:dataset.status,bytes:dataset.bytes,records_parsed:parsed.records.length,open_rows:open.length,
       records_inserted:inserted,matched_records:reconciliation.matches.length,updated_records:updated,
