@@ -72,7 +72,7 @@ export default {
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return Response.json({error:"POST required."},{status:405,headers:cors});
   const db=ctx.supabaseAdmin;
-  const runKey=crypto.randomUUID();let runId:string|null=null;
+  const runKey=crypto.randomUUID();let runId:string|null=null;let fetchedCount=0,candidateCount=0,insertedCount=0,rejectedCount=0;
   const orgId=ORG_ID;
   try{
    const registryId=await assertScheduledSourceAllowed(db,orgId,SOURCE_NAME,FEED_URL,["title","description","source_url","deadline","notice_type","country"]);
@@ -130,7 +130,7 @@ export default {
    const {data:heartbeatOk,error:heartbeatError}=await db.rpc("velora_heartbeat_source_run",{p_run_id:runId,p_lease_token:runKey});
    if(heartbeatError||heartbeatOk!==true)throw new Error("AfDB importer lost its source-run lease before an opportunity batch.");
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+40),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
-   if(error)throw error;inserted+=data?.length??0;
+   if(error)throw error;inserted+=data?.length??0;insertedCount=inserted;
   }
   const summary={feed:FEED_URL,items_seen:blocks.length,items_processed:Math.min(blocks.length,100),candidate_notices:rows.length,inserted,duplicates_or_existing:Math.max(0,rows.length-inserted),skipped_non_solicitation_or_award:skipped,invalid_items:invalid,old_items:old,deadline_missing:rows.filter(r=>!r.deadline_at).length,mode:"scheduled automatic"};
 
