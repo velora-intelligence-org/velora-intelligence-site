@@ -29,11 +29,11 @@ test("revenue engine accepts only the canonical production origin", () => {
 test("revenue dashboard reads only verified receipts through the owner-only RPC", () => {
   assert.ok(source.includes('userClient.rpc("velora_list_verified_revenue_receipts", { p_organization_id: organizationId })'));
   assert.ok(!source.includes('admin.from("global_revenue_ledger").select'));
-  assert.ok(receiptReadMigration.includes("AND r.entry_type='receipt' AND r.status='verified'"));
-  assert.ok(receiptReadMigration.includes("NULLIF(btrim(r.payment_reference),'') IS NOT NULL"));
-  assert.ok(receiptReadMigration.includes("r.verified_at IS NOT NULL"));
-  assert.ok(receiptReadMigration.includes("r.evidence_url ~* '^https://"));
-  assert.ok(receiptReadMigration.includes("lower(btrim(duplicate.payment_reference))=lower(btrim(r.payment_reference))"));
+  assert.match(receiptReadMigration, /r\\.entry_type='receipt'\\s+AND r\\.status='verified'/);
+  assert.ok(receiptReadMigration.includes("NULLIF(btrim(verified.payment_reference),'') IS NOT NULL"));
+  assert.ok(receiptReadMigration.includes("verified.verified_at IS NOT NULL"));
+  assert.ok(receiptReadMigration.includes("verified.evidence_url ~* '^https://"));
+  assert.ok(receiptReadMigration.includes("lower(btrim(duplicate.payment_reference))=lower(btrim(verified.payment_reference))"));
   assert.ok(sqlTest.includes("pay-duplicate"));
   assert.ok(sqlTest.includes("33333333-3333-4333-8333-333333333333"));
   assert.ok(sqlTest.includes("Missing payment reference"));
