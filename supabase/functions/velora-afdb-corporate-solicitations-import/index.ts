@@ -74,6 +74,7 @@ export default {
   const db=ctx.supabaseAdmin;
   const runKey=crypto.randomUUID();
   let runId:string|null=null;
+  let fetchedCount=0,candidateCount=0,insertedCount=0,rejectedCount=0;
   const orgId=ORG_ID;
   try{
    const registryId=await assertScheduledSourceAllowed(db,orgId,SOURCE_NAME,FEED_URL,["title","description","source_url","deadline","notice_type","country"]);
@@ -92,6 +93,7 @@ export default {
   if(xml.length>5*1024*1024)throw new Error("AfDB RSS response exceeded 5 MB limit.");
   if(!/<(?:rss|feed|rdf:RDF)\b/i.test(xml))throw new Error("AfDB endpoint did not return a recognised RSS/Atom document.");
   const blocks=[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>m[1]);
+  fetchedCount=blocks.length;
   const {data:fetchHeartbeatOk,error:fetchHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{p_run_id:runId,p_lease_token:runKey});
   if(fetchHeartbeatError)throw fetchHeartbeatError;
   if(fetchHeartbeatOk!==true)throw new Error("AfDB corporate importer lost ownership after fetching the RSS feed.");
@@ -128,13 +130,15 @@ export default {
     next_action:"Open the original AfDB notice and verify live status, deadline, country and bidder eligibility before pursuing."
    });
   }
+  candidateCount=rows.length;
+  rejectedCount=skipped+invalid+old;
   let inserted=0;
   for(let i=0;i<rows.length;i+=40){
    const {data:heartbeatOk,error:heartbeatError}=await db.rpc("velora_heartbeat_source_run",{p_run_id:runId,p_lease_token:runKey});
    if(heartbeatError)throw heartbeatError;
    if(heartbeatOk!==true)throw new Error("AfDB corporate importer lost ownership before writing an opportunity batch.");
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+40),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
-   if(error)throw error;inserted+=data?.length??0;
+   if(error)throw error;inserted+=data?.length??0;insertedCount=inserted;
   }
   const summary={feed:FEED_URL,items_seen:blocks.length,items_processed:Math.min(blocks.length,100),candidate_notices:rows.length,inserted,duplicates_or_existing:Math.max(0,rows.length-inserted),skipped_non_solicitation_or_award:skipped,invalid_items:invalid,old_items:old,deadline_missing:rows.filter(r=>!r.deadline_at).length,mode:"scheduled automatic"};
 
@@ -153,9 +157,11 @@ export default {
   if(runId){
    const {data:finalized,error:finalizeError}=await db.rpc("velora_finalize_source_run",{
     p_run_id:runId,p_lease_token:runKey,p_status:"failed",
-    p_fetched_count:0,p_candidate_count:0,p_inserted_count:0,p_duplicate_count:0,p_rejected_count:0,
+    p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,
+    p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,
     p_error_count:1,p_error_summary:message.slice(0,1000),
-    p_next_retry_at:new Date(Date.now()+60*60*1000).toISOString(),p_result_summary:{}
+    p_next_retry_at:new Date(Date.now()+60*60*1000).toISOString(),
+    p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount,rejected_count:rejectedCount}
    });
    if(finalizeError)console.error("AfDB corporate source-run failure finalization failed:",finalizeError.message);
    else if(finalized!==true)console.warn("AfDB corporate source-run failure finalization skipped because lease ownership was lost.");
