@@ -91,7 +91,7 @@ export default {
   if(feedHeartbeatError||feedHeartbeatOk!==true)throw new Error("AfDB importer lost its source-run lease after feed retrieval.");
   if(xml.length>5*1024*1024)throw new Error("AfDB RSS response exceeded 5 MB limit.");
   if(!/<(?:rss|feed|rdf:RDF)\b/i.test(xml))throw new Error("AfDB endpoint did not return a recognised RSS/Atom document.");
-  const blocks=[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>m[1]);fetchedCount=blocks.length;
+  const blocks=[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>m[1]);fetchedCount=blocks.length;fetchedCount=blocks.length;
   if(!blocks.length)throw new Error("No RSS item entries were found in the AfDB feed.");
   const rows:any[]=[];let skipped=0,invalid=0,old=0;
   for(const block of blocks.slice(0,100)){
@@ -145,11 +145,15 @@ export default {
    note:"Records remain source-unverified and eligibility-unknown. Confirm each original notice before action."},{headers:cors});
  }catch(e){
   const message=e instanceof Error?e.message:"AfDB import failed.";
-  if(runId)await db.rpc("velora_finalize_source_run",{
-   p_run_id:runId,p_lease_token:runKey,p_status:"failed",p_fetched_count:0,p_candidate_count:0,
-   p_inserted_count:0,p_duplicate_count:0,p_rejected_count:0,p_error_count:1,p_error_summary:message.slice(0,1000),
-   p_next_retry_at:new Date(Date.now()+60*60*1000).toISOString(),p_result_summary:{feed:FEED_URL}
-  });
+  if(runId){
+   const {error:finalizeError}=await db.rpc("velora_finalize_source_run",{
+    p_run_id:runId,p_lease_token:runKey,p_status:"failed",p_fetched_count:fetchedCount,p_candidate_count:candidateCount,
+    p_inserted_count:insertedCount,p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,
+    p_error_count:1,p_error_summary:message.slice(0,1000),p_next_retry_at:new Date(Date.now()+60*60*1000).toISOString(),
+    p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount,rejected_count:rejectedCount}
+   });
+   if(finalizeError)console.error("AfDB importer failure finalization failed:",finalizeError.message);
+  }
 
   return Response.json({ok:false,importer:SOURCE_NAME,error:message},{status:502,headers:cors});
  }
