@@ -23,6 +23,10 @@ assert.match(connector,/next_check_at/);
 assert.match(connector,/connector_state:"running"/,
   "an atomic source reservation must enter the explicit running state");
 assert.match(connector,/leaseExpiresAt/);
+assert.match(connector,/next_check_at:claim\.scheduledNextCheckAt/,
+  "successful connector response must return the persisted daily next-check schedule");
+assert.doesNotMatch(connector,/next_check_at:claim\.nextCheckAt/,
+  "connector response must not read the unassigned nextCheckAt property");
 assert.match(connector,/async function renewClaim/);
 assert.match(connector,/\.eq\("connector_state","running"\)\.eq\("next_check_at",claim\.leaseExpiresAt\)/,
   "success and failure finalization must be conditional on retaining the same lease");
