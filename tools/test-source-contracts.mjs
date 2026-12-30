@@ -51,6 +51,7 @@ const applicationCommand = read("application-command-centre.html");
 const workerSource = read("supabase/functions/velora-task-worker/index.ts");
 const scheduledPreparer = read("supabase/functions/velora-scheduled-application-preparer/index.ts");
 const grantsGovDetailEnrichment = read("supabase/functions/velora-grantsgov-detail-enrichment/index.ts");
+const manualPreparer = read("supabase/functions/velora-application-preparer/index.ts");
 const preparationGateMigration = read("supabase/migrations/20261224124000_application_preparation_enablement_rpc.sql");
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
@@ -347,10 +348,12 @@ check("separate CanadaBuys reconciliation endpoint cannot make a duplicate CSV r
   assert.doesNotMatch(canadaBuysReconcile, /outcome:\s*"(?:success|failed)"/);
 });
 
-const canadaBuysQueueRefresh = read("supabase/migrations/20261223202503_refresh_canadabuys_triage_tasks_from_verified_open_source.sql");
+const canadaBuysQueueRefresh = read("supabase/migrations/20261229150000_require_fresh_verified_open_status_for_preparation.sql");
 check("CanadaBuys triage queue refresh only releases current verified-open records", () => {
   assert.match(canadaBuysQueueRefresh, /current_status_verification = 'verified_open'/);
-  assert.match(canadaBuysQueueRefresh, /current_status_checked_at >= now\(\) - interval '7 days'/);
+  assert.match(canadaBuysQueueRefresh, /current_status_checked_at >= now\(\) - interval '24 hours'/);
+  assert.match(canadaBuysQueueRefresh, /current_status_checked_at <= now\(\)/);
+  assert.match(canadaBuysQueueRefresh, /velora_requeue_verified_application_preparation_jobs/);
   assert.match(canadaBuysQueueRefresh, /WAITING_FOR_OFFICIAL_CANADABUYS_OPEN_STATUS/);
   assert.match(canadaBuysQueueRefresh, /REVOKE ALL ON FUNCTION/);
   assert.match(canadaBuysQueueRefresh, /GRANT EXECUTE ON FUNCTION[\s\S]*TO service_role/);
@@ -443,6 +446,22 @@ check("commercial proposal RLS policies evaluate auth.uid once per statement", (
 
 
 
+check("manual application preparation blocks stale or unverified listings before CV download and provider calls", () => {
+  const opportunityLoaded = manualPreparer.indexOf("if (opportunityError || !opportunity)");
+  const freshnessGate = manualPreparer.indexOf("const listingIsCurrentAndOpen", opportunityLoaded);
+  const cvDownload = manualPreparer.indexOf("supabase.storage", opportunityLoaded);
+  const groqCall = manualPreparer.indexOf("api.groq.com/openai/v1/chat/completions", opportunityLoaded);
+  assert.ok(opportunityLoaded >= 0 && freshnessGate > opportunityLoaded, "manual preparer must check freshness after loading the opportunity");
+  assert.ok(freshnessGate < cvDownload && freshnessGate < groqCall, "freshness gate must precede CV download and all AI provider calls");
+  assert.match(manualPreparer, /opportunity\.source_verified === true/);
+  assert.match(manualPreparer, /opportunity\.current_status_verification === "verified_open"/);
+  assert.match(manualPreparer, /statusAgeMs >= 0/);
+  assert.match(manualPreparer, /statusAgeMs <= 24 \* 60 \* 60 \* 1000/);
+});
+check("preparation requeue only releases jobs held for source verification", () => {
+  assert.match(canadaBuysQueueRefresh, /j\.last_error LIKE 'WAITING_FOR_SOURCE_VERIFICATION%'/);
+  assert.match(canadaBuysQueueRefresh, /preserve unrelated manual\/legal\/consent holds/i);
+});
 check("scheduled application preparation checks a service-role-only profile gate before providers and claims", () => {
   assert.match(scheduledPreparer, /rpc\("velora_application_preparation_is_enabled"\)/);
   assert.match(scheduledPreparer, /preparationEnabled !== true[\s\S]*?paused: true[\s\S]*?claimed: 0/);

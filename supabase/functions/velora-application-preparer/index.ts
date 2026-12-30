@@ -93,6 +93,21 @@ Deno.serve(async (req) => {
          .eq("id", sourceOpportunityId).eq("organization_id", organizationId).maybeSingle();
       if (opportunityError || !opportunity) throw new Error("The linked source listing could not be loaded.");
 
+      // Fail closed before CV download/extraction or any AI-provider request.
+      // Source provenance alone is not proof that the opportunity is still open.
+      const statusCheckedAt = opportunity.current_status_checked_at
+        ? Date.parse(opportunity.current_status_checked_at)
+        : NaN;
+      const statusAgeMs = Date.now() - statusCheckedAt;
+      const listingIsCurrentAndOpen = opportunity.source_verified === true
+        && opportunity.current_status_verification === "verified_open"
+        && Number.isFinite(statusCheckedAt)
+        && statusAgeMs >= 0
+        && statusAgeMs <= 24 * 60 * 60 * 1000;
+      if (!listingIsCurrentAndOpen) {
+        throw new Error("WAITING_FOR_SOURCE_VERIFICATION: listing is not confirmed open within the last 24 hours.");
+      }
+
       const { data: cvBlob, error: downloadError } = await supabase.storage
         .from("velora-private-applications").download(doc.storage_path);
       if (downloadError || !cvBlob) throw new Error("Could not read the CV from your private vault: " + (downloadError?.message || "file unavailable"));
