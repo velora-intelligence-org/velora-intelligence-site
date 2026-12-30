@@ -107,6 +107,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   let verified = false;
   let sourceRegistryId = "";
   let sourceRunId: string | null = null;
+  let sourceRunKey: string | null = null;
   let closureSignals: string[] = [];
 
   const domains = approvedDomains(String(row.source_name || ""));
@@ -145,10 +146,12 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         row.db, ORG_ID, String(row.source_name || ""), String(registryIdentity.source_url),
         [verificationField]
       );
+      sourceRunKey = crypto.randomUUID();
       const { data: sourceRun, error: sourceRunError } = await row.db.from("sector_source_runs").insert({
         organization_id: ORG_ID, source_registry_id: sourceRegistryId,
         source_name: String(row.source_name || ""), importer_key: "sector_opportunity_source_verifier",
-        trigger_type: "scheduled", status: "running", idempotency_key: crypto.randomUUID(),
+        trigger_type: "scheduled", status: "running", idempotency_key: sourceRunKey,
+        lease_token: sourceRunKey, heartbeat_at: checkedAt,
         attempt_number: 1, started_at: checkedAt, created_by: null,
         result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), request_type: "source_page_verification" }
       }).select("id").single();
@@ -246,19 +249,30 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     opportunityPatch.current_status_verification = "verified_not_open";
     opportunityPatch.current_status_checked_at = checkedAt;
   }
+  if (sourceRunId && sourceRunKey) {
+    const { data: heartbeatOk, error: heartbeatError } = await row.db.rpc("velora_heartbeat_source_run", {
+      p_run_id: sourceRunId, p_lease_token: sourceRunKey
+    });
+    if (heartbeatError || heartbeatOk !== true) {
+      return { id: row.id, title: row.title, source_name: row.source_name,
+        outcome: "source_run_lease_lost", source_verified: false,
+        detail: "The verifier lost ownership of its source-run record; no opportunity update was attempted." };
+    }
+  }
   const { error } = await row.db.from("sector_opportunities").update(opportunityPatch)
     .eq("id", row.id).eq("organization_id", ORG_ID).eq("source_verified", false);
   let runUpdateError: unknown = null;
-  if (sourceRunId) {
-    const { error: runError } = await row.db.from("sector_source_runs").update({
-      status: httpStatus === null ? "failed" : (httpStatus === 200 || httpStatus === 206) ? "succeeded" : "partial",
-      fetched_count: 1, candidate_count: 1, inserted_count: 0, duplicate_count: 0,
-      error_count: httpStatus === null ? 1 : 0,
-      error_summary: httpStatus === null ? detail.slice(0, 1000) : null,
-      completed_at: new Date().toISOString(),
-      result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals }
-    }).eq("id", sourceRunId);
-    runUpdateError = runError;
+  if (sourceRunId && sourceRunKey) {
+    const runStatus = error || httpStatus === null ? "failed" : (httpStatus === 200 || httpStatus === 206) ? "succeeded" : "partial";
+    const { data: finalized, error: runError } = await row.db.rpc("velora_finalize_source_run", {
+      p_run_id: sourceRunId, p_lease_token: sourceRunKey, p_status: runStatus,
+      p_fetched_count: 1, p_candidate_count: 1, p_inserted_count: 0, p_duplicate_count: 0,
+      p_rejected_count: 0, p_error_count: error || httpStatus === null ? 1 : 0,
+      p_error_summary: error?.message || (httpStatus === null ? detail.slice(0, 1000) : null),
+      p_next_retry_at: null,
+      p_result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals }
+    });
+    runUpdateError = runError || (finalized !== true ? new Error("Source verifier lost lease ownership before finalization.") : null);
   }
 
   return {
