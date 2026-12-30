@@ -138,6 +138,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Test Grants.gov detail error redaction
         run: node --test tools/test-grantsgov-detail-error-redaction.mjs
+      - name: Test revenue dashboards withhold unverified cash totals
+        run: node --test tools/test-revenue-dashboard-truthful-metrics.mjs
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
