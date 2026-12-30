@@ -42,6 +42,7 @@ create table public.sector_source_runs(
 );
 
 \ir ../supabase/migrations/20261230210000_reconcile_stale_source_runs.sql
+\ir ../supabase/migrations/20261230230000_prevent_reconciled_source_run_overwrite.sql
 
 insert into public.sector_source_runs(id,organization_id,source_name,importer_key,status,started_at,created_at,updated_at,next_retry_at)
 values
@@ -81,6 +82,37 @@ end
 $bounded$;
 
 select 1 / ((public.velora_reconcile_stale_source_runs(1440,10)=1)::int);
+
+-- A worker that resumes after reconciliation must not overwrite the terminal
+-- failed state, even when it updates by run ID only (legacy importer behavior).
+do $stale_worker_cannot_finalize$
+declare
+ v_reconciled_id uuid;
+begin
+ select id into v_reconciled_id
+ from public.sector_source_runs
+ where result_summary ? 'stale_run_reconciliation'
+ order by completed_at
+ limit 1;
+
+ begin
+   update public.sector_source_runs
+   set status='succeeded', completed_at=now(), inserted_count=999
+   where id=v_reconciled_id;
+   raise exception 'FAIL: stale worker overwrote a reconciled run';
+ exception when object_not_in_prerequisite_state then
+   null;
+ end;
+
+ if not exists(select 1 from public.sector_source_runs
+   where id=v_reconciled_id and status='failed'
+     and inserted_count=0 and next_retry_at is null
+     and result_summary->'stale_run_reconciliation'->>'outcome'='failed_no_auto_retry') then
+   raise exception 'FAIL: stale worker changed reconciled terminal state or audit evidence';
+ end if;
+end
+$stale_worker_cannot_finalize$;
+
 do $complete$
 begin
  if (select count(*) from public.sector_source_runs where status='failed') <> 2 then
