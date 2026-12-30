@@ -52,3 +52,7 @@ verify_jwt = true
 
 [functions.velora-action-dispatcher]
 verify_jwt = true
+
+# The function performs explicit bearer-session and workspace-owner checks itself.
+[functions.velora-referral-revenue-engine]
+verify_jwt = false
