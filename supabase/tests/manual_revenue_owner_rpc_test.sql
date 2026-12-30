@@ -40,12 +40,25 @@ CREATE TABLE public.global_revenue_ledger (
   verified_by uuid,
   store_order_id uuid
 );
+CREATE TABLE public.store_orders (
+  id uuid PRIMARY KEY,
+  status text NOT NULL,
+  paystack_reference text NOT NULL,
+  amount_kobo bigint NOT NULL,
+  currency_code text NOT NULL,
+  paid_at timestamptz
+);
 REVOKE ALL ON public.global_revenue_ledger FROM service_role,authenticated,anon;
 ALTER TABLE public.global_revenue_ledger ENABLE ROW LEVEL SECURITY;
 INSERT INTO public.organizations(id,owner_id)
 VALUES
  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111'),
  ('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333');
+
+INSERT INTO public.store_orders(id,status,paystack_reference,amount_kobo,currency_code,paid_at)
+VALUES
+ ('44444444-4444-4444-8444-444444444444','paid','PAY-SIGNED-A',25000,'NGN','2026-12-30T07:00:00Z'),
+ ('55555555-5555-4555-8555-555555555555','paid','PAY-SIGNED-B',7500,'USD','2026-12-30T07:05:00Z');
 
 \i supabase/migrations/20261229210000_manual_revenue_owner_rpc.sql
 \i supabase/migrations/20261229220000_verified_receipt_read_completeness.sql
@@ -117,14 +130,31 @@ INSERT INTO public.global_revenue_ledger(
   ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
    'receipt','Duplicate reference C normalized',16,'NGN','verified',current_date,' pay-duplicate ',
    'https://payments.example.test/duplicate-c',now(),NULL);
+
+-- Two authentic-shaped fixtures satisfy the signed-webhook provenance contract and
+-- bind to paid orders. Legacy verified rows above intentionally remain excluded.
+INSERT INTO public.global_revenue_ledger(
+  organization_id,created_by,store_order_id,entry_type,title,amount,currency_code,status,
+  event_date,payment_reference,evidence_url,evidence_notes,verified_at,verified_by
+) VALUES
+  ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7','11111111-1111-4111-8111-111111111111',
+   '44444444-4444-4444-8444-444444444444','receipt','Signed Paystack receipt A',250,'NGN','verified',
+   current_date,'PAY-SIGNED-A','https://payments.example.test/signed-a',
+   '{"provider":"Paystack","verification":"paystack_webhook_signature","paystack_domain":"live","transaction_id":"900001","payload_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","paid_at":"2026-12-30T07:00:00Z","signature_timestamp":"2026-12-30T07:00:01Z"}',
+   now(),NULL),
+  ('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333',
+   '55555555-5555-4555-8555-555555555555','receipt','Signed Paystack receipt B',75,'USD','verified',
+   current_date,'PAY-SIGNED-B','https://payments.example.test/signed-b',
+   '{"provider":"Paystack","verification":"paystack_webhook_signature","paystack_domain":"live","transaction_id":"900002","payload_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","paid_at":"2026-12-30T07:05:00Z","signature_timestamp":"2026-12-30T07:05:01Z"}',
+   now(),NULL);
 SET ROLE authenticated;
 
 SELECT set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
 SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222'))=1)::int;
-SELECT 1 / ((public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222')->0->>'payment_reference')='PAY-B-VERIFIED')::int;
+SELECT 1 / ((public.velora_list_verified_revenue_receipts('22222222-2222-4222-8222-222222222222')->0->>'payment_reference')='PAY-SIGNED-B')::int;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
 SELECT 1 / (jsonb_array_length(public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7'))=1)::int;
-SELECT 1 / ((public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7')->0->>'payment_reference')='PAY-VERIFIED')::int;
+SELECT 1 / ((public.velora_list_verified_revenue_receipts('fe577b61-ce5a-4a47-9663-32cf9a19b2d7')->0->>'payment_reference')='PAY-SIGNED-A')::int;
 
 DO $dashboard_non_owner_denied$
 BEGIN
@@ -187,7 +217,7 @@ END
 $receipt_denied$;
 RESET ROLE;
 
-SELECT 1 / ((SELECT count(*)=14 FROM public.global_revenue_ledger)::int);
+SELECT 1 / ((SELECT count(*)=16 FROM public.global_revenue_ledger)::int);
 SELECT 1 / ((SELECT count(*)=4 AND bool_and(payment_reference IS NULL AND evidence_url IS NULL AND verified_at IS NULL AND verified_by IS NULL AND store_order_id IS NULL) FROM public.global_revenue_ledger WHERE entry_type<>'receipt')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='expected_commission' AND status='forecast')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE entry_type='commission_agreement' AND status='agreed')::int);
