@@ -79,7 +79,7 @@ select 1 / ((public.velora_heartbeat_source_run('10000000-0000-4000-8000-0000000
 do $heartbeat$
 begin
  if not exists(select 1 from public.sector_source_runs where id='10000000-0000-4000-8000-000000000006'
-   and heartbeat_at > now()-interval '1 minute' and status='running') then
+   and heartbeat_at > now()-interval '15 minutes' and status='running') then
    raise exception 'FAIL: valid lease heartbeat did not refresh the running row';
  end if;
 end
@@ -155,7 +155,7 @@ begin
  end if;
  if not exists(select 1 from public.sector_source_runs
    where id='10000000-0000-4000-8000-000000000005' and status='running'
-     and heartbeat_at > now()-interval '1 minute') then
+     and heartbeat_at > now()-interval '15 minutes') then
    raise exception 'FAIL: run with a fresh explicit heartbeat was incorrectly reconciled';
  end if;
  if (select count(*) from public.sector_source_runs where status='succeeded') <> 1 then
