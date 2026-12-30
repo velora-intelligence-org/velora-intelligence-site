@@ -1,0 +1,98 @@
+\set ON_ERROR_STOP on
+
+do $roles$
+begin
+  if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+  if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+  if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+end
+$roles$;
+
+create schema auth;
+create function auth.role() returns text language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.role',true),'')
+$$;
+grant usage on schema auth to authenticated,service_role;
+grant execute on function auth.role() to authenticated,service_role;
+
+create table public.sector_source_runs(
+  id uuid primary key,
+  organization_id uuid not null,
+  source_registry_id uuid,
+  source_name text not null,
+  importer_key text not null,
+  trigger_type text not null default 'manual',
+  status text not null default 'queued',
+  idempotency_key text,
+  attempt_number integer not null default 1,
+  fetched_count integer not null default 0,
+  candidate_count integer not null default 0,
+  inserted_count integer not null default 0,
+  duplicate_count integer not null default 0,
+  rejected_count integer not null default 0,
+  error_count integer not null default 0,
+  error_summary text,
+  result_summary jsonb not null default '{}'::jsonb,
+  started_at timestamptz,
+  completed_at timestamptz,
+  next_retry_at timestamptz,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+\ir ../supabase/migrations/20261230210000_reconcile_stale_source_runs.sql
+
+insert into public.sector_source_runs(id,organization_id,source_name,importer_key,status,started_at,created_at,updated_at,next_retry_at)
+values
+ ('10000000-0000-4000-8000-000000000001','11111111-1111-4111-8111-111111111111','Old source A','import-a','running',now()-interval '30 hours',now()-interval '30 hours',now()-interval '30 hours',now()+interval '1 hour'),
+ ('10000000-0000-4000-8000-000000000002','11111111-1111-4111-8111-111111111111','Old source B','import-b','running',now()-interval '26 hours',now()-interval '26 hours',now()-interval '26 hours',now()+interval '1 hour'),
+ ('10000000-0000-4000-8000-000000000003','11111111-1111-4111-8111-111111111111','Recent source','import-c','running',now()-interval '2 hours',now()-interval '2 hours',now()-interval '2 hours',null),
+ ('10000000-0000-4000-8000-000000000004','11111111-1111-4111-8111-111111111111','Finished source','import-d','succeeded',now()-interval '3 days',now()-interval '3 days',now()-interval '3 days',null);
+
+select set_config('request.jwt.claim.role','authenticated',false);
+do $denied$
+begin
+  begin
+    perform public.velora_reconcile_stale_source_runs(1440,10);
+    raise exception 'FAIL: authenticated role reconciled source runs';
+  exception when insufficient_privilege then null;
+  end;
+end
+$denied$;
+
+select set_config('request.jwt.claim.role','service_role',false);
+select 1 / ((public.velora_reconcile_stale_source_runs(1440,1)=1)::int);
+do $bounded$
+begin
+ if (select count(*) from public.sector_source_runs where status='failed') <> 1 then
+   raise exception 'FAIL: reconciliation did not honor batch size one';
+ end if;
+ if (select count(*) from public.sector_source_runs where status='running') <> 2 then
+   raise exception 'FAIL: recent run or second stale run changed during bounded reconciliation';
+ end if;
+ if not exists(select 1 from public.sector_source_runs
+   where status='failed' and next_retry_at is null and completed_at is not null
+     and error_count >= 1
+     and result_summary->'stale_run_reconciliation'->>'outcome'='failed_no_auto_retry') then
+   raise exception 'FAIL: stale run lacks explicit no-auto-retry audit outcome';
+ end if;
+end
+$bounded$;
+
+select 1 / ((public.velora_reconcile_stale_source_runs(1440,10)=1)::int);
+do $complete$
+begin
+ if (select count(*) from public.sector_source_runs where status='failed') <> 2 then
+   raise exception 'FAIL: second stale run was not reconciled on next bounded pass';
+ end if;
+ if (select count(*) from public.sector_source_runs where status='running') <> 1 then
+   raise exception 'FAIL: recent running row was incorrectly reconciled';
+ end if;
+ if (select count(*) from public.sector_source_runs where status='succeeded') <> 1 then
+   raise exception 'FAIL: completed row was modified';
+ end if;
+end
+$complete$;
+
+select 'PASS: bounded stale source-run reconciliation is service-role-only, auditable and no-retry' as result;
