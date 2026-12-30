@@ -173,4 +173,11 @@ begin
   end;
 end
 $unknown_policy$;
+
+-- Restore the approved fixture before the separate overlapping-reservation test
+-- runs in this same database.
+update public.sector_source_registry
+set rate_limit_policy = 'one request per hour'
+where id = '10000000-0000-0000-0000-000000000001';
+
 select 'atomic source ingestion reservation and explicit rate-policy tests passed' as result;
