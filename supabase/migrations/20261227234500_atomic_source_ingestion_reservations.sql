@@ -49,7 +49,7 @@ begin
   if v_normalized ~ 'sequential polling; max [1-9][0-9]* pages per run' then
     return 1; -- refresh_interval_minutes supplies the actual run cadence.
   end if;
-  if v_normalized like '%sequential low-concurrency requests%'
+  if v_normalized like '%sequential low concurrency requests%'
      and v_normalized like '%honor retry after%' then
     return 60; -- conservative one-run/hour fallback when provider quotas are undocumented.
   end if;
