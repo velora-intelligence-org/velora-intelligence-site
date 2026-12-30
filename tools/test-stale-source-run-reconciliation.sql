@@ -71,7 +71,7 @@ begin
    raise exception 'FAIL: reconciliation did not honor batch size one';
  end if;
  if (select count(*) from public.sector_source_runs where status='running') <> 3 then
-   raise exception 'FAIL: recent run, heartbeat-fresh run or second stale run changed during bounded reconciliation';
+   raise exception 'FAIL: recent run, recently updated run or second stale run changed during bounded reconciliation';
  end if;
  if not exists(select 1 from public.sector_source_runs
    where status='failed' and next_retry_at is null and completed_at is not null
@@ -120,11 +120,11 @@ begin
    raise exception 'FAIL: second stale run was not reconciled on next bounded pass';
  end if;
  if (select count(*) from public.sector_source_runs where status='running') <> 2 then
-   raise exception 'FAIL: recent or heartbeat-fresh running row was incorrectly reconciled';
+   raise exception 'FAIL: recent or recently updated running row was incorrectly reconciled';
  end if;
  if not exists(select 1 from public.sector_source_runs
    where id='10000000-0000-4000-8000-000000000005' and status='running') then
-   raise exception 'FAIL: old run with a fresh progress heartbeat was incorrectly reconciled';
+   raise exception 'FAIL: old run with a recent updated_at value was incorrectly reconciled';
  end if;
  if (select count(*) from public.sector_source_runs where status='succeeded') <> 1 then
    raise exception 'FAIL: completed row was modified';
