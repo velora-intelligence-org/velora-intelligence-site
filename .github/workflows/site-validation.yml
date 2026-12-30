@@ -32,6 +32,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
+      - name: Test submission sync creator ownership and current membership at PostgreSQL runtime
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres submission_sync_membership_test
+          psql -h localhost -U postgres -d submission_sync_membership_test -v ON_ERROR_STOP=1 -f tools/test-submission-sync-membership.sql
       - name: Apply outbound-email migration and test triggers, RLS grants, and suppression RPC
         env:
           PGHOST: localhost
