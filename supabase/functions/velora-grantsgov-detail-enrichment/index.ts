@@ -2,8 +2,15 @@ import { withSupabase } from "npm:@supabase/server@1";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE = "Grants.gov Applicant Search API";
+const SOURCE_URL = "https://api.grants.gov/v1/api/search2";
 const DETAIL_API = "https://api.grants.gov/v1/api/fetchOpportunity";
 const DETAIL_MARKER = "GRANTSGOV_DETAIL_CAPTURED";
+const DETAIL_PERMITTED_FIELDS = [
+  "opportunity_number", "opportunity_title", "agency_name", "applicant_types",
+  "applicant_eligibility", "funding_instruments", "funding_categories",
+  "assistance_listing_numbers", "award_floor", "award_ceiling",
+  "estimated_funding", "response_date", "synopsis_description"
+] as const;
 
 function txt(v: unknown): string {
   if (v == null) return "";
@@ -35,20 +42,56 @@ function money(v: unknown): number | null {
   const n = Number(s);
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : txt(e) || "Unknown detail enrichment error";
+type DetailFailureCode =
+  | "invalid_id" | "timeout" | "network_error" | "http_error"
+  | "invalid_json" | "invalid_payload" | "unknown_error";
+
+class DetailFetchError extends Error {
+  readonly code: DetailFailureCode;
+  readonly httpStatus?: number;
+  constructor(code: DetailFailureCode, httpStatus?: number) {
+    super(code);
+    this.name = "DetailFetchError";
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
+}
+
+function safeErrorSummary(e: unknown): string {
+  if (e instanceof DetailFetchError) {
+    return e.httpStatus === undefined ? e.code : e.code + " (HTTP " + e.httpStatus + ")";
+  }
+  if (e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError")) return "timeout";
+  return "unknown_error";
+}
+function permitsDetailFields(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  const permitted = new Set(value.filter((field): field is string => typeof field === "string"));
+  return DETAIL_PERMITTED_FIELDS.every((field) => permitted.has(field));
 }
 async function fetchDetail(id: string) {
-  const response = await fetch(DETAIL_API, {
-    method: "POST",
-    headers: { "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "VeloraGlobalDiscovery/1.0" },
-    body: JSON.stringify({ opportunityId: Number(id) }),
-    signal: AbortSignal.timeout(20000)
-  });
-  const raw = await response.text();
-  if (!response.ok) throw new Error("Grants.gov detail HTTP " + response.status + ": " + raw.slice(0, 250));
-  const payload = JSON.parse(raw);
-  if (Number(payload?.errorcode) !== 0 || !payload?.data) throw new Error("Grants.gov detail response invalid for " + id + ": " + raw.slice(0, 250));
+  let response: Response;
+  try {
+    response = await fetch(DETAIL_API, {
+      method: "POST",
+      headers: { "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "VeloraGlobalDiscovery/1.0" },
+      body: JSON.stringify({ opportunityId: Number(id) }),
+      signal: AbortSignal.timeout(20000)
+    });
+  } catch (e) {
+    if (e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError")) throw new DetailFetchError("timeout");
+    throw new DetailFetchError("network_error");
+  }
+  if (!response.ok) throw new DetailFetchError("http_error", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    payload = await response.json() as Record<string, unknown>;
+  } catch {
+    throw new DetailFetchError("invalid_json");
+  }
+  if (Number(payload?.errorcode) !== 0 || !payload?.data || typeof payload.data !== "object" || Array.isArray(payload.data)) {
+    throw new DetailFetchError("invalid_payload");
+  }
   return payload.data as Record<string, unknown>;
 }
 
@@ -61,15 +104,24 @@ export default {
     let runId: string | null = null;
     try {
       const { data: registry, error: registryError } = await db.from("sector_source_registry")
-        .select("id")
+        .select("id,enabled,rights_status,health_status,permitted_fields")
         .eq("organization_id", ORG_ID)
         .eq("source_name", SOURCE)
+        .eq("source_url", SOURCE_URL)
         .maybeSingle();
       if (registryError) throw registryError;
+      if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy" || !permitsDetailFields(registry.permitted_fields)) {
+        return Response.json({
+          ok: false,
+          importer: "Grants.gov detail enrichment",
+          blocked: true,
+          reason: "Source is not explicitly enabled, rights-approved and healthy in the source registry. No publisher request was made."
+        }, { status: 409 });
+      }
 
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
         organization_id: ORG_ID,
-        source_registry_id: registry?.id ?? null,
+        source_registry_id: registry.id,
         source_name: SOURCE,
         importer_key: "grantsgov-details",
         trigger_type: "scheduled",
@@ -104,7 +156,7 @@ export default {
           const row = pending![index];
           try {
             const id = txt(row.source_record_id);
-            if (!/^\d+$/.test(id)) throw new Error("Invalid Grants.gov opportunity ID");
+            if (!/^\d+$/.test(id)) throw new DetailFetchError("invalid_id");
             const detail = await fetchDetail(id);
             const synopsis = (detail.synopsis && typeof detail.synopsis === "object" ? detail.synopsis : {}) as Record<string, unknown>;
             const forecast = (detail.forecast && typeof detail.forecast === "object" ? detail.forecast : {}) as Record<string, unknown>;
@@ -167,8 +219,8 @@ export default {
             enriched++;
           } catch (e) {
             errors++;
-            const message = errorText(e).slice(0, 300);
-            if (errorSamples.length < 5) errorSamples.push(txt(row.source_record_id) + ": " + message);
+            const message = safeErrorSummary(e);
+            if (errorSamples.length < 5) errorSamples.push(message);
             const priorEvidence = clean(row.evidence_excerpt, 3000);
             await db.from("sector_opportunities").update({
               evidence_excerpt: (priorEvidence + "\\nGRANTSGOV_DETAIL_ATTEMPTED_ERROR: " + message).slice(0, 5000),
@@ -224,7 +276,7 @@ export default {
         note: "Details are source evidence only. No opportunity is marked source-verified, eligibility-verified or submitted."
       }, { status: errors > 0 && enriched === 0 ? 502 : 200 });
     } catch (e) {
-      const message = errorText(e);
+      const message = safeErrorSummary(e);
       if (runId) await db.from("sector_source_runs").update({
         status: "failed",
         error_count: 1,

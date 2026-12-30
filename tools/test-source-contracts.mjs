@@ -38,6 +38,7 @@ const submissionEvidence = read("supabase/migrations/20261220160000_evidence_bac
 const submissionHandoffGuard = read("supabase/migrations/20261220170000_require_completed_handoff_for_submitted.sql");
 const globalOperations = read("global-operations-health.html");
 const preparationMetricsMigration = read("supabase/migrations/20261223142000_velora_preparation_metrics_rpc.sql");
+const sourceRunRecorderRevocation = read("supabase/migrations/20261228030000_revoke_untrusted_sector_source_run_recorder.sql");
 const worldBankSearchFunction = read("supabase/functions/worldbank-discovery/index.ts");
 const tedSearchFunction = read("supabase/functions/market-discovery/index.ts");
 const globalSweep = read("global-opportunity-sweep.html");
@@ -50,6 +51,8 @@ const proposalRlsOptimizationMigration = read("supabase/migrations/2026122315200
 const applicationCommand = read("application-command-centre.html");
 const workerSource = read("supabase/functions/velora-task-worker/index.ts");
 const scheduledPreparer = read("supabase/functions/velora-scheduled-application-preparer/index.ts");
+const grantsGovDetailEnrichment = read("supabase/functions/velora-grantsgov-detail-enrichment/index.ts");
+const manualPreparer = read("supabase/functions/velora-application-preparer/index.ts");
 const preparationGateMigration = read("supabase/migrations/20261224124000_application_preparation_enablement_rpc.sql");
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
@@ -338,16 +341,20 @@ check("CanadaBuys is verified only against its official government source domain
 });
 
 const canadaBuysReconcile = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
-check("CanadaBuys reconciliation uses accepted source-connector audit outcomes", () => {
-  assert.match(canadaBuysReconcile, /outcome:\s*"connected"/);
-  assert.match(canadaBuysReconcile, /outcome:\s*"error"/);
+check("separate CanadaBuys reconciliation endpoint cannot make a duplicate CSV request", () => {
+  assert.match(canadaBuysReconcile, /outcome:\s*"blocked"/);
+  assert.match(canadaBuysReconcile, /blocked_single_fetch_policy/);
+  assert.match(canadaBuysReconcile, /external_fetch_performed:false/);
+  assert.doesNotMatch(canadaBuysReconcile, /\bfetch\s*\(/);
   assert.doesNotMatch(canadaBuysReconcile, /outcome:\s*"(?:success|failed)"/);
 });
 
-const canadaBuysQueueRefresh = read("supabase/migrations/20261223202503_refresh_canadabuys_triage_tasks_from_verified_open_source.sql");
+const canadaBuysQueueRefresh = read("supabase/migrations/20261229150000_require_fresh_verified_open_status_for_preparation.sql");
 check("CanadaBuys triage queue refresh only releases current verified-open records", () => {
   assert.match(canadaBuysQueueRefresh, /current_status_verification = 'verified_open'/);
-  assert.match(canadaBuysQueueRefresh, /current_status_checked_at >= now\(\) - interval '7 days'/);
+  assert.match(canadaBuysQueueRefresh, /current_status_checked_at >= now\(\) - interval '24 hours'/);
+  assert.match(canadaBuysQueueRefresh, /current_status_checked_at <= now\(\)/);
+  assert.match(canadaBuysQueueRefresh, /velora_requeue_verified_application_preparation_jobs/);
   assert.match(canadaBuysQueueRefresh, /WAITING_FOR_OFFICIAL_CANADABUYS_OPEN_STATUS/);
   assert.match(canadaBuysQueueRefresh, /REVOKE ALL ON FUNCTION/);
   assert.match(canadaBuysQueueRefresh, /GRANT EXECUTE ON FUNCTION[\s\S]*TO service_role/);
@@ -440,6 +447,22 @@ check("commercial proposal RLS policies evaluate auth.uid once per statement", (
 
 
 
+check("manual application preparation blocks stale or unverified listings before CV download and provider calls", () => {
+  const opportunityLoaded = manualPreparer.indexOf("if (opportunityError || !opportunity)");
+  const freshnessGate = manualPreparer.indexOf("const listingIsCurrentAndOpen", opportunityLoaded);
+  const cvDownload = manualPreparer.indexOf("supabase.storage", opportunityLoaded);
+  const groqCall = manualPreparer.indexOf("api.groq.com/openai/v1/chat/completions", opportunityLoaded);
+  assert.ok(opportunityLoaded >= 0 && freshnessGate > opportunityLoaded, "manual preparer must check freshness after loading the opportunity");
+  assert.ok(freshnessGate < cvDownload && freshnessGate < groqCall, "freshness gate must precede CV download and all AI provider calls");
+  assert.match(manualPreparer, /opportunity\.source_verified === true/);
+  assert.match(manualPreparer, /opportunity\.current_status_verification === "verified_open"/);
+  assert.match(manualPreparer, /statusAgeMs >= 0/);
+  assert.match(manualPreparer, /statusAgeMs <= 24 \* 60 \* 60 \* 1000/);
+});
+check("preparation requeue only releases jobs held for source verification", () => {
+  assert.match(canadaBuysQueueRefresh, /j\.last_error LIKE 'WAITING_FOR_SOURCE_VERIFICATION%'/);
+  assert.match(canadaBuysQueueRefresh, /preserve unrelated manual\/legal\/consent holds/i);
+});
 check("scheduled application preparation checks a service-role-only profile gate before providers and claims", () => {
   assert.match(scheduledPreparer, /rpc\("velora_application_preparation_is_enabled"\)/);
   assert.match(scheduledPreparer, /preparationEnabled !== true[\s\S]*?paused: true[\s\S]*?claimed: 0/);
@@ -450,6 +473,28 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /set search_path to ''/i);
   assert.match(preparationGateMigration, /revoke all on function public\.velora_application_preparation_is_enabled\(\) from public, anon, authenticated/i);
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
+});
+
+check("Grants.gov detail enrichment requires exact enabled, open-data, healthy registry authorization before run creation and publisher detail requests", () => {
+  const lookup = grantsGovDetailEnrichment.indexOf('.select("id,enabled,rights_status,health_status,permitted_fields")');
+  const guard = grantsGovDetailEnrichment.indexOf('if (!registry || registry.enabled !== true || registry.rights_status !== "open_data" || registry.health_status !== "healthy" || !permitsDetailFields(registry.permitted_fields))');
+  const runInsert = grantsGovDetailEnrichment.indexOf('db.from("sector_source_runs").insert');
+  const detailRequest = grantsGovDetailEnrichment.indexOf('const detail = await fetchDetail(id)');
+  assert.match(grantsGovDetailEnrichment, /const SOURCE_URL = "https:\/\/api\.grants\.gov\/v1\/api\/search2"/);
+  assert.match(grantsGovDetailEnrichment, /function permitsDetailFields\(value: unknown\): boolean/);
+  assert.match(grantsGovDetailEnrichment, /DETAIL_PERMITTED_FIELDS\.every\(\(field\) => permitted\.has\(field\)\)/);
+  assert.match(grantsGovDetailEnrichment, /typeof payload\.data !== "object" \|\| Array\.isArray\(payload\.data\)/);
+  assert.ok(lookup >= 0 && guard > lookup, "detail worker must read the exact source authorization fields before its fail-closed guard");
+  assert.ok(runInsert > guard, "blocked attempts must not create a running source-run row");
+  assert.ok(detailRequest > guard, "publisher detail requests must occur only after authorization");
+  assert.doesNotMatch(grantsGovDetailEnrichment, /from\("sector_source_registry"\)\.upsert\(/, "detail worker must not create or self-authorize registry rows");
+  assert.doesNotMatch(grantsGovDetailEnrichment, /enabled:\s*true|rights_status:\s*"open_data"/, "detail worker must not grant source permissions");
+});
+
+check("untrusted source-run recorder is not executable by API roles", () => {
+  assert.ok(sourceRunRecorderRevocation.toLowerCase().includes("revoke all on function public.record_sector_source_run("));
+  assert.ok(sourceRunRecorderRevocation.includes("caller-supplied run status and counts are not trusted importer evidence"));
+  assert.doesNotMatch(sourceRunRecorderRevocation, /grant execute on function public.record_sector_source_run/i);
 });
 
 console.log("Velora source contract checks passed: " + checks.length);

@@ -56,6 +56,15 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: velora_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-outbound-email-claim-concurrency.sql
+      - name: Test source-run recorder caller isolation and importer compatibility
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres source_run_recorder_test
+          psql -h localhost -U postgres -d source_run_recorder_test -v ON_ERROR_STOP=1 -f supabase/tests/source_run_recorder_auth_boundary_test.sql
       - name: Test opportunity verification and source-rights write guards
         env:
           PGHOST: localhost
@@ -65,6 +74,59 @@ jobs:
         run: |
           createdb -h localhost -U postgres opportunity_verification_test
           psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
+      - name: Verify untrusted source-run recorder cannot be executed by API roles
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/sector_source_run_recorder_privilege_test.sql
+      - name: Test independent application route verification against PostgreSQL 17
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres application_route_verification_test
+          psql -h localhost -U postgres -d application_route_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/unverified_submission_route_candidates_test.sql
+      - name: Test owner-only manual revenue RPC against PostgreSQL 17 roles
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres manual_revenue_rpc_test
+          psql -h localhost -U postgres -d manual_revenue_rpc_test -v ON_ERROR_STOP=1 -f supabase/tests/manual_revenue_owner_rpc_test.sql
+      - name: Test CanadaBuys source-rights scope and daily refresh migration
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres canadabuys_source_rights_test
+          psql -h localhost -U postgres -d canadabuys_source_rights_test -v ON_ERROR_STOP=1 -f supabase/tests/canadabuys_source_rights_migration_test.sql
+      - name: Test 24-hour current-status gates for triage and application preparation
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres fresh_opportunity_status_test
+          psql -h localhost -U postgres -d fresh_opportunity_status_test -v ON_ERROR_STOP=1 -f supabase/tests/fresh_opportunity_status_preparation_test.sql
+      - name: Test stale source-run reconciliation and service-role ACLs
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres stale_source_run_reconciliation_test
+          psql -h localhost -U postgres -d stale_source_run_reconciliation_test -v ON_ERROR_STOP=1 -f tools/test-stale-source-run-reconciliation.sql
 
   validate-source:
     runs-on: ubuntu-latest
@@ -83,7 +145,7 @@ jobs:
       - name: Check validator syntax
         run: node --check tools/validate-site.mjs
       - name: Type-check production Edge Function sources
-        run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts
+        run: deno check --no-lock supabase/functions/velora-grantsgov-detail-enrichment/index.ts supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-referral-revenue-engine/index.ts supabase/functions/velora-canadabuys-csv-connector/index.ts
       - name: Type-check trusted source-registry importer writers
         run: deno check --no-lock supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check Shopify OAuth callback
@@ -100,6 +162,26 @@ jobs:
         run: node tools/validate-site.mjs
       - name: Check critical integration contracts
         run: node tools/test-source-contracts.mjs
+      - name: Test Grants.gov detail error redaction
+        run: node --test tools/test-grantsgov-detail-error-redaction.mjs
+      - name: Test revenue dashboards withhold unverified cash totals
+        run: node --test tools/test-revenue-dashboard-truthful-metrics.mjs
+      - name: Type-check global source destination policy and pinned HTTPS transport
+        run: deno check --no-lock supabase/functions/_shared/global-source-destination-policy.ts supabase/functions/_shared/pinned-https-transport.ts
+      - name: Type-check global destination policy tests
+        run: deno check --no-lock supabase/functions/_shared/global-source-destination-policy_test.ts
+      - name: Test global source destination policy
+        run: deno test --no-check supabase/functions/_shared/global-source-destination-policy_test.ts
+      - name: Type-check pinned HTTPS transport lifecycle tests
+        run: deno check --no-lock supabase/functions/_shared/pinned-https-transport_test.ts
+      - name: Test pinned HTTPS transport timeout, cancellation and HTTP framing
+        run: deno test --no-check supabase/functions/_shared/pinned-https-transport_test.ts
+      - name: Type-check pinned HTTPS transport integration tests
+        run: deno check --no-lock supabase/functions/_shared/pinned-https-transport_integration_test.ts
+      - name: Test pinned HTTPS transport integration boundaries
+        run: deno test --no-check supabase/functions/_shared/pinned-https-transport_integration_test.ts
+      - name: Probe pinned HTTPS behavior in the Supabase Edge Runtime
+        run: bash tools/test-edge-runtime-tcp-probe.sh
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
@@ -114,14 +196,22 @@ jobs:
         run: node --test tools/test-opportunity-verification-write-guards.mjs
       - name: Test browser assistant permissions and submission safety
         run: node --test tools/test-browser-extension.mjs
+      - name: Test submission sync workspace membership isolation
+        run: node --test tools/test-submission-sync-membership.mjs
       - name: Test safe application message extraction
         run: node --test tools/test-application-package.mjs
+      - name: Test referral revenue receipt trust boundary
+        run: node --test tools/test-referral-revenue-engine.mjs
       - name: Test global country-sector coverage seed
         run: node --test tools/test-global-coverage-migration.mjs
       - name: Test email automation pause guard
         run: node --test tools/test-email-pause-guard.mjs
       - name: Test Groq queue worker contracts
         run: node --test tools/test-groq-queue-worker.mjs
+      - name: Test CanadaBuys single-fetch source-rights contract
+        run: node --test tools/test-canadabuys-single-fetch-contract.mjs
+      - name: Test CanadaBuys CSV parser and status matching
+        run: deno test supabase/functions/velora-canadabuys-csv-connector/csv-utils.test.ts
       - name: Test real PDF extraction fixtures
         run: deno test --no-check --allow-net=www.w3.org supabase/functions/velora-scheduled-application-preparer/pdf-extraction.test.ts
       - name: Test CanadaBuys CSV reconciliation matching and closing-date rules

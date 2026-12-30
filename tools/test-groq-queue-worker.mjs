@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const source=readFileSync(new URL("../supabase/functions/velora-scheduled-application-preparer/index.ts",import.meta.url),"utf8");
+const manualSource=readFileSync(new URL("../supabase/functions/velora-application-preparer/index.ts",import.meta.url),"utf8");
 
 test("worker is live by default with an explicit emergency pause before claiming jobs or calling providers",()=>{
  const guard=source.indexOf("VELORA_APPLICATION_PREPARATION_PAUSED");
@@ -20,6 +21,14 @@ test("worker refuses unverified or stale listings before any provider call",()=>
  assert.match(source,/source_verified === true/);
  assert.ok(source.includes('opp.source_url.startsWith("https://")') && source.includes('opp.source_url.startsWith("http://")'), "listing URL must use an absolute HTTP or HTTPS URL check");
 });
+test("manual and scheduled preparers require a non-future open-status check within 24 hours",()=>{
+ for(const candidate of [source,manualSource]){
+  assert.match(candidate,/Date\.now\(\) - checkedAt >= 0/);
+  assert.match(candidate,/Date\.now\(\) - checkedAt <= 24 \* 60 \* 60 \* 1000/);
+ }
+ assert.match(source,/within the last 24 hours/);
+});
+
 test("worker routes to Groq first and Gemini only as fallback",()=>{
  const groq=source.indexOf("api.groq.com/openai/v1/chat/completions");
  const gemini=source.indexOf("generativelanguage.googleapis.com");

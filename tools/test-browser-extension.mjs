@@ -13,6 +13,7 @@ const appEngine = read("application-engine.html");
 const packageEndpoint = read("supabase/functions/velora-browser-application-package/index.ts");
 const adapters = read("browser-extension/portal-adapters.js");
 const queueEndpoint = read("supabase/functions/velora-browser-agent-queue/index.ts");
+const submissionQueueEndpoint = read("supabase/functions/velora-submission-agent-queue/index.ts");
 const consolePage = read("browser-agent-console.html");
 const queueMigration = read("supabase/migrations/20261220231500_durable_browser_execution_queue.sql");
 
@@ -22,7 +23,8 @@ test("Application Engine requests an authenticated tailored application package"
   assert.match(packageEndpoint, /auth\.getUser\(\)/);
   assert.match(packageEndpoint, /app\.created_by !== authData\.user\.id/);
   assert.match(packageEndpoint, /app\.status !== "Ready for review"/);
-  assert.match(packageEndpoint, /target\.protocol !== "https:"/);
+  assert.match(packageEndpoint, /resolveVerifiedSubmissionTarget\(app\.submission_route_verified, app\.verified_submission_url\)/);
+  assert.doesNotMatch(packageEndpoint, /verified_submission_url\s*\|\|\s*app\.source_url/);
   assert.match(packageEndpoint, /cvBase64: toBase64\(pdf\)/);
   assert.match(packageEndpoint, /autoSubmitAllowed: false/);
 });
@@ -100,7 +102,12 @@ test("browser execution requires a verified official HTTPS route and a prepared 
   assert.match(queueMigration, /status='Ready for review'/);
   assert.match(queueEndpoint, /permissionIsExplicit/);
   assert.match(queueEndpoint, /adapterPassed/);
-  assert.match(consolePage, /Save and verify this official route/);
+  assert.match(consolePage, /Save candidate route \(not verified\)/);
+  assert.match(consolePage, /Add candidate application routes/);
+  assert.match(consolePage, /This entry is not independent verification/);
+  assert.match(consolePage, /candidate_submission_url/);
+  assert.match(consolePage, /submission_route_verified:false/);
+  assert.doesNotMatch(consolePage, /submission_route_verified:true/);
   assert.match(consolePage, /https:/);
 });
 test("application package includes private user-owned supporting documents", () => {
@@ -208,4 +215,12 @@ test("queue refuses to open an application without a verified official HTTPS sub
   assert.match(queueEndpoint, /submission_route_verified/);
   assert.match(queueEndpoint, /verified official HTTPS submission route/);
   assert.match(queueEndpoint, /lease_released:true/);
+});
+
+
+test("unified submission queue source keeps its deployed profile lookup and production origin in sync", () => {
+  assert.match(submissionQueueEndpoint, /application_profiles.*select\("full_name,email,phone,location"\)/);
+  assert.match(submissionQueueEndpoint, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(submissionQueueEndpoint, /profile\?\.full_name/);
+  assert.match(submissionQueueEndpoint, /const \{data:profile\}/);
 });

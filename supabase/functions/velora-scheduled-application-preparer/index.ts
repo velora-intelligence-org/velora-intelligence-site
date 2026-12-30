@@ -63,7 +63,8 @@ export default {
         const listingIsCurrentAndOpen = opp.source_verified === true
           && opp.current_status_verification === "verified_open"
           && Number.isFinite(checkedAt)
-          && Date.now() - checkedAt <= 7 * 24 * 60 * 60 * 1000
+          && Date.now() - checkedAt >= 0
+          && Date.now() - checkedAt <= 24 * 60 * 60 * 1000
           && typeof opp.source_url === "string"
           && (opp.source_url.startsWith("https://") || opp.source_url.startsWith("http://"));
         if (!listingIsCurrentAndOpen) {
@@ -71,7 +72,7 @@ export default {
             available_at: "2099-12-31T23:59:59.000Z",
             attempts: Math.max(0, (Number(job.attempt) || 1) - 1),
             locked_at: null, locked_by: null,
-            last_error: "WAITING_FOR_SOURCE_VERIFICATION: listing is not confirmed open within the last 7 days.",
+            last_error: "WAITING_FOR_SOURCE_VERIFICATION: listing is not confirmed open within the last 24 hours.",
             updated_at: new Date().toISOString()
           }).eq("id", job.job_id).eq("status", "preparing").eq("locked_by", worker);
           if (blockErr) throw new Error("Could not hold an unverified listing safely: " + blockErr.message);
