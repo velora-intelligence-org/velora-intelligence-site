@@ -88,6 +88,8 @@ Deno.serve(async (req) => {
   });
   let registryDb: any = null;
   let sourceRunId: string | null = null;
+  let runKey: string | null = null;
+  let fetchedCount = 0, candidateCount = 0, insertedCount = 0;
 
   try {
     const { data: userData, error: userError } = await db.auth.getUser(auth.slice(7));
@@ -105,12 +107,19 @@ Deno.serve(async (req) => {
     registryDb = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const sourceRegistryId=await assertScheduledSourceAllowed(registryDb, organizationId, SOURCE_NAME, FEED_URL,
       ["title","description","link","pubDate"]);
+    runKey = crypto.randomUUID();
     const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
      organization_id:organizationId,source_registry_id:sourceRegistryId,source_name:SOURCE_NAME,
      importer_key:"ustda_manual_import",trigger_type:"manual",status:"running",
-     idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:new Date().toISOString(),created_by:userData.user.id
+     idempotency_key:runKey,lease_token:runKey,heartbeat_at:new Date().toISOString(),
+     attempt_number:1,started_at:new Date().toISOString(),created_by:userData.user.id
     }).select("id").single();
     if(sourceRunError)throw sourceRunError;sourceRunId=sourceRun.id;
+    const assertLease = async () => {
+      if (!sourceRunId || !runKey) throw new Error("USTDA importer has no source-run lease.");
+      const { data, error } = await registryDb.rpc("velora_heartbeat_source_run", { p_run_id: sourceRunId, p_lease_token: runKey });
+      if (error || data !== true) throw new Error("USTDA importer lost source-run lease ownership.");
+    };
     const response = await fetch(FEED_URL, {
       headers: { "Accept": "application/rss+xml, application/xml, text/xml", "User-Agent": "VeloraOpportunityImporter/1.0 (+https://odorhenry002.github.io/veloria-intelligence-site/)" },
       signal: AbortSignal.timeout(20000)
@@ -121,6 +130,8 @@ Deno.serve(async (req) => {
 
     const now = new Date().toISOString();
     const itemBlocks = [...xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)].map((m) => m[0]).slice(0, 60);
+    fetchedCount = itemBlocks.length;
+    await assertLease();
     const rows = [];
     for (const block of itemBlocks) {
       const title = plainText(xmlValue(block, "title"));
@@ -160,20 +171,27 @@ Deno.serve(async (req) => {
       });
     }
 
+    candidateCount = rows.length;
     let saved = 0;
     if (rows.length) {
+      await assertLease();
       const { data, error } = await db.from("sector_opportunities")
         .upsert(rows, { onConflict: "organization_id,duplicate_key", ignoreDuplicates: true })
         .select("id");
       if (error) throw error;
       saved = data?.length ?? 0;
+      insertedCount = saved;
     }
-    const { error: runUpdateError } = await registryDb.from("sector_source_runs").update({
-      status: "succeeded", fetched_count: itemBlocks.length, candidate_count: rows.length,
-      inserted_count: saved, duplicate_count: Math.max(0, rows.length - saved),
-      completed_at: new Date().toISOString(), result_summary: { feed_items_examined: itemBlocks.length }
-    }).eq("id", sourceRunId);
+    await assertLease();
+    const { data: finalized, error: runUpdateError } = await registryDb.rpc("velora_finalize_source_run", {
+      p_run_id: sourceRunId, p_lease_token: runKey, p_status: "succeeded",
+      p_fetched_count: itemBlocks.length, p_candidate_count: rows.length, p_inserted_count: saved,
+      p_duplicate_count: Math.max(0, rows.length - saved), p_rejected_count: Math.max(0, itemBlocks.length - rows.length),
+      p_error_count: 0, p_error_summary: null, p_next_retry_at: null,
+      p_result_summary: { feed_items_examined: itemBlocks.length }
+    });
     if (runUpdateError) throw runUpdateError;
+    if (finalized !== true) throw new Error("USTDA importer lost source-run lease before finalization.");
     return Response.json({
       ok: true,
       source: SOURCE_NAME,
@@ -185,10 +203,16 @@ Deno.serve(async (req) => {
     }, { headers: cors });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Import failed.";
-    if (sourceRunId && registryDb) await registryDb.from("sector_source_runs").update({
-      status: "failed", error_count: 1, error_summary: message.slice(0, 1000),
-      completed_at: new Date().toISOString()
-    }).eq("id", sourceRunId);
+    if (sourceRunId && registryDb && runKey) {
+      const { error: finalizeError } = await registryDb.rpc("velora_finalize_source_run", {
+        p_run_id: sourceRunId, p_lease_token: runKey, p_status: "failed",
+        p_fetched_count: fetchedCount, p_candidate_count: candidateCount, p_inserted_count: insertedCount,
+        p_duplicate_count: Math.max(0, candidateCount - insertedCount), p_rejected_count: 0,
+        p_error_count: 1, p_error_summary: message.slice(0, 1000), p_next_retry_at: null,
+        p_result_summary: { partial: true, fetched_count: fetchedCount, candidate_count: candidateCount, inserted_count: insertedCount }
+      });
+      if (finalizeError) console.error("USTDA source-run failure finalization failed:", finalizeError.message);
+    }
     return Response.json({ error: message }, { status: 502, headers: cors });
   }
 });
