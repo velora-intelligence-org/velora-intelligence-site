@@ -34,10 +34,10 @@ test("public sync RPC execute grants remain authenticated-only", () => {
 
 
 test("all five conflict updates preserve the existing case creator boundary", () => {
-  assert.equal((casesFn.match(/where velora_submission_cases\\.created_by=v_user and exists\\(select 1 from public\\.organization_members/g) || []).length, 5);
+  assert.equal(casesFn.split("where velora_submission_cases.created_by=v_user and exists(select 1 from public.organization_members").length - 1, 5);
 });
 
 test("both sync RPCs explicitly revoke service_role execution", () => {
-  assert.match(migration, /revoke all on function public\\.velora_sync_submission_cases\\(\\) from public,anon,service_role/);
-  assert.match(migration, /revoke all on function public\\.velora_sync_submission_case_documents\\(\\) from public,anon,service_role/);
+  assert.ok(migration.includes("revoke all on function public.velora_sync_submission_cases() from public,anon,service_role;"));
+  assert.ok(migration.includes("revoke all on function public.velora_sync_submission_case_documents() from public,anon,service_role;"));
 });
