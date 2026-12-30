@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-const allowedOrigins=new Set(["https://odorhenry002.github.io","https://velora-intelligence-site.netlify.app"]);
+const allowedOrigins=new Set(["https://odorhenry002.github.io","https://velora-intelligence-site.netlify.app","https://velora-intelligence-site.vercel.app"]);
 const cors=(origin:string)=>({"Access-Control-Allow-Origin":allowedOrigins.has(origin)?origin:"https://odorhenry002.github.io","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Vary":"Origin"});
 const reply=(data:unknown,status=200,origin="")=>new Response(JSON.stringify(data),{status,headers:cors(origin)});
 const env=(key:string)=>Deno.env.get(key)||"";
@@ -36,6 +36,8 @@ Deno.serve(async(req:Request)=>{
   if(!ref?.entity_id)return reply({error:"Claimed task has no normalized case reference",job_id:job.id},500,origin);
   const {data:c,error:caseError}=await db.from("velora_submission_cases").select("*").eq("id",ref.entity_id).eq("created_by",who.user.id).maybeSingle();
   if(caseError||!c)return reply({error:"Submission case is unavailable"},404,origin);
+  // Profile is loaded with the caller's own token, so RLS (application_profiles_select_self) restricts it to this user's row.
+  const {data:profile}=await db.from("application_profiles").select("full_name,email,phone,location").eq("user_id",who.user.id).maybeSingle();
   const ids=[...(c.cv_document_id?[c.cv_document_id]:[]),...(c.supporting_document_ids||[])].filter((x:string,i:number,a:string[])=>a.indexOf(x)===i).slice(0,5);
   let docs:any[]=[];
   if(ids.length){
