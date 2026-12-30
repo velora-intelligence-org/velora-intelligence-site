@@ -21,6 +21,7 @@ set search_path = ''
 as $function$
 declare
   v_rows integer;
+  v_next_check_at timestamptz;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise insufficient_privilege using message = 'CanadaBuys finalization is service-role only';
@@ -79,7 +80,8 @@ begin
     and source_name = 'CanadaBuys — Open Tender Notices CSV'
     and source_url = 'https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv'
     and connector_state = 'running'
-    and next_check_at = p_expected_lease;
+    and next_check_at = p_expected_lease
+  returning next_check_at into v_next_check_at;
   get diagnostics v_rows = row_count;
   if v_rows <> 1 then
     raise serialization_failure using message = 'CanadaBuys claim lease was lost before atomic finalization';
@@ -90,7 +92,7 @@ begin
     'outcome', 'connected',
     'source_id', p_source_id,
     'registry_id', p_registry_id,
-    'next_check_at', p_completed_at + interval '24 hours'
+    'next_check_at', v_next_check_at
   );
 end;
 $function$;
