@@ -39,6 +39,19 @@ create table public.sector_source_runs (
 
 \ir ../supabase/migrations/20261227234500_atomic_source_ingestion_reservations.sql
 
+select 1 / ((public.velora_source_rate_limit_interval_minutes('one request per hour') = 60)::int);
+select 1 / ((public.velora_source_rate_limit_interval_minutes('60-requests-per-hour') = 1)::int);
+select 1 / ((public.velora_source_rate_limit_interval_minutes('2 requests per day') = 720)::int);
+do $rate_parser$
+begin
+  begin
+    perform public.velora_source_rate_limit_interval_minutes('contact publisher for limits');
+    raise exception 'FAIL: unparseable publisher rate policy was accepted';
+  exception when check_violation then null;
+  end;
+end
+$rate_parser$;
+
 insert into public.organizations(id)
 values ('fe577b61-ce5a-4a47-9663-32cf9a19b2d7');
 insert into public.sector_source_registry(
@@ -139,4 +152,22 @@ $test$;
 delete from public.sector_source_runs;
 update public.sector_source_ingestion_reservations
 set reserved_until = now() - interval '1 second';
-select 'atomic source ingestion reservation test passed' as result;
+
+-- Unknown free-form policy text must fail closed at the actual reservation gate.
+update public.sector_source_registry
+set rate_limit_policy = 'contact publisher for limits'
+where id = '10000000-0000-0000-0000-000000000001';
+select set_config('request.jwt.claim.role', 'service_role', false);
+do $unknown_policy$
+begin
+  begin
+    perform public.velora_reserve_source_ingestion(
+      'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
+      'Test public source', 'https://example.gov/feed', array['title']
+    );
+    raise exception 'FAIL: unparseable rate policy passed reservation';
+  exception when check_violation then null;
+  end;
+end
+$unknown_policy$;
+select 'atomic source ingestion reservation and explicit rate-policy tests passed' as result;
