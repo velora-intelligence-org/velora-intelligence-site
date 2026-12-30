@@ -25,7 +25,7 @@ begin
     select r.id
     from public.sector_source_runs r
     where r.status = 'running'
-      and coalesce(r.updated_at, r.started_at, r.created_at) <
+      and coalesce(r.heartbeat_at, r.started_at, r.created_at) <
         v_now - make_interval(mins => p_stale_after_minutes)
     order by coalesce(r.updated_at, r.started_at, r.created_at), r.id
     limit p_batch_size
