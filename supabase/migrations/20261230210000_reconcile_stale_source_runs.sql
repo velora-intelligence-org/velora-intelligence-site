@@ -38,11 +38,11 @@ begin
       next_retry_at = null,
       error_count = greatest(r.error_count, 1),
       error_summary = left(concat_ws(' | ', nullif(r.error_summary, ''),
-        'stale_run_reconciled: no progress heartbeat within the configured stale window; no automatic retry'), 2000),
+        'stale_run_reconciled: no source-run row update within the configured stale window; no automatic retry'), 2000),
       result_summary = coalesce(r.result_summary, '{}'::jsonb) ||
         jsonb_build_object('stale_run_reconciliation', jsonb_build_object(
           'outcome', 'failed_no_auto_retry',
-          'reason', 'no_progress_heartbeat_within_stale_window',
+          'reason', 'no_source_run_update_within_stale_window',
           'reconciled_at', v_now,
           'stale_after_minutes', p_stale_after_minutes
         ))
@@ -60,4 +60,4 @@ grant execute on function public.velora_reconcile_stale_source_runs(integer,inte
   to service_role;
 
 comment on function public.velora_reconcile_stale_source_runs(integer,integer) is
-  'Service-role-only bounded reconciliation of source runs with no progress update for at least 24 hours. Marks failed with an audit reason, clears retry scheduling, and never retries or rewrites recent/non-running rows.';
+  'Service-role-only bounded reconciliation of source runs with no source-run row update for at least 24 hours. Marks failed with an audit reason, clears retry scheduling, and never retries or rewrites recent/non-running rows.';
