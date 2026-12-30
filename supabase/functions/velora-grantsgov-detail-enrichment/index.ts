@@ -78,6 +78,19 @@ export default {
     const started = new Date().toISOString();
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
+    let leaseLost = false;
+    let total = 0;
+    let enriched = 0;
+    let errors = 0;
+    const errorSamples: string[] = [];
+    const assertLease = async () => {
+      if (leaseLost || !runId) throw new Error("Grants.gov detail importer no longer owns its source run.");
+      const { data, error } = await db.rpc("velora_heartbeat_source_run", { p_run_id: runId, p_lease_token: runKey });
+      if (error || data !== true) {
+        leaseLost = true;
+        throw new Error("Grants.gov detail importer lost ownership of its source run.");
+      }
+    };
     try {
       const registryId = await assertScheduledSourceAllowed(db, ORG_ID, DETAIL_SOURCE, DETAIL_API, [...DETAIL_REQUIRED_FIELDS]);
 
@@ -89,6 +102,8 @@ export default {
         trigger_type: "scheduled",
         status: "running",
         idempotency_key: runKey,
+        lease_token: runKey,
+        heartbeat_at: started,
         attempt_number: 1,
         started_at: started,
         created_by: null
@@ -106,10 +121,8 @@ export default {
         .order("created_at", { ascending: true })
         .limit(50);
       if (pendingError) throw pendingError;
-
-      let enriched = 0;
-      let errors = 0;
-      const errorSamples: string[] = [];
+      await assertLease();
+      total = pending?.length ?? 0;
       let cursor = 0;
       const concurrency = 4;
       const workers = Array.from({ length: concurrency }, async () => {
@@ -117,9 +130,11 @@ export default {
           const index = cursor++;
           const row = pending![index];
           try {
+            await assertLease();
             const id = txt(row.source_record_id);
             if (!/^\d+$/.test(id)) throw new Error("Invalid Grants.gov opportunity ID");
             const detail = await fetchDetail(id);
+            await assertLease();
             const synopsis = (detail.synopsis && typeof detail.synopsis === "object" ? detail.synopsis : {}) as Record<string, unknown>;
             const forecast = (detail.forecast && typeof detail.forecast === "object" ? detail.forecast : {}) as Record<string, unknown>;
             const isForecast = Object.keys(synopsis).length === 0 && Object.keys(forecast).length > 0;
@@ -176,14 +191,17 @@ export default {
               else if (ceiling !== null) update.estimated_value = ceiling;
               else update.estimated_value = estimatedFunding;
             }
+            await assertLease();
             const { error: updateError } = await db.from("sector_opportunities").update(update).eq("id", row.id).eq("source_verified", false);
             if (updateError) throw updateError;
             enriched++;
           } catch (e) {
+            if (leaseLost) throw e;
             errors++;
             const message = errorText(e).slice(0, 300);
             if (errorSamples.length < 5) errorSamples.push(txt(row.source_record_id) + ": " + message);
             const priorEvidence = clean(row.evidence_excerpt, 3000);
+            await assertLease();
             await db.from("sector_opportunities").update({
               evidence_excerpt: (priorEvidence + "\\nGRANTSGOV_DETAIL_ATTEMPTED_ERROR: " + message).slice(0, 5000),
               evidence_captured_at: new Date().toISOString()
@@ -192,6 +210,7 @@ export default {
         }
       });
       await Promise.all(workers);
+      await assertLease();
 
       const { count: remainingCount, error: remainingError } = await db.from("sector_opportunities")
         .select("id", { count: "exact", head: true })
@@ -200,32 +219,29 @@ export default {
         .not("source_record_id", "is", null)
         .not("evidence_excerpt", "ilike", "%" + DETAIL_MARKER + "%");
       if (remainingError) throw remainingError;
+      await assertLease();
       const completed = new Date().toISOString();
-      const total = pending?.length ?? 0;
       const status = errors === 0 ? "succeeded" : enriched > 0 ? "partial" : "failed";
-      const { error: ledgerError } = await db.from("sector_source_runs").update({
-        status,
-        fetched_count: total,
-        candidate_count: total,
-        inserted_count: 0,
-        duplicate_count: 0,
-        rejected_count: 0,
-        error_count: errors,
-        error_summary: errorSamples.join(" | ").slice(0, 1500) || null,
-        completed_at: completed,
-        result_summary: {
-          endpoint: "fetchOpportunity",
-          attempted: total,
-          enriched,
-          errors,
-          remaining_unenriched_count: remainingCount ?? null,
-          concurrency,
-          max_per_run: 50,
-          source_verified: false,
-          eligibility_verified: false
+      const { data: finalized, error: ledgerError } = await db.rpc("velora_finalize_source_run", {
+        p_run_id: runId,
+        p_lease_token: runKey,
+        p_status: status,
+        p_fetched_count: total,
+        p_candidate_count: total,
+        p_inserted_count: 0,
+        p_duplicate_count: 0,
+        p_rejected_count: 0,
+        p_error_count: errors,
+        p_error_summary: errorSamples.join(" | ").slice(0, 1500) || null,
+        p_next_retry_at: null,
+        p_result_summary: {
+          endpoint: "fetchOpportunity", attempted: total, enriched, errors,
+          remaining_unenriched_count: remainingCount ?? null, concurrency, max_per_run: 50,
+          source_verified: false, eligibility_verified: false
         }
-      }).eq("id", runId);
+      });
       if (ledgerError) throw ledgerError;
+      if (finalized !== true) throw new Error("Grants.gov detail importer lost ownership before finalization.");
 
       return Response.json({
         ok: errors === 0,
@@ -239,12 +255,16 @@ export default {
       }, { status: errors > 0 && enriched === 0 ? 502 : 200 });
     } catch (e) {
       const message = errorText(e);
-      if (runId) await db.from("sector_source_runs").update({
-        status: "failed",
-        error_count: 1,
-        error_summary: message.slice(0, 1000),
-        completed_at: new Date().toISOString()
-      }).eq("id", runId);
+      if (runId) {
+        const { error: finalizeError } = await db.rpc("velora_finalize_source_run", {
+          p_run_id: runId, p_lease_token: runKey, p_status: "failed",
+          p_fetched_count: total, p_candidate_count: total, p_inserted_count: 0,
+          p_duplicate_count: 0, p_rejected_count: 0, p_error_count: Math.max(1, errors),
+          p_error_summary: message.slice(0, 1000), p_next_retry_at: null,
+          p_result_summary: { partial: true, attempted: total, enriched, errors }
+        });
+        if (finalizeError) console.error("Grants.gov detail source-run finalization failed:", finalizeError.message);
+      }
       return Response.json({ ok: false, error: message }, { status: 502 });
     }
   })
