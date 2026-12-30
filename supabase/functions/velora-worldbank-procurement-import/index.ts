@@ -113,7 +113,8 @@ Deno.serve(async(req)=>{
     next_action:"Open the full notice and confirm it is still open, place of performance, Nigerian bidder eligibility, local registration, financial/technical capacity, consortium rules and submission deadline."
    });
   }
-  candidateCount=rows.length;\n  let saved=0;
+  candidateCount=rows.length;
+  let saved=0;
   for(let i=0;i<rows.length;i+=50){
    const {data:heartbeatOk,error:heartbeatError}=await registryDb.rpc("velora_heartbeat_source_run",{p_run_id:sourceRunId,p_lease_token:runKey});if(heartbeatError||heartbeatOk!==true)throw new Error("World Bank importer lost its source-run lease before an opportunity batch.");
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
