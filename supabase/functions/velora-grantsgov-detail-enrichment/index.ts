@@ -202,10 +202,11 @@ export default {
             if (errorSamples.length < 5) errorSamples.push(txt(row.source_record_id) + ": " + message);
             const priorEvidence = clean(row.evidence_excerpt, 3000);
             await assertLease();
-            await db.from("sector_opportunities").update({
+            const { error: markerError } = await db.from("sector_opportunities").update({
               evidence_excerpt: (priorEvidence + "\\nGRANTSGOV_DETAIL_ATTEMPTED_ERROR: " + message).slice(0, 5000),
               evidence_captured_at: new Date().toISOString()
             }).eq("id", row.id).eq("source_verified", false);
+            if (markerError) throw markerError;
           }
         }
       });
