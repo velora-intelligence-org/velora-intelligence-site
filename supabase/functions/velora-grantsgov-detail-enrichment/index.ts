@@ -79,11 +79,13 @@ export default {
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
     let leaseLost = false;
+    let fatalWorkerError: unknown = null;
     let total = 0;
     let enriched = 0;
     let errors = 0;
     const errorSamples: string[] = [];
     const assertLease = async () => {
+      if (fatalWorkerError) throw fatalWorkerError;
       if (leaseLost || !runId) throw new Error("Grants.gov detail importer no longer owns its source run.");
       const { data, error } = await db.rpc("velora_heartbeat_source_run", { p_run_id: runId, p_lease_token: runKey });
       if (error || data !== true) {
@@ -126,11 +128,100 @@ export default {
       let cursor = 0;
       const concurrency = 4;
       const workers = Array.from({ length: concurrency }, async () => {
-        while (cursor < (pending?.length ?? 0)) {
+        while (!fatalWorkerError && cursor < (pending?.length ?? 0)) {
           const index = cursor++;
           const row = pending![index];
           try {
             await assertLease();
+            const id = txt(row.source_record_id);
+            if (!/^\\d+$/.test(id)) throw new Error("Invalid Grants.gov opportunity ID");
+            const detail = await fetchDetail(id);
+            await assertLease();
+            const synopsis = (detail.synopsis && typeof detail.synopsis === "object" ? detail.synopsis : {}) as Record<string, unknown>;
+            const forecast = (detail.forecast && typeof detail.forecast === "object" ? detail.forecast : {}) as Record<string, unknown>;
+            const isForecast = Object.keys(synopsis).length === 0 && Object.keys(forecast).length > 0;
+            const info = Object.keys(synopsis).length ? synopsis : forecast;
+            const applicants = clean(info.applicantTypes, 2000);
+            const eligibilityText = clean(info.applicantEligibilityDesc || info.additionalInformationOnEligibility, 3000);
+            const applicantEvidence = [
+              applicants ? "Applicant types listed by Grants.gov: " + applicants : "",
+              eligibilityText ? "Additional eligibility text: " + eligibilityText : ""
+            ].filter(Boolean).join(" | ");
+            const instruments = clean(info.fundingInstruments, 1000);
+            const categories = clean(info.fundingActivityCategories, 1000);
+            const alns = clean(detail.alns, 1000);
+            const floor = money(info.awardFloor);
+            const ceiling = money(info.awardCeiling);
+            const estimatedFunding = money(info.estimatedFunding || info.estimatedTotalProgramFunding);
+            const closeText = txt((row.match_explanation as Record<string, unknown> | null)?.source_close_date_text);
+            const responseText = txt(info.responseDate || info.estApplicationResponseDate || info.estimatedSynopsisCloseDate);
+            const exactClose = parseUsDate(closeText) || parseDateTime(info.responseDate) || null;
+            const synopsisText = clean(info.synopsisDesc || info.description || info.estimatedSynopsisCloseDateExplanation, 7000);
+            const detailLines = [
+              DETAIL_MARKER + ": captured " + new Date().toISOString(),
+              "Grants.gov opportunity ID: " + id,
+              "Official opportunity number: " + txt(detail.opportunityNumber),
+              "Official title: " + txt(detail.opportunityTitle),
+              "Agency: " + txt(info.agencyName || detail.owningAgencyCode),
+              applicantEvidence,
+              instruments ? "Funding instruments: " + instruments : "",
+              categories ? "Funding categories: " + categories : "",
+              alns ? "Assistance Listing numbers: " + alns : "",
+              floor !== null ? "Award floor (USD): " + floor : "",
+              ceiling !== null ? "Award ceiling (USD): " + ceiling : "",
+              estimatedFunding !== null ? "Estimated total programme funding (USD): " + estimatedFunding : "",
+              "Source close-date text: " + (closeText || "not supplied"),
+              "Source response-date text: " + (isForecast ? ((responseText || "not supplied") + " (forecast estimate only; not a confirmed deadline)") : (responseText || "not supplied")),
+              "Record type: " + (isForecast ? "forecast" : "posted synopsis"),
+              synopsisText ? "Official synopsis: " + synopsisText : "",
+              "Eligibility is source evidence only; foreign applicant eligibility and current status have not been independently verified."
+            ].filter(Boolean).join("\\n").slice(0, 12000);
+            const oldDescription = clean(row.description, 5000);
+            const update: Record<string, unknown> = {
+              description: (oldDescription + "\\n\\n" + detailLines).slice(0, 16000),
+              eligibility_summary: (applicantEvidence || "Grants.gov detail endpoint returned no applicant eligibility text.") + " Foreign applicant eligibility and all conditions remain unverified; inspect the official notice.",
+              evidence_excerpt: (clean(row.evidence_excerpt, 3000) + "\\n\\n" + detailLines).slice(0, 15000),
+              evidence_captured_at: new Date().toISOString(),
+              source_verified: false,
+              eligibility_status: "unassessed",
+              next_action: "Review the official Grants.gov notice and its attachments. Confirm applicant-country eligibility, deadline, registrations, match requirements, award conditions and required documents. No application has been submitted."
+            };
+            if (exactClose && !isForecast) update.deadline_at = exactClose;
+            if (floor !== null || ceiling !== null || estimatedFunding !== null) {
+              update.currency = "USD";
+              if (floor !== null) update.estimated_value = ceiling ?? floor;
+              else if (ceiling !== null) update.estimated_value = ceiling;
+              else update.estimated_value = estimatedFunding;
+            }
+            await assertLease();
+            const { error: updateError } = await db.from("sector_opportunities").update(update).eq("id", row.id).eq("source_verified", false);
+            if (updateError) throw updateError;
+            enriched++;
+          } catch (e) {
+            if (leaseLost || fatalWorkerError) throw e;
+            errors++;
+            const message = errorText(e).slice(0, 300);
+            if (errorSamples.length < 5) errorSamples.push(txt(row.source_record_id) + ": " + message);
+            const priorEvidence = clean(row.evidence_excerpt, 3000);
+            await assertLease();
+            const { error: markerError } = await db.from("sector_opportunities").update({
+              evidence_excerpt: (priorEvidence + "\\\\nGRANTSGOV_DETAIL_ATTEMPTED_ERROR: " + message).slice(0, 5000),
+              evidence_captured_at: new Date().toISOString()
+            }).eq("id", row.id).eq("source_verified", false);
+            if (markerError) {
+              fatalWorkerError = markerError;
+              throw markerError;
+            }
+          }
+        }
+      });
+      const workerResults = await Promise.allSettled(workers);
+      const rejectedWorker = workerResults.find((result) => result.status === "rejected");
+      if (rejectedWorker?.status === "rejected") {
+        fatalWorkerError = fatalWorkerError ?? rejectedWorker.reason;
+        throw fatalWorkerError;
+      }
+      await assertLease();
             const id = txt(row.source_record_id);
             if (!/^\d+$/.test(id)) throw new Error("Invalid Grants.gov opportunity ID");
             const detail = await fetchDetail(id);
