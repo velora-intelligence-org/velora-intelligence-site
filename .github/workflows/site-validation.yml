@@ -166,6 +166,22 @@ jobs:
         run: node --test tools/test-grantsgov-detail-error-redaction.mjs
       - name: Test revenue dashboards withhold unverified cash totals
         run: node --test tools/test-revenue-dashboard-truthful-metrics.mjs
+      - name: Type-check global source destination policy and pinned HTTPS transport
+        run: deno check --no-lock supabase/functions/_shared/global-source-destination-policy.ts supabase/functions/_shared/pinned-https-transport.ts
+      - name: Type-check global destination policy tests
+        run: deno check --no-lock supabase/functions/_shared/global-source-destination-policy_test.ts
+      - name: Test global source destination policy
+        run: deno test --no-check supabase/functions/_shared/global-source-destination-policy_test.ts
+      - name: Type-check pinned HTTPS transport lifecycle tests
+        run: deno check --no-lock supabase/functions/_shared/pinned-https-transport_test.ts
+      - name: Test pinned HTTPS transport timeout, cancellation and HTTP framing
+        run: deno test --no-check supabase/functions/_shared/pinned-https-transport_test.ts
+      - name: Type-check pinned HTTPS transport integration tests
+        run: deno check --no-lock supabase/functions/_shared/pinned-https-transport_integration_test.ts
+      - name: Test pinned HTTPS transport integration boundaries
+        run: deno test --no-check supabase/functions/_shared/pinned-https-transport_integration_test.ts
+      - name: Probe pinned HTTPS behavior in the Supabase Edge Runtime
+        run: bash tools/test-edge-runtime-tcp-probe.sh
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
