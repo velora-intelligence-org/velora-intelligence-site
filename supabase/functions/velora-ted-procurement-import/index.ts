@@ -69,7 +69,7 @@ Deno.serve(async(req)=>{
  const url=Deno.env.get("SUPABASE_URL"),key=_publishable??Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
  if(!url||!key)return Response.json({error:"Supabase public environment configuration is missing."},{status:500,headers:cors});
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:auth}}});
- let registryDb:any=null;let sourceRunId:string|null=null;const runKey=crypto.randomUUID();
+ let registryDb:any=null;let sourceRunId:string|null=null;const runKey=crypto.randomUUID();let fetchedCount=0,candidateCount=0,insertedCount=0;
  try{
   const {data:userData,error:userError}=await db.auth.getUser(auth.slice(7));
   if(userError||!userData.user)return Response.json({error:"Session could not be authenticated."},{status:401,headers:cors});
@@ -95,7 +95,7 @@ Deno.serve(async(req)=>{
   const raw=await response.text();if(!response.ok)throw new Error("TED Search API HTTP "+response.status+": "+raw.slice(0,700));
   const {data:fetchHeartbeatOk,error:fetchHeartbeatError}=await registryDb.rpc("velora_heartbeat_source_run",{p_run_id:sourceRunId,p_lease_token:runKey});if(fetchHeartbeatError||fetchHeartbeatOk!==true)throw new Error("TED importer lost its source-run lease after API retrieval.");
   const payload=JSON.parse(raw);if(payload.timedOut)throw new Error("TED search timed out; retry with a shorter date window.");
-  const notices=Array.isArray(payload.notices)?payload.notices:[];
+  const notices=Array.isArray(payload.notices)?payload.notices:[];fetchedCount=notices.length;
   const now=new Date().toISOString();
   const rows=[];
   for(const n of notices){
@@ -126,13 +126,13 @@ Deno.serve(async(req)=>{
     next_action:"Review full TED notice, place of performance, eligibility for a Nigerian bidder, consortium/subcontracting options, deadlines and required registrations."
    });
   }
-  let saved=0;
+  candidateCount=rows.length;\n  let saved=0;
   for(let i=0;i<rows.length;i+=50){
    const {data:heartbeatOk,error:heartbeatError}=await registryDb.rpc("velora_heartbeat_source_run",{p_run_id:sourceRunId,p_lease_token:runKey});if(heartbeatError||heartbeatOk!==true)throw new Error("TED importer lost its source-run lease before an opportunity batch.");
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
-   if(error)throw error;saved+=(data||[]).length;
+   if(error)throw error;saved+=(data||[]).length;insertedCount=saved;
   }
   const {data:finalized,error:runUpdateError}=await registryDb.rpc("velora_finalize_source_run",{p_run_id:sourceRunId,p_lease_token:runKey,p_status:"succeeded",p_fetched_count:notices.length,p_candidate_count:rows.length,p_inserted_count:saved,p_duplicate_count:Math.max(0,rows.length-saved),p_rejected_count:Math.max(0,notices.length-rows.length),p_error_count:0,p_error_summary:null,p_next_retry_at:null,p_result_summary:{query,days_searched:days}});if(runUpdateError)throw runUpdateError;if(finalized!==true)throw new Error("TED importer lost ownership before finalization.");
   return Response.json({ok:true,source:SOURCE,query,days_searched:days,notices_returned:notices.length,valid_records:rows.length,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),total_matching_notices:payload.totalNoticeCount??null,note:"TED notices are EU procurement notices, not proof that a Nigerian company is eligible. Check each notice, place of performance, procurement rules, funding and consortium/subcontracting terms. This run retrieves at most 100 notices; pagination is not yet automated."},{headers:cors});
- }catch(e){const message=e instanceof Error?e.message:"TED import failed.";if(sourceRunId&&registryDb)await registryDb.rpc("velora_finalize_source_run",{p_run_id:sourceRunId,p_lease_token:runKey,p_status:"failed",p_fetched_count:0,p_candidate_count:0,p_inserted_count:0,p_duplicate_count:0,p_rejected_count:0,p_error_count:1,p_error_summary:message.slice(0,1000),p_next_retry_at:null,p_result_summary:{importer:"ted_manual_import"}});return Response.json({error:message},{status:502,headers:cors})}
+ }catch(e){const message=e instanceof Error?e.message:"TED import failed.";if(sourceRunId&&registryDb)await registryDb.rpc("velora_finalize_source_run",{p_run_id:sourceRunId,p_lease_token:runKey,p_status:"failed",p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:0,p_error_count:1,p_error_summary:message.slice(0,1000),p_next_retry_at:null,p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount}});return Response.json({error:message},{status:502,headers:cors})}
 });
