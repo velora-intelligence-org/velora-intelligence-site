@@ -238,11 +238,12 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       p_metadata:metadata
     });
     if(finalizeError||!finalized?.ok)throw new Error("CanadaBuys atomic finalization failed: "+(finalizeError?.message||"RPC returned no success confirmation."));
+    const finalNextCheckAt=finalized.next_check_at||claim.scheduledNextCheckAt;
     return json({ok:true,dry_run:false,external_fetch_performed:true,external_fetch_count:1,outcome:"connected",
       http_status:dataset.status,bytes:dataset.bytes,records_parsed:parsed.records.length,open_rows:open.length,
       records_inserted:inserted,matched_records:reconciliation.matches.length,updated_records:updated,
       verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,inconclusive_records:reconciliation.inconclusive,
-      title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,next_check_at:claim.scheduledNextCheckAt,
+      title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,next_check_at:finalNextCheckAt,
       licence:LICENCE,note:"One official CSV download performed both import and current-status reconciliation. Supplier eligibility and bidding permission were not verified."});
   } catch(error) {
     const message=String((error as Error)?.message||error).slice(0,800);
