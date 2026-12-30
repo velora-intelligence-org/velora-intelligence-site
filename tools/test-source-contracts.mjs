@@ -339,9 +339,11 @@ check("CanadaBuys is verified only against its official government source domain
 });
 
 const canadaBuysReconcile = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
-check("CanadaBuys reconciliation uses accepted source-connector audit outcomes", () => {
-  assert.match(canadaBuysReconcile, /outcome:\s*"connected"/);
-  assert.match(canadaBuysReconcile, /outcome:\s*"error"/);
+check("separate CanadaBuys reconciliation endpoint cannot make a duplicate CSV request", () => {
+  assert.match(canadaBuysReconcile, /outcome:\s*"blocked"/);
+  assert.match(canadaBuysReconcile, /blocked_single_fetch_policy/);
+  assert.match(canadaBuysReconcile, /external_fetch_performed:false/);
+  assert.doesNotMatch(canadaBuysReconcile, /\bfetch\s*\(/);
   assert.doesNotMatch(canadaBuysReconcile, /outcome:\s*"(?:success|failed)"/);
 });
 

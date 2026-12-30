@@ -83,6 +83,15 @@ jobs:
         run: |
           createdb -h localhost -U postgres manual_revenue_rpc_test
           psql -h localhost -U postgres -d manual_revenue_rpc_test -v ON_ERROR_STOP=1 -f supabase/tests/manual_revenue_owner_rpc_test.sql
+      - name: Test CanadaBuys source-rights scope and daily refresh migration
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres canadabuys_source_rights_test
+          psql -h localhost -U postgres -d canadabuys_source_rights_test -v ON_ERROR_STOP=1 -f supabase/tests/canadabuys_source_rights_migration_test.sql
 
   validate-source:
     runs-on: ubuntu-latest
@@ -101,7 +110,7 @@ jobs:
       - name: Check validator syntax
         run: node --check tools/validate-site.mjs
       - name: Type-check production Edge Function sources
-        run: deno check --no-lock supabase/functions/velora-grantsgov-detail-enrichment/index.ts supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-referral-revenue-engine/index.ts
+        run: deno check --no-lock supabase/functions/velora-grantsgov-detail-enrichment/index.ts supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-referral-revenue-engine/index.ts supabase/functions/velora-canadabuys-csv-connector/index.ts
       - name: Type-check trusted source-registry importer writers
         run: deno check --no-lock supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check Shopify OAuth callback
@@ -146,6 +155,10 @@ jobs:
         run: node --test tools/test-email-pause-guard.mjs
       - name: Test Groq queue worker contracts
         run: node --test tools/test-groq-queue-worker.mjs
+      - name: Test CanadaBuys single-fetch source-rights contract
+        run: node --test tools/test-canadabuys-single-fetch-contract.mjs
+      - name: Test CanadaBuys CSV parser and status matching
+        run: deno test supabase/functions/velora-canadabuys-csv-connector/csv-utils.test.ts
       - name: Test real PDF extraction fixtures
         run: deno test --no-check --allow-net=www.w3.org supabase/functions/velora-scheduled-application-preparer/pdf-extraction.test.ts
       - name: Test CanadaBuys CSV reconciliation matching and closing-date rules

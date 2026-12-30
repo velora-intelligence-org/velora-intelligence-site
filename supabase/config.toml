@@ -52,7 +52,12 @@ verify_jwt = true
 
 [functions.velora-action-dispatcher]
 verify_jwt = true
+[functions.velora-canadabuys-csv-connector]
+verify_jwt = false
+
+[functions.velora-canadabuys-official-reconcile]
+verify_jwt = false
 
 # The function performs explicit bearer-session and workspace-owner checks itself.
 [functions.velora-referral-revenue-engine]
-verify_jwt = false
+verify_jwt = true
