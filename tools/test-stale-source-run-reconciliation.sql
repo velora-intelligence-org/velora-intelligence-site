@@ -24,6 +24,8 @@ create table public.sector_source_runs(
   trigger_type text not null default 'manual',
   status text not null default 'queued',
   idempotency_key text,
+  lease_token uuid,
+  heartbeat_at timestamptz,
   attempt_number integer not null default 1,
   fetched_count integer not null default 0,
   candidate_count integer not null default 0,
@@ -43,6 +45,7 @@ create table public.sector_source_runs(
 
 \ir ../supabase/migrations/20261230210000_reconcile_stale_source_runs.sql
 \ir ../supabase/migrations/20261230230000_prevent_reconciled_source_run_overwrite.sql
+\ir ../supabase/migrations/20261231010000_add_source_run_lease_heartbeats.sql
 
 insert into public.sector_source_runs(id,organization_id,source_name,importer_key,status,started_at,created_at,updated_at,next_retry_at)
 values
@@ -50,7 +53,10 @@ values
  ('10000000-0000-4000-8000-000000000002','11111111-1111-4111-8111-111111111111','Old source B','import-b','running',now()-interval '26 hours',now()-interval '26 hours',now()-interval '26 hours',now()+interval '1 hour'),
  ('10000000-0000-4000-8000-000000000003','11111111-1111-4111-8111-111111111111','Recent source','import-c','running',now()-interval '2 hours',now()-interval '2 hours',now()-interval '2 hours',null),
  ('10000000-0000-4000-8000-000000000004','11111111-1111-4111-8111-111111111111','Finished source','import-d','succeeded',now()-interval '3 days',now()-interval '3 days',now()-interval '3 days',null),
- ('10000000-0000-4000-8000-000000000005','11111111-1111-4111-8111-111111111111','Old but active source','import-e','running',now()-interval '30 hours',now()-interval '30 hours',now()-interval '10 minutes',null);
+ ('10000000-0000-4000-8000-000000000005','11111111-1111-4111-8111-111111111111','Old but active source','import-e','running',now()-interval '30 hours',now()-interval '30 hours',now()-interval '30 hours',null);
+
+insert into public.sector_source_runs(id,organization_id,source_name,importer_key,status,idempotency_key,lease_token,heartbeat_at,started_at,created_at,updated_at)
+values ('10000000-0000-4000-8000-000000000006','11111111-1111-4111-8111-111111111111','Heartbeat-owned source','import-f','running','lease-test','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now()-interval '30 hours',now()-interval '30 hours',now()-interval '30 hours',now()-interval '30 hours');
 
 select set_config('request.jwt.claim.role','authenticated',false);
 do $denied$
@@ -64,6 +70,29 @@ end
 $denied$;
 
 select set_config('request.jwt.claim.role','service_role',false);
+
+-- A valid heartbeat refreshes only the row owned by the exact lease token.
+select 1 / ((not public.velora_heartbeat_source_run('10000000-0000-4000-8000-000000000006','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'))::int);
+select 1 / ((public.velora_heartbeat_source_run('10000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'))::int);
+do $heartbeat$
+begin
+ if not exists(select 1 from public.sector_source_runs where id='10000000-0000-4000-8000-000000000006'
+   and heartbeat_at > now()-interval '1 minute' and status='running') then
+   raise exception 'FAIL: valid lease heartbeat did not refresh the running row';
+ end if;
+end
+$heartbeat$;
+
+-- Wrong lease tokens cannot finalize; the correct owner can finalize exactly once.
+select 1 / ((not public.velora_finalize_source_run(
+ '10000000-0000-4000-8000-000000000006','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+ 'succeeded',1,1,1,0,0,0,null,null,'{}'::jsonb))::int);
+select 1 / ((public.velora_finalize_source_run(
+ '10000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ 'succeeded',1,1,1,0,0,0,null,null,'{"test":"lease_cas"}'::jsonb))::int);
+select 1 / ((not public.velora_heartbeat_source_run('10000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'))::int);
+
+
 select 1 / ((public.velora_reconcile_stale_source_runs(1440,1)=1)::int);
 do $bounded$
 begin
@@ -71,7 +100,7 @@ begin
    raise exception 'FAIL: reconciliation did not honor batch size one';
  end if;
  if (select count(*) from public.sector_source_runs where status='running') <> 3 then
-   raise exception 'FAIL: recent run, recently updated run or second stale run changed during bounded reconciliation';
+   raise exception 'FAIL: recent run, heartbeat-fresh run or second stale run changed during bounded reconciliation';
  end if;
  if not exists(select 1 from public.sector_source_runs
    where status='failed' and next_retry_at is null and completed_at is not null
@@ -120,11 +149,11 @@ begin
    raise exception 'FAIL: second stale run was not reconciled on next bounded pass';
  end if;
  if (select count(*) from public.sector_source_runs where status='running') <> 2 then
-   raise exception 'FAIL: recent or recently updated running row was incorrectly reconciled';
+   raise exception 'FAIL: recent or heartbeat-fresh running row was incorrectly reconciled';
  end if;
  if not exists(select 1 from public.sector_source_runs
-   where id='10000000-0000-4000-8000-000000000005' and status='running') then
-   raise exception 'FAIL: old run with a recent updated_at value was incorrectly reconciled';
+   where id='10000000-0000-4000-8000-000000000005' and status='failed') then
+   raise exception 'FAIL: legacy run with no heartbeat was not reconciled based on its start time';
  end if;
  if (select count(*) from public.sector_source_runs where status='succeeded') <> 1 then
    raise exception 'FAIL: completed row was modified';
