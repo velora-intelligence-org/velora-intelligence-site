@@ -301,7 +301,7 @@ RESET request.jwt.claim.role;
 INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
         'buyer@example.com',250000,'NGN','VELORA-55555555555555555555555555555555','pending')
-RETURNING id AS reused_transaction_order_id \\gset
+RETURNING id AS reused_transaction_order_id \gset
 
 WITH p AS (
   SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
@@ -318,13 +318,13 @@ SELECT encode(convert_to(raw,'UTF8'),'base64') AS reused_transaction_body_b64,
        't='||ts||',v1=whk_test:'||
        encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
        convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS reused_transaction_signature
-FROM p \\gset
+FROM p \gset
 
 SET ROLE service_role;
 SET request.jwt.claim.role='service_role';
 SELECT public.velora_process_paystack_webhook(
   :'reused_transaction_body_b64',:'reused_transaction_signature'
-)->>'reason' AS reused_transaction_reason \\gset
+)->>'reason' AS reused_transaction_reason \gset
 SELECT 1 / (:'reused_transaction_reason'='transaction_id_reused_for_different_payment')::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
