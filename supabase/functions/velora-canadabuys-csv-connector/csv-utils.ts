@@ -54,11 +54,30 @@ export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaB
 export function normalizeTitle(s:string){return s.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");}
 function normalizeReference(s:string){return s.trim().toUpperCase().replace(/\s+/g,"");}
 export function parseCanadaBuysDeadline(s:string):string|null{
-  const v=s.trim();if(!v||/^\d{4}-\d{2}-\d{2}$/.test(v))return null;
-  let candidate=v;
-  if(!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(candidate))candidate=candidate.replace(" ","T")+"-05:00";
-  else candidate=candidate.replace(/([+-]\d{2})(\d{2})$/,"$1:$2");
-  const ms=Date.parse(candidate);return Number.isFinite(ms)?new Date(ms).toISOString():null;
+  const value=String(s||"").trim();
+  // A date-only value is not a closing instant and remains inconclusive.
+  const match=value.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})?$/i);
+  if(!match)return null;
+  const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
+  const hour=Number(match[4]),minute=Number(match[5]),second=Number(match[6]||"0");
+  if(year<1||month<1||month>12||hour>23||minute>59||second>59)return null;
+  const leap=year%4===0&&(year%100!==0||year%400===0);
+  const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  if(day<1||day>days[month-1])return null;
+  const zone=match[8]||"-05:00";
+  if(zone.toUpperCase()!=="Z"){
+    const normalized=zone.replace(/([+-]\d{2})(\d{2})$/,"$1:$2");
+    const offset=normalized.match(/^([+-])(\d{2}):(\d{2})$/);
+    if(!offset)return null;
+    const hours=Number(offset[2]),minutes=Number(offset[3]);
+    if(minutes>59||hours>14||(hours===14&&minutes!==0))return null;
+  }
+  const fractional=match[7]?"."+match[7]:"";
+  const timestamp=String(year).padStart(4,"0")+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0")+
+    "T"+String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0")+":"+String(second).padStart(2,"0")+fractional+
+    (zone.toUpperCase()==="Z"?"Z":zone.replace(/([+-]\d{2})(\d{2})$/,"$1:$2"));
+  const ms=Date.parse(timestamp);
+  return Number.isFinite(ms)?new Date(ms).toISOString():null;
 }
 export function reconcileExistingRecords(existing:ExistingOpportunity[],records:CanadaBuysRecord[],nowMs:number){
   const byRef=new Map<string,CanadaBuysRecord[]>();
