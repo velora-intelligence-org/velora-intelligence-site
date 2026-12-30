@@ -49,7 +49,8 @@ values
  ('10000000-0000-4000-8000-000000000001','11111111-1111-4111-8111-111111111111','Old source A','import-a','running',now()-interval '30 hours',now()-interval '30 hours',now()-interval '30 hours',now()+interval '1 hour'),
  ('10000000-0000-4000-8000-000000000002','11111111-1111-4111-8111-111111111111','Old source B','import-b','running',now()-interval '26 hours',now()-interval '26 hours',now()-interval '26 hours',now()+interval '1 hour'),
  ('10000000-0000-4000-8000-000000000003','11111111-1111-4111-8111-111111111111','Recent source','import-c','running',now()-interval '2 hours',now()-interval '2 hours',now()-interval '2 hours',null),
- ('10000000-0000-4000-8000-000000000004','11111111-1111-4111-8111-111111111111','Finished source','import-d','succeeded',now()-interval '3 days',now()-interval '3 days',now()-interval '3 days',null);
+ ('10000000-0000-4000-8000-000000000004','11111111-1111-4111-8111-111111111111','Finished source','import-d','succeeded',now()-interval '3 days',now()-interval '3 days',now()-interval '3 days',null),
+ ('10000000-0000-4000-8000-000000000005','11111111-1111-4111-8111-111111111111','Old but active source','import-e','running',now()-interval '30 hours',now()-interval '30 hours',now()-interval '10 minutes',null);
 
 select set_config('request.jwt.claim.role','authenticated',false);
 do $denied$
@@ -69,8 +70,8 @@ begin
  if (select count(*) from public.sector_source_runs where status='failed') <> 1 then
    raise exception 'FAIL: reconciliation did not honor batch size one';
  end if;
- if (select count(*) from public.sector_source_runs where status='running') <> 2 then
-   raise exception 'FAIL: recent run or second stale run changed during bounded reconciliation';
+ if (select count(*) from public.sector_source_runs where status='running') <> 3 then
+   raise exception 'FAIL: recent run, heartbeat-fresh run or second stale run changed during bounded reconciliation';
  end if;
  if not exists(select 1 from public.sector_source_runs
    where status='failed' and next_retry_at is null and completed_at is not null
@@ -118,8 +119,12 @@ begin
  if (select count(*) from public.sector_source_runs where status='failed') <> 2 then
    raise exception 'FAIL: second stale run was not reconciled on next bounded pass';
  end if;
- if (select count(*) from public.sector_source_runs where status='running') <> 1 then
-   raise exception 'FAIL: recent running row was incorrectly reconciled';
+ if (select count(*) from public.sector_source_runs where status='running') <> 2 then
+   raise exception 'FAIL: recent or heartbeat-fresh running row was incorrectly reconciled';
+ end if;
+ if not exists(select 1 from public.sector_source_runs
+   where id='10000000-0000-4000-8000-000000000005' and status='running') then
+   raise exception 'FAIL: old run with a fresh progress heartbeat was incorrectly reconciled';
  end if;
  if (select count(*) from public.sector_source_runs where status='succeeded') <> 1 then
    raise exception 'FAIL: completed row was modified';
