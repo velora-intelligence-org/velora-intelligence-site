@@ -56,6 +56,15 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: velora_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-outbound-email-claim-concurrency.sql
+      - name: Test source-run recorder caller isolation and importer compatibility
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres source_run_recorder_test
+          psql -h localhost -U postgres -d source_run_recorder_test -v ON_ERROR_STOP=1 -f supabase/tests/source_run_recorder_auth_boundary_test.sql
       - name: Test opportunity verification and source-rights write guards
         env:
           PGHOST: localhost
