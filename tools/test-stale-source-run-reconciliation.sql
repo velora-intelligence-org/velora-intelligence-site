@@ -42,6 +42,7 @@ create table public.sector_source_runs(
 );
 
 \ir ../supabase/migrations/20261230210000_reconcile_stale_source_runs.sql
+\ir ../supabase/migrations/20261230230000_prevent_reconciled_source_run_overwrite.sql
 
 insert into public.sector_source_runs(id,organization_id,source_name,importer_key,status,started_at,created_at,updated_at,next_retry_at)
 values
