@@ -72,7 +72,7 @@ export default {
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return Response.json({error:"POST required."},{status:405,headers:cors});
   const db=ctx.supabaseAdmin;
-  let runId:string|null=null;
+  const runKey=crypto.randomUUID();let runId:string|null=null;
   const orgId=ORG_ID;
   try{
    const registryId=await assertScheduledSourceAllowed(db,orgId,SOURCE_NAME,FEED_URL,["title","description","source_url","deadline","notice_type","country"]);
@@ -80,13 +80,15 @@ export default {
   const {data:run,error:runErr}=await db.from("sector_source_runs").insert({
    organization_id:orgId,source_registry_id:registryId,source_name:SOURCE_NAME,
    importer_key:"afdb_project_procurement_rss",trigger_type:"scheduled",status:"running",
-   idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:started,created_by:null,
+   idempotency_key:runKey,lease_token:runKey,heartbeat_at:started,attempt_number:1,started_at:started,created_by:null,
    result_summary:{feed:FEED_URL,mode:"scheduled automatic",source:"African Development Bank"}
   }).select("id").single();
   if(runErr)throw runErr;runId=run.id;
   const response=await fetch(FEED_URL,{headers:{"Accept":"application/rss+xml, application/xml, text/xml","User-Agent":"Velora-Procurement-Monitor/1.0"},signal:AbortSignal.timeout(25000)});
   if(!response.ok)throw new Error("AfDB RSS returned HTTP "+response.status);
   const xml=await response.text();
+  const {data:feedHeartbeatOk,error:feedHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{p_run_id:runId,p_lease_token:runKey});
+  if(feedHeartbeatError||feedHeartbeatOk!==true)throw new Error("AfDB importer lost its source-run lease after feed retrieval.");
   if(xml.length>5*1024*1024)throw new Error("AfDB RSS response exceeded 5 MB limit.");
   if(!/<(?:rss|feed|rdf:RDF)\b/i.test(xml))throw new Error("AfDB endpoint did not return a recognised RSS/Atom document.");
   const blocks=[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>m[1]);
@@ -125,22 +127,29 @@ export default {
   }
   let inserted=0;
   for(let i=0;i<rows.length;i+=40){
+   const {data:heartbeatOk,error:heartbeatError}=await db.rpc("velora_heartbeat_source_run",{p_run_id:runId,p_lease_token:runKey});
+   if(heartbeatError||heartbeatOk!==true)throw new Error("AfDB importer lost its source-run lease before an opportunity batch.");
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+40),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
    if(error)throw error;inserted+=data?.length??0;
   }
   const summary={feed:FEED_URL,items_seen:blocks.length,items_processed:Math.min(blocks.length,100),candidate_notices:rows.length,inserted,duplicates_or_existing:Math.max(0,rows.length-inserted),skipped_non_solicitation_or_award:skipped,invalid_items:invalid,old_items:old,deadline_missing:rows.filter(r=>!r.deadline_at).length,mode:"scheduled automatic"};
 
-  const {error:ledger}=await db.from("sector_source_runs").update({
-   status:"succeeded",fetched_count:blocks.length,candidate_count:rows.length,inserted_count:inserted,
-   duplicate_count:Math.max(0,rows.length-inserted),rejected_count:skipped+invalid+old,
-   completed_at:new Date().toISOString(),result_summary:summary
-  }).eq("id",runId);
-  if(ledger)throw ledger;
+  const {data:finalized,error:ledgerError}=await db.rpc("velora_finalize_source_run",{
+   p_run_id:runId,p_lease_token:runKey,p_status:"succeeded",p_fetched_count:blocks.length,
+   p_candidate_count:rows.length,p_inserted_count:inserted,p_duplicate_count:Math.max(0,rows.length-inserted),
+   p_rejected_count:skipped+invalid+old,p_error_count:0,p_error_summary:null,p_next_retry_at:null,p_result_summary:summary
+  });
+  if(ledgerError)throw ledgerError;
+  if(finalized!==true)throw new Error("AfDB importer lost ownership before finalization.");
   return Response.json({ok:true,importer:SOURCE_NAME,run_id:runId,...summary,
    note:"Records remain source-unverified and eligibility-unknown. Confirm each original notice before action."},{headers:cors});
  }catch(e){
   const message=e instanceof Error?e.message:"AfDB import failed.";
-  if(runId)await db.from("sector_source_runs").update({status:"failed",error_count:1,error_summary:message.slice(0,1000),completed_at:new Date().toISOString(),next_retry_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",runId);
+  if(runId)await db.rpc("velora_finalize_source_run",{
+   p_run_id:runId,p_lease_token:runKey,p_status:"failed",p_fetched_count:0,p_candidate_count:0,
+   p_inserted_count:0,p_duplicate_count:0,p_rejected_count:0,p_error_count:1,p_error_summary:message.slice(0,1000),
+   p_next_retry_at:new Date(Date.now()+60*60*1000).toISOString(),p_result_summary:{feed:FEED_URL}
+  });
 
   return Response.json({ok:false,importer:SOURCE_NAME,error:message},{status:502,headers:cors});
  }
