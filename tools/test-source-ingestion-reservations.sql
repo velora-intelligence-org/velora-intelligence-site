@@ -42,6 +42,9 @@ create table public.sector_source_runs (
 select 1 / ((public.velora_source_rate_limit_interval_minutes('one request per hour') = 60)::int);
 select 1 / ((public.velora_source_rate_limit_interval_minutes('60-requests-per-hour') = 1)::int);
 select 1 / ((public.velora_source_rate_limit_interval_minutes('2 requests per day') = 720)::int);
+select 1 / ((public.velora_source_rate_limit_interval_minutes('Daily CSV refresh; one sequential fetch per 24 hours') = 1440)::int);
+select 1 / ((public.velora_source_rate_limit_interval_minutes('Sequential polling; max 3 pages per run') = 1)::int);
+select 1 / ((public.velora_source_rate_limit_interval_minutes('Follow provider published API/feed terms and exact rate limits. If the provider limit is undocumented, use sequential low-concurrency requests, honor Retry-After, exponential backoff on 429/5xx.') = 60)::int);
 do $rate_parser$
 begin
   begin
