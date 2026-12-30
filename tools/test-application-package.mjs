@@ -52,16 +52,20 @@ test("browser package uses the safe extractor instead of passing the whole inter
 
 
 test("requires an explicitly verified official route and never falls back to a discovery URL", () => {
-  assert.match(endpoint, /app\.submission_route_verified !== true/);
-  assert.match(endpoint, /!String\(app\.verified_submission_url \|\| ""\)\.trim\(\)/);
-  assert.match(endpoint, /new URL\(String\(app\.verified_submission_url\)\)/);
-  assert.doesNotMatch(endpoint, /app\.verified_submission_url \|\| app\.source_url/);
+  assert.match(endpoint, /resolveVerifiedSubmissionTarget\(app\.submission_route_verified,\s*app\.verified_submission_url\)/);
+  assert.doesNotMatch(endpoint, /app\.verified_submission_url\s*\|\|\s*app\.source_url/);
 });
 
-test("rejects credentials and non-HTTPS destinations for verified routes", () => {
-  assert.match(endpoint, /target\.protocol !== "https:" \|\| target\.username \|\| target\.password/);
+test("rejects credential-bearing and non-HTTPS candidate destinations", () => {
+  for (const url of [
+    "http://jobs.example/app",
+    "https://user:pass@jobs.example/app",
+    "not a URL",
+    ""
+  ]) {
+    assert.equal(resolveVerifiedSubmissionTarget(true, url), null);
+  }
 });
-
 
 test("allows the canonical production origin without widening CORS to arbitrary origins", () => {
   assert.match(endpoint, /"https:\/\/velora-intelligence-site\.vercel\.app"/);
