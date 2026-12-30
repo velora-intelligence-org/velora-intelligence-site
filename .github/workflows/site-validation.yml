@@ -110,6 +110,15 @@ jobs:
         run: |
           createdb -h localhost -U postgres fresh_opportunity_status_test
           psql -h localhost -U postgres -d fresh_opportunity_status_test -v ON_ERROR_STOP=1 -f supabase/tests/fresh_opportunity_status_preparation_test.sql
+      - name: Test stale source-run reconciliation and service-role ACLs
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres stale_source_run_reconciliation_test
+          psql -h localhost -U postgres -d stale_source_run_reconciliation_test -v ON_ERROR_STOP=1 -f tools/test-stale-source-run-reconciliation.sql
 
   validate-source:
     runs-on: ubuntu-latest
