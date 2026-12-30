@@ -24,6 +24,7 @@ test("Application Engine requests an authenticated tailored application package"
   assert.match(packageEndpoint, /app\.status !== "Ready for review"/);
   assert.match(packageEndpoint, /resolveVerifiedSubmissionTarget\(app\.submission_route_verified, app\.verified_submission_url\)/);
   assert.doesNotMatch(packageEndpoint, /verified_submission_url\s*\|\|\s*app\.source_url/);
+  assert.match(packageEndpoint, /cvBase64: toBase64\(pdf\)/);
   assert.match(packageEndpoint, /autoSubmitAllowed: false/);
 });
 test("extension is Manifest V3 and requests portal host access per site", () => {
