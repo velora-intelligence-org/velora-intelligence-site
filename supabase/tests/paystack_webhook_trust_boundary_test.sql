@@ -296,6 +296,46 @@ SELECT 1 / (:'duplicate_paid'::boolean)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
 
+-- Reusing an already-processed Paystack transaction ID for a different Velora
+-- order/reference is an integrity conflict, never an idempotent success.
+INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'buyer@example.com',250000,'NGN','VELORA-55555555555555555555555555555555','pending')
+RETURNING id AS reused_transaction_order_id \\gset
+
+WITH p AS (
+  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
+    'id',987650001,'status','success','domain','live',
+    'reference','VELORA-55555555555555555555555555555555',
+    'amount',250000,'currency','NGN',
+    'customer',jsonb_build_object('email','buyer@example.com'),
+    'metadata',jsonb_build_object('order_id',:'reused_transaction_order_id','product_slug','velora-starter'),
+    'paid_at','2026-12-29T08:02:00Z'
+  ))::text AS raw,
+  extract(epoch FROM clock_timestamp())::bigint AS ts
+)
+SELECT encode(convert_to(raw,'UTF8'),'base64') AS reused_transaction_body_b64,
+       't='||ts||',v1=whk_test:'||
+       encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
+       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS reused_transaction_signature
+FROM p \\gset
+
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT public.velora_process_paystack_webhook(
+  :'reused_transaction_body_b64',:'reused_transaction_signature'
+)->>'reason' AS reused_transaction_reason \\gset
+SELECT 1 / (:'reused_transaction_reason'='transaction_id_reused_for_different_payment')::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+SELECT 1 / ((SELECT status='pending' FROM public.store_orders WHERE id=:'reused_transaction_order_id')::int);
+SELECT 1 / ((SELECT count(*)=0 FROM public.global_revenue_ledger WHERE store_order_id=:'reused_transaction_order_id')::int);
+SELECT 1 / ((SELECT count(*)=1 FROM private.paystack_webhook_events
+  WHERE order_id=:'reused_transaction_order_id'
+    AND outcome='manual_review'
+    AND reason='transaction_id_reused_for_different_payment'
+    AND transaction_id IS NULL)::int);
+
 -- Workspace owners cannot delete a provider-verified receipt; corrections require a reversal.
 SET ROLE authenticated;
 SET request.jwt.claim.role='authenticated';
