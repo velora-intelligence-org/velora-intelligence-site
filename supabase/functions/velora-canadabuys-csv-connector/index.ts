@@ -245,7 +245,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       http_status:dataset.status,bytes:dataset.bytes,records_parsed:parsed.records.length,open_rows:open.length,
       records_inserted:inserted,matched_records:reconciliation.matches.length,updated_records:updated,
       verified_open:verifiedOpen,verified_not_open:verifiedNotOpen,unmatched_records:reconciliation.unmatched,inconclusive_records:reconciliation.inconclusive,
-      title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,next_check_at:claim.nextCheckAt,
+      title_mismatches:reconciliation.titleMismatches,eligibility_verified:false,next_check_at:claim.scheduledNextCheckAt,
       licence:LICENCE,note:"One official CSV download performed both import and current-status reconciliation. Supplier eligibility and bidding permission were not verified."});
   } catch(error) {
     const message=String((error as Error)?.message||error).slice(0,800);
