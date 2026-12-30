@@ -62,7 +62,7 @@ Deno.serve(async(req)=>{
  const url=Deno.env.get("SUPABASE_URL"),key=_publishable??Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
  if(!url||!key)return Response.json({error:"Supabase public environment configuration is missing."},{status:500,headers:cors});
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:auth}}});
- let registryDb:any=null;let sourceRunId:string|null=null;const runKey=crypto.randomUUID();let fetchedCount=0,candidateCount=0,insertedCount=0;
+ let registryDb:any=null;let sourceRunId:string|null=null;const runKey=crypto.randomUUID();let fetchedCount=0,candidateCount=0,insertedCount=0,rejectedCount=0;
  try{
   const {data:userData,error:userError}=await db.auth.getUser(auth.slice(7));
   if(userError||!userData.user)return Response.json({error:"Session could not be authenticated."},{status:401,headers:cors});
@@ -88,7 +88,7 @@ Deno.serve(async(req)=>{
   const now=new Date().toISOString();const rows=[];
   for(const n of records){
    const title=str(n.bid_description||n.description||n.title).trim();const id=str(n.id).trim();const sourceUrl=canonical(n.url);
-   if(!title||!id||!sourceUrl)continue;
+   if(!title||!id||!sourceUrl){rejectedCount++;continue;}
    const deadline=dateIso(n.deadline_date);const published=dateIso(n.publication_date);
    const country=str(n.country_name)||null;const project=str(n.project_id)||null;
    const buyer=str(n.implementing_agency||n.buyer_name)||null;
@@ -120,7 +120,7 @@ Deno.serve(async(req)=>{
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+50),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
    if(error)throw error;saved+=(data||[]).length;insertedCount=saved;
   }
-  const {data:finalized,error:runUpdateError}=await registryDb.rpc("velora_finalize_source_run",{p_run_id:sourceRunId,p_lease_token:runKey,p_status:"succeeded",p_fetched_count:records.length,p_candidate_count:rows.length,p_inserted_count:saved,p_duplicate_count:Math.max(0,rows.length-saved),p_rejected_count:Math.max(0,records.length-rows.length),p_error_count:0,p_error_summary:null,p_next_retry_at:null,p_result_summary:{total_dataset_records:payload.count??null,batch_limit:1000}});if(runUpdateError)throw runUpdateError;if(finalized!==true)throw new Error("World Bank importer lost ownership before finalization.");
+  const {data:finalized,error:runUpdateError}=await registryDb.rpc("velora_finalize_source_run",{p_run_id:sourceRunId,p_lease_token:runKey,p_status:"succeeded",p_fetched_count:records.length,p_candidate_count:rows.length,p_inserted_count:saved,p_duplicate_count:Math.max(0,rows.length-saved),p_rejected_count:rejectedCount+Math.max(0,records.length-rows.length),p_error_count:0,p_error_summary:null,p_next_retry_at:null,p_result_summary:{total_dataset_records:payload.count??null,batch_limit:1000}});if(runUpdateError)throw runUpdateError;if(finalized!==true)throw new Error("World Bank importer lost ownership before finalization.");
   return Response.json({ok:true,source:SOURCE,records_returned:records.length,valid_records:rows.length,new_records_saved:saved,duplicates_or_existing:Math.max(0,rows.length-saved),total_dataset_records:payload.count??null,batch_limit:1000,note:"Dataset includes historical procurement notices. Verify open status, deadline, full notice and Nigerian bidder eligibility before pursuing."},{headers:cors});
- }catch(e){const message=e instanceof Error?e.message:"World Bank import failed.";if(sourceRunId&&registryDb)await registryDb.rpc("velora_finalize_source_run",{p_run_id:sourceRunId,p_lease_token:runKey,p_status:"failed",p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:0,p_error_count:1,p_error_summary:message.slice(0,1000),p_next_retry_at:null,p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount}});return Response.json({error:message},{status:502,headers:cors});}
+ }catch(e){const message=e instanceof Error?e.message:"World Bank import failed.";if(sourceRunId&&registryDb){const {error:finalizeError}=await registryDb.rpc("velora_finalize_source_run",{p_run_id:sourceRunId,p_lease_token:runKey,p_status:"failed",p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,p_error_count:1,p_error_summary:message.slice(0,1000),p_next_retry_at:null,p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount,rejected_count:rejectedCount}});if(finalizeError)console.error("World Bank source-run failure finalization failed:",finalizeError.message);}return Response.json({error:message},{status:502,headers:cors});}
 });
