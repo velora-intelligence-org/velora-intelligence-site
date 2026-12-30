@@ -19,6 +19,23 @@ Deno.test("closing-date parser rejects date-only and malformed timestamps",()=>{
   if(!parseCanadaBuysDeadline("2027-01-20T17:00:00-05:00"))throw new Error("Timestamp with explicit timezone should parse.");
 });
 
+Deno.test("closing-date parser rejects impossible calendar, clock and timezone components",()=>{
+  for(const invalid of [
+    "2027-02-30T17:00:00-05:00",
+    "2027-13-01T17:00:00-05:00",
+    "2027-04-31T17:00:00-05:00",
+    "2027-01-20T24:00:00-05:00",
+    "2027-01-20T17:60:00-05:00",
+    "2027-01-20T17:00:60-05:00",
+    "2027-01-20T17:00:00+15:00",
+    "2027-01-20T17:00:00+14:30",
+    "2027-01-20T17:00:00+05:60"
+  ])if(parseCanadaBuysDeadline(invalid)!==null)throw new Error("Impossible timestamp was accepted: "+invalid);
+  if(parseCanadaBuysDeadline("2027-02-29T17:00:00Z")!==null)throw new Error("Non-leap-year February 29 was accepted.");
+  if(!parseCanadaBuysDeadline("2028-02-29T17:00:00Z"))throw new Error("Valid leap-day timestamp should parse.");
+  if(!parseCanadaBuysDeadline("2027-01-20T17:00:00-0500"))throw new Error("Compact valid timezone offset should parse.");
+});
+
 Deno.test("matches official references and titles; marks closed or past-deadline notices not open",()=>{
   const records=[
     {referenceNumber:"REF-100",solicitationNumber:"SOL-100",title:"Road maintenance, phase 2",deadline:"2027-01-20T17:00:00-05:00",status:"Open",published:"2026-12-20",url:null,buyer:"Public Works",category:"Construction"},
