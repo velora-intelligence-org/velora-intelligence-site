@@ -4,12 +4,10 @@ import fontkit from "npm:@pdf-lib/fontkit@1.1.1";
 import { extractApplicationMessage, resolveVerifiedSubmissionTarget } from "./core.mjs";
 
 const allowedOrigins = new Set([
-  "https://velora-intelligence-site.vercel.app",
-  "https://odorhenry002.github.io",
-  "https://velora-intelligence-site.netlify.app"
+  "https://velora-intelligence-site.vercel.app"
 ]);
 const cors = (origin: string) => ({
-  "Access-Control-Allow-Origin": allowedOrigins.has(origin) ? origin : "https://odorhenry002.github.io",
+  ...(allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
