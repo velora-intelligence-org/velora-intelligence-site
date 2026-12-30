@@ -60,8 +60,9 @@ begin
     raise check_violation using message = 'A source identity and explicit non-empty required field list are mandatory';
   end if;
 
-  select s.id, greatest(coalesce(s.refresh_interval_minutes, 60), 1)
-    into v_id, v_interval_minutes
+  select s.id, greatest(coalesce(s.refresh_interval_minutes, 60), 1),
+         public.velora_source_rate_limit_interval_minutes(s.rate_limit_policy)
+    into v_id, v_interval_minutes, v_policy_interval_minutes
   from public.sector_source_registry s
   where s.organization_id = p_organization_id
     and s.source_name = p_source_name
@@ -82,7 +83,9 @@ begin
     raise insufficient_privilege using message = 'Source is not approved, enabled, healthy, public-no-key, and permitted for every requested field';
   end if;
 
-  v_interval_minutes := greatest(v_interval_minutes, v_policy_interval_minutes);\n\n  -- Transaction-scoped lock serializes all reservations for this exact org/source pair.
+  v_interval_minutes := greatest(v_interval_minutes, v_policy_interval_minutes);\n\n  v_interval_minutes := greatest(v_interval_minutes, v_policy_interval_minutes);
+
+  -- Transaction-scoped lock serializes all reservations for this exact org/source pair.
   perform pg_advisory_xact_lock(hashtextextended(p_organization_id::text || ':' || v_id::text, 0));
 
   if exists (
@@ -152,6 +155,7 @@ declare
   v_id uuid;
   v_reserved_id uuid;
   v_interval_minutes integer;
+  v_policy_interval_minutes integer;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise insufficient_privilege using message = 'Scheduled source reservation is service-role only';
