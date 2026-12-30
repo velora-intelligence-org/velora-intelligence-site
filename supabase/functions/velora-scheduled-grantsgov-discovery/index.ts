@@ -164,9 +164,6 @@ export default {
         inserted += data?.length ?? 0;
       }
 
-      const completed = new Date().toISOString();
-
-
       const { data: finalized, error: ledgerError } = await db.rpc("velora_finalize_source_run", {
         p_run_id: runId,
         p_lease_token: runKey,
