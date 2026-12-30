@@ -72,6 +72,8 @@ export default {
         trigger_type: "scheduled",
         status: "running",
         idempotency_key: runKey,
+        lease_token: runKey,
+        heartbeat_at: started,
         attempt_number: 1,
         started_at: started,
         created_by: null
@@ -85,6 +87,12 @@ export default {
       const maxRecordsPerRun = 2000;
       while (start < maxRecordsPerRun) {
         const page = await searchPage(start);
+        const { data: heartbeatOk, error: heartbeatError } = await db.rpc("velora_heartbeat_source_run", {
+          p_run_id: runId,
+          p_lease_token: runKey
+        });
+        if (heartbeatError) throw heartbeatError;
+        if (heartbeatOk !== true) throw new Error("Grants.gov importer lost ownership of its source run during pagination.");
         if (start === 0) hitCount = page.hitCount;
         pages.push(...page.hits);
         if (page.hits.length < 100 || start + page.hits.length >= hitCount) break;
@@ -143,6 +151,12 @@ export default {
 
       let inserted = 0;
       for (let i = 0; i < rows.length; i += 50) {
+        const { data: heartbeatOk, error: heartbeatError } = await db.rpc("velora_heartbeat_source_run", {
+          p_run_id: runId,
+          p_lease_token: runKey
+        });
+        if (heartbeatError) throw heartbeatError;
+        if (heartbeatOk !== true) throw new Error("Grants.gov importer lost ownership before writing an opportunity batch.");
         const { data, error } = await db.from("sector_opportunities")
           .upsert(rows.slice(i, i + 50), { onConflict: "organization_id,duplicate_key", ignoreDuplicates: true })
           .select("id");
@@ -153,15 +167,19 @@ export default {
       const completed = new Date().toISOString();
 
 
-      const { error: ledgerError } = await db.from("sector_source_runs").update({
-        status: "succeeded",
-        fetched_count: pages.length,
-        candidate_count: rows.length,
-        inserted_count: inserted,
-        duplicate_count: Math.max(0, rows.length - inserted),
-        rejected_count: Math.max(0, pages.length - rows.length),
-        completed_at: completed,
-        result_summary: {
+      const { data: finalized, error: ledgerError } = await db.rpc("velora_finalize_source_run", {
+        p_run_id: runId,
+        p_lease_token: runKey,
+        p_status: "succeeded",
+        p_fetched_count: pages.length,
+        p_candidate_count: rows.length,
+        p_inserted_count: inserted,
+        p_duplicate_count: Math.max(0, rows.length - inserted),
+        p_rejected_count: Math.max(0, pages.length - rows.length),
+        p_error_count: 0,
+        p_error_summary: null,
+        p_next_retry_at: null,
+        p_result_summary: {
           source_hit_count: hitCount,
           pages_requested: Math.ceil(pages.length / 100),
           records_returned: pages.length,
@@ -171,8 +189,9 @@ export default {
           max_records_per_run: maxRecordsPerRun,
           statuses: ["posted", "forecasted"]
         }
-      }).eq("id", runId);
+      });
       if (ledgerError) throw ledgerError;
+      if (finalized !== true) throw new Error("Grants.gov importer lost ownership before finalization.");
 
       return Response.json({
         ok: true,
@@ -188,13 +207,20 @@ export default {
     } catch (e) {
       const message = errText(e);
       if (runId) {
-        await db.from("sector_source_runs").update({
-          status: "failed",
-          error_count: 1,
-          error_summary: message.slice(0, 1000),
-          completed_at: new Date().toISOString(),
-          next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
-        }).eq("id", runId);
+        await db.rpc("velora_finalize_source_run", {
+          p_run_id: runId,
+          p_lease_token: runKey,
+          p_status: "failed",
+          p_fetched_count: 0,
+          p_candidate_count: 0,
+          p_inserted_count: 0,
+          p_duplicate_count: 0,
+          p_rejected_count: 0,
+          p_error_count: 1,
+          p_error_summary: message.slice(0, 1000),
+          p_next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          p_result_summary: {}
+        });
       }
 
       return Response.json({ ok: false, importer: "Grants.gov", run_id: runId, error: message }, { status: 502 });
