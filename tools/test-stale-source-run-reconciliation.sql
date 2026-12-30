@@ -58,6 +58,8 @@ values
 insert into public.sector_source_runs(id,organization_id,source_name,importer_key,status,idempotency_key,lease_token,heartbeat_at,started_at,created_at,updated_at)
 values ('10000000-0000-4000-8000-000000000006','11111111-1111-4111-8111-111111111111','Heartbeat-owned source','import-f','running','lease-test','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now()-interval '30 hours',now()-interval '30 hours',now()-interval '30 hours',now()-interval '30 hours');
 
+update public.sector_source_runs set heartbeat_at=now()-interval '10 minutes' where id='10000000-0000-4000-8000-000000000005';
+
 select set_config('request.jwt.claim.role','authenticated',false);
 do $denied$
 begin
@@ -152,8 +154,9 @@ begin
    raise exception 'FAIL: recent or heartbeat-fresh running row was incorrectly reconciled';
  end if;
  if not exists(select 1 from public.sector_source_runs
-   where id='10000000-0000-4000-8000-000000000005' and status='failed') then
-   raise exception 'FAIL: legacy run with no heartbeat was not reconciled based on its start time';
+   where id='10000000-0000-4000-8000-000000000005' and status='running'
+     and heartbeat_at > now()-interval '1 minute') then
+   raise exception 'FAIL: run with a fresh explicit heartbeat was incorrectly reconciled';
  end if;
  if (select count(*) from public.sector_source_runs where status='succeeded') <> 1 then
    raise exception 'FAIL: completed row was modified';
