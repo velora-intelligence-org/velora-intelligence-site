@@ -158,8 +158,12 @@ begin
      and heartbeat_at > now()-interval '15 minutes') then
    raise exception 'FAIL: run with a fresh explicit heartbeat was incorrectly reconciled';
  end if;
- if (select count(*) from public.sector_source_runs where status='succeeded') <> 1 then
-   raise exception 'FAIL: completed row was modified';
+ if not exists(select 1 from public.sector_source_runs where id='10000000-0000-4000-8000-000000000004' and status='succeeded') then
+   raise exception 'FAIL: pre-existing completed row was modified';
+ end if;
+ if not exists(select 1 from public.sector_source_runs where id='10000000-0000-4000-8000-000000000006' and status='succeeded'
+   and result_summary->>'test'='lease_cas') then
+   raise exception 'FAIL: correctly finalized lease-owned row was not preserved';
  end if;
 end
 $complete$;
