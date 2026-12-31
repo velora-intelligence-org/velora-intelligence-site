@@ -504,10 +504,6 @@ check("browser application package allows only the production Vercel/GitHub Page
   assert.match(browserPackageCors, /allowedOrigins\.has\(origin\) \? origin : "null"/);
 });
 
-console.log("Velora source contract checks passed: " + checks.length);
-for (const name of checks) console.log("PASS " + name);
-
-
 check("application preparer uses exact allowlisted origins and rejects missing or untrusted browser origins", () => {
   assert.match(applicationPreparer, /isAllowedVeloraOrigin\(requestOrigin\)/);
   assert.match(applicationPreparer, /veloraCorsHeaders\(requestOrigin\)/);
@@ -515,3 +511,6 @@ check("application preparer uses exact allowlisted origins and rejects missing o
   assert.doesNotMatch(applicationPreparer, /Access-Control-Allow-Origin": "\*"/);
   assert.doesNotMatch(applicationPreparer, /if \(requestOrigin && !allowedOrigins\.has\(requestOrigin\)\)/);
 });
+
+console.log("Velora source contract checks passed: " + checks.length);
+for (const name of checks) console.log("PASS " + name);
