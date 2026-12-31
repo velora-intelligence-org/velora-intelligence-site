@@ -259,11 +259,17 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         detail: "The verifier lost ownership of its source-run record; no opportunity update was attempted." };
     }
   }
-  const { error } = await row.db.from("sector_opportunities").update(opportunityPatch)
-    .eq("id", row.id).eq("organization_id", ORG_ID).eq("source_verified", false);
+  const { data: updatedOpportunity, error } = await row.db.from("sector_opportunities").update(opportunityPatch)
+    .eq("id", row.id).eq("organization_id", ORG_ID)
+    // Recheck both previously unverified and previously verified rows, but do not
+    // overwrite a concurrent verifier/importer decision made after this row was read.
+    .eq("source_verified", Boolean(row.source_verified))
+    .select("id").maybeSingle();
+  // A compare-and-set that matches no row means another process changed the
+  // verification state. Treat it as a skipped stale write, not a successful check.
   let runUpdateError: unknown = null;
   if (sourceRunId && sourceRunKey) {
-    const runStatus = error || httpStatus === null ? "failed" : (httpStatus === 200 || httpStatus === 206) ? "succeeded" : "partial";
+    const runStatus = error || httpStatus === null ? "failed" : !updatedOpportunity ? "partial" : (httpStatus === 200 || httpStatus === 206) ? "succeeded" : "partial";
     const { data: finalized, error: runError } = await row.db.rpc("velora_finalize_source_run", {
       p_run_id: sourceRunId, p_lease_token: sourceRunKey, p_status: runStatus,
       p_fetched_count: 1, p_candidate_count: 1, p_inserted_count: 0, p_duplicate_count: 0,
@@ -279,11 +285,11 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     id: row.id,
     title: row.title,
     source_name: row.source_name,
-    outcome: error ? "database_update_failed" : runUpdateError ? "source_run_persistence_failed" : outcome,
+    outcome: error ? "database_update_failed" : !updatedOpportunity ? "concurrent_verification_changed" : runUpdateError ? "source_run_persistence_failed" : outcome,
     http_status: httpStatus,
     title_match: titleMatch,
-    source_verified: !error && verified,
-    detail: error?.message || (runUpdateError instanceof Error ? runUpdateError.message : detail)
+    source_verified: !error && Boolean(updatedOpportunity) && verified,
+    detail: error?.message || (!updatedOpportunity ? "Another process changed this record's source verification state; this stale result was not applied." : runUpdateError instanceof Error ? runUpdateError.message : detail)
   };
 }
 
@@ -302,9 +308,9 @@ export default {
     const pageSize = 250;
     while (pending.length < limit) {
       const { data: page, error: queryError } = await db.from("sector_opportunities")
-        .select("id,title,source_url,source_name,match_explanation,deadline_at,status,current_status_verification,current_status_checked_at")
+        .select("id,title,source_url,source_name,source_verified,match_explanation,deadline_at,status,current_status_verification,current_status_checked_at")
         .eq("organization_id", ORG_ID)
-        .eq("source_verified", false)
+        .in("source_verified", [false, true])
         .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action"])
         .not("source_url", "is", null)
         .not("source_url", "in", `(${AGGREGATE_FEED_URLS.map(url => JSON.stringify(url)).join(",")})`)
