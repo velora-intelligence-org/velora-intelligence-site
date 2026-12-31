@@ -229,3 +229,32 @@ The same read-only catalog inspection confirms the deployed revenue-sync functio
 - `sector_opportunities.current_status_verification`: 932 verified open, 79 verified not open, 67,723 unverified, and 1 legacy `verified` state. This is not evidence that the 67,723 unverified records are open or eligible.
 - `velora-application-preparer-5m` and `velora-email-auto-sender-5m` remain inactive. The requeue and sector source verifier schedules remain active at five-minute intervals despite the verifier job's “15m” name.
 - Do not activate preparation or email sending: the current fresh-open claim gate still needs verified, timestamped source state, and the external email policy remains fully disabled.
+
+
+## Migration provenance recheck — 2026-12-31 20:50 UTC
+
+The initial comparison by filename timestamp alone overstated the number of definitely unapplied migrations. The live `supabase_migrations.schema_migrations` ledger stores both a version and a name, and some repository filenames use a different timestamp from the live ledger version.
+
+A read-only content comparison was therefore performed for repository files whose migration slug matched a live ledger name:
+
+- Live ledger: 154 rows; repository: 41 migration files.
+- Three repository migration timestamps match a live ledger version exactly: `20261217203533`, `20261218035445`, and `20261223202503`.
+- Twelve repository migration slugs match a live ledger name. Of these, seven SQL bodies match the stored live ledger statement exactly after newline normalization:
+  - `founder_action_approval_queue`
+  - `evidence_backed_portal_submission_confirmation`
+  - `require_completed_handoff_for_submitted`
+  - `worker_heartbeat_and_retry_jitter`
+  - `submission_case_documents_and_heartbeat`
+  - `refresh_canadabuys_triage_tasks_from_verified_open_source`
+  - `application_preparation_enablement_rpc`
+- Five same-name migrations have differing SQL bodies and require a line-by-line provenance review before they can be treated as equivalent:
+  - `add_structured_opportunity_evidence_states`
+  - `commercial_application_contract_lifecycle`
+  - `submission_operations_observability`
+  - `unified_submission_case_execution`
+  - `reconcile_canadabuys_official_csv_records`
+- Twenty-nine repository migration files have no same-name live ledger row in the current comparison.
+
+**Interpretation:** this does not prove the 29 migrations were never applied. They may have been applied under different names, superseded, folded into other migrations, or omitted from the ledger for another reason. Likewise, a same-name but different SQL body is not proof of equivalence. The ledger's stored statements and current live schema/function/policy definitions must be reconciled before deciding what, if anything, needs a new migration.
+
+**Safety:** no migration was replayed, inserted into the ledger, edited in production, or applied to either Supabase project. Do not run `supabase db push` or bulk replay the repository migration folder as a shortcut.
