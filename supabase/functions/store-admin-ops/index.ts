@@ -1,23 +1,18 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 const _secretKeys = (() => { try { return JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}"); } catch { return {}; } })();
 const _publishableKeys = (() => { try { return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}"); } catch { return {}; } })();
 const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || _publishableKeys.default || "";
 const _secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY") || _secretKeys.default || "";
 
 
-const cors = {
-  "Access-Control-Allow-Origin": "https://odorhenry002.github.io",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Vary": "Origin"
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin") || "";
+  const cors = veloraCorsHeaders(origin, "GET, POST, OPTIONS");
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  if (!isAllowedVeloraOrigin(origin)) return json({ error: "Origin not allowed" }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (!["GET","POST"].includes(req.method)) return json({error:"Method not allowed"},405);
-  if ((req.headers.get("origin") || "") !== "https://odorhenry002.github.io") return json({error:"Origin not allowed"},403);
   const auth = req.headers.get("Authorization") || "";
   const url = Deno.env.get("SUPABASE_URL");
   const anon = _publishable;
