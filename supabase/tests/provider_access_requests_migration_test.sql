@@ -89,5 +89,22 @@ begin
 end
 $submission_gate$;
 
+select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
+do $member_cannot_insert$
+begin
+  begin
+    insert into public.velora_provider_access_requests(
+      organization_id,created_by,provider_key,official_request_url,request_body
+    ) values (
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      '22222222-2222-4222-8222-222222222222',
+      'test-provider','https://provider.example/request','Non-owner must not create request'
+    );
+    raise exception 'FAIL: workspace member created a provider access request';
+  exception when insufficient_privilege then null;
+  end;
+end
+$member_cannot_insert$;
+
 reset role;
 select 'provider access request migration syntax, constraints, RLS and grants passed' as result;
