@@ -1,0 +1,155 @@
+# Velora production drift baseline — 2026-12-31
+
+**Snapshot time:** 2026-12-31 20:16 UTC+01:00  
+**Project:** `gecptrxvdjwdtlktmmry` (`eu-west-1`, PostgreSQL 17)  
+**Repository baseline:** `main` at `2674f4b07e1d86e12d81640abbb7b2a2d59040f9`  
+**Method:** read-only Supabase project, Edge Function, migration-ledger and SQL aggregate inspection. No production writes, migrations, function deployments, secret changes or scheduler changes were made.
+
+## Release-blocking drift
+
+### Edge Functions
+
+| Inventory | Count |
+|---|---:|
+| Function directories in current repository (excluding `_shared`) | 53 |
+| Functions deployed in Supabase | 72 |
+| Repository-only functions | 3 |
+| Deployed-only functions with no matching source directory | 22 |
+
+Repository-only functions:
+- `commerce-connection-callback`
+- `velora-business-outreach-enqueue`
+- `velora-email-reconciliation-review`
+
+Deployed-only functions:
+- `commerce-operations`
+- `paystack-verify-`
+- `scheduled-opportunity-discovery`
+- `velora-agent-`
+- `velora-canadabuys-csv-connector`
+- `velora-capture-portal-questions`
+- `velora-global-source-connector-engine`
+- `velora-grantsgov-eligibility-retry`
+- `velora-grantsgov-status-reconciler`
+- `velora-nigeria-open-contracting-discovery`
+- `velora-nocopo-ocds-import`
+- `velora-platform-connection`
+- `velora-portal-handoff`
+- `velora-proposal-generator`
+- `velora-referral-revenue-engine`
+- `velora-route-finder`
+- `velora-scheduled-freetender-discovery`
+- `velora-shopify-sync`
+- `velora-source-shape-inspector`
+- `velora-south-africa-etenders-discovery`
+- `velora-taraba-ocds-import`
+- `velora-uk-procurement-discovery`
+
+**Required action:** retrieve and preserve the deployed source for every deployed-only function, compare it with current behavior and security policy, and reconstruct maintainable source before replacing or deleting any deployed function. Do not bulk-deploy repository functions or delete deployed-only functions based on names alone.
+
+### Database migrations
+
+| Inventory | Count |
+|---|---:|
+| Migration versions in live Supabase ledger | 154 |
+| SQL migration files in current repository | 41 |
+| Repository migration files absent from live ledger | 37 |
+| Repository migration versions matched in live ledger | 4 |
+| Live ledger versions without a same-version file in current repository | 150 |
+
+The live ledger's latest version is `20261225002058`. The repository contains migration files through `20261231010000`.
+
+The 37 repository migration versions not present in the live ledger are:
+
+```text
+20261217133000
+20261218061000
+20261218180000
+20261218190000
+20261218193000
+20261218210000
+20261220150000
+20261220160000
+20261220170000
+20261220180000
+20261220231500
+20261221005900
+20261221010000
+20261222120000
+20261222130000
+20261223142000
+20261223143500
+20261223150000
+20261223152000
+20261223170000
+20261223201500
+20261224124000
+20261224180000
+20261224235000
+20261226180000
+20261226190000
+20261226193000
+20261226200000
+20261226210000
+20261226220000
+20261226230000
+20261227233000
+20261227234500
+20261228200000
+20261229180000
+20261230210000
+20261230230000
+20261231010000
+```
+
+**Required action:** reconstruct a canonical migration history and map each live schema object/policy/function to its originating migration. Validate every unapplied migration against the live catalog and dependencies. The 150 ledger-only versions must be identified from the actual historical migration artifacts or reconstructed from schema history. Never replay the repository folder wholesale or infer that a missing ledger version means the SQL was never applied.
+
+## Live workflow snapshot
+
+### Application preparation and queue
+
+- `application_preparation_jobs`: 2,107 queued; all 2,107 have `available_at` set to 2099-12-31.
+- 252 preparation jobs are ready.
+- `job_applications`: 2,997 rows in `Queued`; all are older than seven days in the snapshot; 275 are `Ready for review`.
+- The `velora-application-preparer-5m` cron job is inactive.
+- The `velora-email-auto-sender-5m` cron job is inactive.
+- The `velora-requeue-verified-application-preparation-5m` cron job is active.
+- No production application preparation or external email sending was enabled by this audit.
+
+### Opportunity verification
+
+- 932 rows are `verified_open`.
+- 79 rows are `verified_not_open`.
+- 67,699 rows are `unverified`.
+- 4,257 rows are source-verified but still have an unverified current-status state.
+- All 932 `verified_open` rows have a check timestamp and none is older than 30 days.
+- The latest recorded current-status check is 2026-12-25 00:12:54 UTC.
+- The active sector source verifier is deployed at v22 and its code updates `source_verified`; it does not update `current_status_verification` or `current_status_checked_at`.
+- The deployed-only Grants.gov status reconciler v6 updates those current-status fields for its own queue; no matching cron job was found in the inspected `cron.job` entries.
+
+The `verified_open` count is not equivalent to full global opportunity readiness. The much larger unverified population remains a material coverage and verification backlog.
+
+### Payments and collected revenue
+
+- 10 store orders are pending in the snapshot; no paid orders were returned.
+- `global_revenue_ledger` contains zero receipt rows and zero verified receipt rows.
+- No collected revenue was evidenced by this audit.
+- Deployed `velora-referral-revenue-engine` v2 accepts a user-entered payment reference and HTTPS evidence URL and writes a receipt with `status='verified'`. This is not independent payment verification.
+- PR #268 contains a current-main source fix that blocks manual receipts and restricts receipt reporting to matching Paystack-backed order evidence. It is not merged or deployed as of this snapshot.
+- Deployed `paystack-webhook` v18 still accepts the deprecated `x-paystack-signature` fallback. The old PR #220 proposes a much larger database trust-boundary migration and is stale; do not merge it wholesale. Its Vault privilege changes, legacy-state guard and verifier role require independent review and a controlled migration plan.
+
+## Recent source changes
+
+- PR #267 merged exact-origin CORS hardening across 16 browser-facing Edge Functions. This is a repository merge only; no Supabase function deployment was performed.
+- PR #268 is the clean current-main referral-revenue receipt trust-boundary rebuild. Its source validation and PostgreSQL 17 migration tests passed at its recorded head; the remaining workflow checks and independent security review must be confirmed before merge.
+- Vercel build checks can be blocked by the Free-plan daily build-rate limit. No paid upgrade or workaround is authorized.
+
+## Safe remediation sequence
+
+1. Obtain independent review for PR #268, especially the dedicated NOLOGIN `BYPASSRLS` executor role and the SQL functions it owns.
+2. Reconstruct migration history and live schema provenance before applying any migration.
+3. Preserve and compare all 22 deployed-only function sources; resolve source-only and deployed-only inventories deliberately.
+4. Prepare staged, exact-head deployment plans for the CORS and payment trust-boundary fixes. Confirm required provider secrets and callback behavior before production rollout.
+5. Re-run read-only verification after each approved deployment; retain proof of exact function versions, migration versions, queue state and payment reconciliation.
+
+**Release decision:** not production-ready. This snapshot identifies real work remaining; it does not authorize or perform production changes.
