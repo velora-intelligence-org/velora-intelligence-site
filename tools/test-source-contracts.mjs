@@ -488,5 +488,51 @@ check("password reset redirects to the current deployment origin", () => {
   assert.doesNotMatch(resetHandler, /odorhenry002\.github\.io/);
 });
 
+
+const corsHelper = read("supabase/functions/_shared/velora-cors.ts");
+const corsProtectedFunctions = [
+  "supabase/functions/velora-send-client-invite/index.ts",
+  "supabase/functions/velora-automation-approval/index.ts",
+  "supabase/functions/velora-portfolio-draft/index.ts",
+  "supabase/functions/store-admin-ops/index.ts",
+  "supabase/functions/velora-link-existing-client/index.ts",
+  "supabase/functions/velora-delivery-update/index.ts",
+  "supabase/functions/funding-discovery/index.ts",
+  "supabase/functions/freelance-discovery/index.ts",
+  "supabase/functions/velora-submission-agent-queue/index.ts",
+  "supabase/functions/store-digital-delivery/index.ts",
+  "supabase/functions/velora-task-queue-control/index.ts",
+  "supabase/functions/velora-supplier-candidate-promote/index.ts",
+  "supabase/functions/velora-discovery-dispatcher/index.ts",
+  "supabase/functions/velora-supplier-evidence-capture/index.ts",
+  "supabase/functions/velora-application-preparer/index.ts",
+  "supabase/functions/velora-browser-application-package/index.ts",
+];
+check("shared CORS helper allows only exact canonical origins and uses no wildcard", () => {
+  assert.match(corsHelper, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(corsHelper, /https:\/\/odorhenry002\.github\.io/);
+  assert.match(corsHelper, /https:\/\/velora-intelligence-site\.netlify\.app/);
+  assert.match(corsHelper, /isAllowedVeloraOrigin/);
+  assert.match(corsHelper, /: "null"/);
+  assert.doesNotMatch(corsHelper, /Access-Control-Allow-Origin["']?\s*:\s*["']\*["']/);
+});
+check("all production browser Edge Functions reject missing and untrusted origins", () => {
+  for (const path of corsProtectedFunctions) {
+    const source = read(path);
+    assert.match(source, /isAllowedVeloraOrigin\((?:origin|requestOrigin)\)/, path + " must enforce the shared allowlist");
+    assert.match(source, /veloraCorsHeaders\(/, path + " must return origin-aware CORS headers");
+    assert.doesNotMatch(source, /Access-Control-Allow-Origin["']?\s*:\s*["']\*["']/);
+  }
+  const preparer = read("supabase/functions/velora-application-preparer/index.ts");
+  assert.doesNotMatch(preparer, /if \(requestOrigin &&/);
+  const browserPackage = read("supabase/functions/velora-browser-application-package/index.ts");
+  assert.doesNotMatch(browserPackage, /allowedOrigins\.has\(origin\) \? origin : "https:\/\/odorhenry002\.github\.io"/);
+});
+check("customer invitation redirects follow the exact approved request origin", () => {
+  const invite = read("supabase/functions/velora-send-client-invite/index.ts");
+  assert.match(invite, /const pagesBasePath = origin === "https:\/\/odorhenry002\.github\.io" \? "\/velora-intelligence-site" : ""/);
+  assert.match(invite, /new URL\(pagesBasePath \+ "\/customer-portal\.html", origin\)\.href/);
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
