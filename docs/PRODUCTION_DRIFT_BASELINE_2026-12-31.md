@@ -114,6 +114,8 @@ The 38 repository migration versions not present in the live ledger are:
 - The `velora-application-preparer-5m` cron job is inactive.
 - The `velora-email-auto-sender-5m` cron job is inactive.
 - The `velora-requeue-verified-application-preparation-5m` cron job is active.
+- The `velora-sector-opportunity-source-verifier-15m` cron job is active.
+- In the preceding 24-hour `cron.job_run_details` snapshot, the requeue job had 207 successful runs and 81 failures; the sector verifier had 218 successful runs and 70 failures. Both failure groups reported `job startup timeout`; each job also had a successful run after the recorded failures.
 - No production application preparation or external email sending was enabled by this audit.
 
 ### Opportunity verification
