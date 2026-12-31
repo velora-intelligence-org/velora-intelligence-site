@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
 const PROJECT_URL = "https://gecptrxvdjwdtlktmmry.supabase.co";
+const INTERNAL_ORIGIN = "https://velora-intelligence-site.vercel.app";
 const PUBLIC_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? (() => {
   try { const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return keys.default ?? ""; } catch { return ""; }
@@ -31,7 +32,7 @@ async function runImporter(item: typeof IMPORTERS[number], token: string, apiKey
   try {
     const response = await fetch(PROJECT_URL + "/functions/v1/" + item.slug, {
       method: "POST",
-      headers: { "Authorization": "Bearer " + token, "apikey": apiKey, "Origin": origin, "Content-Type": "application/json" },
+      headers: { "Authorization": "Bearer " + token, "apikey": apiKey, "Origin": INTERNAL_ORIGIN, "Content-Type": "application/json" },
       body: JSON.stringify({}),
       signal: AbortSignal.timeout(75000)
     });
