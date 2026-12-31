@@ -149,6 +149,8 @@ jobs:
         run: deno check --no-lock supabase/functions/velora-scheduled-grantsgov-discovery/index.ts supabase/functions/velora-scheduled-ted-discovery/index.ts supabase/functions/velora-scheduled-ustda-discovery/index.ts supabase/functions/velora-afdb-procurement-import/index.ts supabase/functions/velora-afdb-corporate-solicitations-import/index.ts supabase/functions/velora-grantsgov-detail-enrichment/index.ts supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-scheduled-worldbank-discovery/index.ts supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-scheduled-remote-work-discovery/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check production Edge Function sources
         run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts
+      - name: Type-check exact-origin CORS Edge Functions
+        run: deno check --no-lock supabase/functions/velora-send-client-invite/index.ts supabase/functions/velora-automation-approval/index.ts supabase/functions/velora-portfolio-draft/index.ts supabase/functions/store-admin-ops/index.ts supabase/functions/velora-link-existing-client/index.ts supabase/functions/velora-delivery-update/index.ts supabase/functions/funding-discovery/index.ts supabase/functions/freelance-discovery/index.ts supabase/functions/velora-submission-agent-queue/index.ts supabase/functions/store-digital-delivery/index.ts supabase/functions/velora-task-queue-control/index.ts supabase/functions/velora-supplier-candidate-promote/index.ts supabase/functions/velora-discovery-dispatcher/index.ts supabase/functions/velora-supplier-evidence-capture/index.ts supabase/functions/velora-application-preparer/index.ts supabase/functions/velora-browser-application-package/index.ts
       - name: Type-check trusted source-registry importer writers
         run: deno check --no-lock supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check Shopify OAuth callback
@@ -159,6 +161,8 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/shopify-oauth_test.ts supabase/functions/_shared/shopify-callback-handler_test.ts
       - name: Test Shopify workspace authorization isolation
         run: deno test --no-check supabase/functions/_shared/commerce-connection-start-auth_test.ts
+      - name: Test Velora production CORS origin allowlist
+        run: deno test --no-check supabase/functions/_shared/velora-cors.test.ts
       - name: Test fail-closed Shopify authorization audit writes
         run: deno test --no-check supabase/functions/_shared/commerce-connection-start-audit_test.ts
       - name: Validate HTML links, IDs, inline JavaScript and obvious secret literals
