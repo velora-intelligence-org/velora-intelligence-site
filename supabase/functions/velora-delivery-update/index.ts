@@ -8,6 +8,15 @@ const _secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPAB
 
 
 
+
+function httpsUrl(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const u = new URL(value.trim());
+    return u.protocol === "https:" ? u.toString() : null;
+  } catch { return null; }
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin") || "";
   const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
