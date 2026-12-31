@@ -130,7 +130,7 @@ document.getElementById('reset').addEventListener('click', async () => {
   showMessage(authStatus, 'Requesting password reset...');
   try {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: 'https://odorhenry002.github.io/velora-intelligence-site/auth.html'
+      redirectTo: new URL('auth.html', location.href).href
     });
     if (error) throw error;
     showMessage(authStatus, 'If an account exists for that address, Supabase will send a password-reset email.');
