@@ -29,6 +29,7 @@ Deno.serve(async(req:Request)=>{
   return reply({ok:true,sync:data,document_links_updated:docs},200,origin);
  }
  if(action==="claim"){
+  const {data:profile} = await db.from("application_profiles").select("full_name,email,phone,location").eq("user_id",who.user.id).maybeSingle();
   if(worker.length<8)return reply({error:"A stable worker_id is required"},400,origin);
   const {data:jobs,error}=await db.rpc("velora_claim_submission_tasks",{p_worker_id:worker,p_limit:1});
   if(error)return reply({error:error.message},error.code==="42501"?403:500,origin);
