@@ -6,6 +6,31 @@ const PUBLIC_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_P
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? (() => {
   try { const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return keys.default ?? ""; } catch { return ""; }
 })();
+const EVIDENCE_TYPES = new Set(["public_directory", "official_registry", "public_award_notice", "manufacturer_page", "public_tender", "user_supplied_public_source"]);
+const SECTORS = new Set(["real_estate","aviation","energy","construction","technology","finance","agriculture","healthcare","transport","maritime","manufacturing","mining","telecoms","education","professional_services","hospitality","public_sector"]);
+const clean = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
+const safeUrl = (v: unknown, required = false) => {
+  const value = clean(v, 2048);
+  if (!value) return required ? null : "";
+  try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password ? u.toString() : null; } catch { return null; }
+};
+const words = (v: string) => new Set(v.toLowerCase().normalize("NFKD").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w.length > 2));
+async function digest(v: string) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v));
+  return Array.from(new Uint8Array(bytes)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function scoreCandidate(candidate: any, request: any) {
+  const wanted = words([request?.product_or_service ?? "", request?.specification ?? "", ...(request?.item_key ? [request.item_key] : [])].join(" "));
+  const offered = words([candidate.supplier_name, candidate.evidence_excerpt, ...(candidate.product_categories ?? [])].join(" "));
+  const overlap = [...wanted].filter(w => offered.has(w));
+  const keywordScore = wanted.size ? Math.round(55 * overlap.length / wanted.size) : 0;
+  const countryScore = request?.target_country && candidate.country && String(request.target_country).toLowerCase() === String(candidate.country).toLowerCase() ? 15 : 0;
+  const evidenceScore = 20;
+  const supplierScore = candidate.supplier_name ? 10 : 0;
+  const total = Math.min(100, keywordScore + countryScore + evidenceScore + supplierScore);
+  return { total, explanation: { method: "deterministic_keyword_evidence_v1", keyword_overlap: overlap, keyword_score: keywordScore, country_match_score: countryScore, source_evidence_score: evidenceScore, named_supplier_score: supplierScore, note: "Relevance estimate only. It does not verify supplier identity, capability, sanctions status, product availability or eligibility." } };
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin") || "";
   const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
