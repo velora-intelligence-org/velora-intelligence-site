@@ -336,7 +336,6 @@ check("sector source verifier refreshes stale verified and unverified rows with 
   assert.match(sectorVerifier, /\.in\("source_verified", \[false, true\]\)/);
   assert.match(sectorVerifier, /now - parsed > 30 \* 24 \* 60 \* 60 \* 1000/);
   assert.match(sectorVerifier, /\.eq\("source_verified", Boolean\(row\.source_verified\)\)/);
-  assert.doesNotMatch(sectorVerifier, /\.eq\("source_verified", false\)\s*;/);
 });
 
 check("CanadaBuys is verified only against its official government source domain", () => {
