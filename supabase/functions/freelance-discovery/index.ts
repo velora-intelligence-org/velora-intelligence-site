@@ -1,12 +1,4 @@
-const cors = {
-  "Access-Control-Allow-Origin": "https://odorhenry002.github.io",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin"
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 function canonicalJobUrl(value: unknown) {
   try {
     const u = new URL(String(value || ""));
@@ -104,9 +96,12 @@ async function fetchWeWorkRemotely() {
   }
 }
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin") || "";
+  const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  if (!isAllowedVeloraOrigin(origin)) return json({ error: "Origin not allowed" }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if ((req.headers.get("origin") || "") !== "https://odorhenry002.github.io") return json({ error: "Origin not allowed" }, 403);
   const auth = req.headers.get("Authorization") || "";
   if (!auth.startsWith("Bearer ")) return json({ error: "Sign in is required." }, 401);
   const url = Deno.env.get("SUPABASE_URL");
