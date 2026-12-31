@@ -77,6 +77,16 @@ create table public.sector_source_registry (
   rate_limit_policy text
 );
 
+create table public.sector_source_runs (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  source_registry_id uuid,
+  started_at timestamptz,
+  created_at timestamptz not null default now(),
+  status text not null default 'running'
+);
+GRANT SELECT,INSERT ON public.sector_source_runs TO service_role;
+
 insert into auth.users(id) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
@@ -131,8 +141,322 @@ insert into public.sector_source_registry(
  'global',array['NG'],array['en'],60,'one-request-per-minute'
 );
 
+
+-- Additional production-shaped impact cohort: verified-not-open and legacy
+-- eligibility-only rows must be preserved in the snapshot and reset distinctly.
+insert into public.sector_opportunities(
+ id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ created_by,source_verified,current_status_verification,current_status_checked_at,
+ eligibility_status,eligible_countries,status
+) values
+ (
+ '55555555-5555-4555-8555-555555555555',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','job','Legacy closed listing','Legacy source',
+ 'https://example.org/closed','Timestamped closed status',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'verified_not_open',now(),
+ 'unknown',array[]::text[],'screening'
+ ),
+ (
+ '66666666-6666-4666-8666-666666666666',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','grant','Legacy eligibility-only listing','Legacy source',
+ 'https://example.org/eligibility-only','Eligibility flag without current-status evidence',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false,'unverified',null,
+ 'potential_match',array['NG'],'new'
+ );
+
+-- An enabled manual-only row with legacy trust metadata is part of the reset
+-- blast radius and must not be treated as an automatically ingestible source.
+insert into public.sector_source_registry(
+ id,organization_id,sector,source_name,source_type,source_url,access_mode,terms_url,
+ enabled,health_status,last_checked_at,last_success_at,last_error,created_by,
+ rights_status,permitted_fields,coverage_scope,country_codes,language_codes,
+ refresh_interval_minutes,rate_limit_policy
+) values (
+ '77777777-7777-4777-8777-777777777777',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','Legacy manual source','public_feed','https://example.org/manual-legacy',
+ 'manual','https://example.org/terms',true,'healthy',now(),now(),null,
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','permission_granted',array['title'],
+ 'global',array['NG'],array['en'],null,null
+);
+
+
+-- Negative controls: already-unverified/default rows should not be included in
+-- the reset cohort or have ordinary workflow/source metadata rewritten.
+insert into public.sector_opportunities(
+ id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ created_by,source_verified,current_status_verification,current_status_checked_at,
+ eligibility_status,eligible_countries,status
+) values (
+ '88888888-8888-4888-8888-888888888888',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','job','Already unverified control','Control source',
+ 'https://example.org/control','No trust assertions',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false,'unverified',null,
+ 'unassessed',array[]::text[],'new'
+);
+insert into public.sector_source_registry(
+ id,organization_id,sector,source_name,source_type,source_url,access_mode,enabled,
+ health_status,rights_status,permitted_fields,coverage_scope,country_codes,language_codes,
+ refresh_interval_minutes,rate_limit_policy
+) values (
+ '99999999-9999-4999-8999-999999999999',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','Already unreviewed control','public_feed',
+ 'https://example.org/control-feed','manual',false,'not_tested','unreviewed',
+ array[]::text[],'unspecified',array[]::text[],array[]::text[],null,null
+);
+
 \ir ../migrations/20261226200000_protect_opportunity_verification_and_source_rights.sql
 \ir ../migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql
+
+
+-- Negative controls remain outside the reset cohort and retain their defaults.
+do $reset_negative_controls$
+begin
+ if exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='88888888-8888-4888-8888-888888888888') then
+   raise exception 'FAIL: already-unverified opportunity was unnecessarily snapshotted';
+ end if;
+ if not exists(select 1 from public.sector_opportunities
+   where id='88888888-8888-4888-8888-888888888888'
+     and source_verified is false and current_status_verification='unverified'
+     and current_status_checked_at is null and eligibility_status='unassessed'
+     and cardinality(eligible_countries)=0 and status='new') then
+   raise exception 'FAIL: clean opportunity negative control changed during reset';
+ end if;
+ -- The migration intentionally snapshots the complete source registry,
+ -- including clean rows, so rollback/audit history remains comprehensive.
+ if not exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='99999999-9999-4999-8999-999999999999'
+     and enabled is false and access_mode='manual'
+     and rights_status='unreviewed' and health_status='not_tested'
+     and cardinality(permitted_fields)=0 and coverage_scope='unspecified'
+     and cardinality(country_codes)=0 and cardinality(language_codes)=0
+     and refresh_interval_minutes is null and rate_limit_policy is null) then
+   raise exception 'FAIL: clean source historical snapshot was not preserved accurately';
+ end if;
+ if not exists(select 1 from public.sector_source_registry
+   where id='99999999-9999-4999-8999-999999999999'
+     and enabled is false and access_mode='manual'
+     and rights_status='unreviewed' and health_status='not_tested'
+     and cardinality(permitted_fields)=0 and coverage_scope='unspecified'
+     and cardinality(country_codes)=0 and cardinality(language_codes)=0) then
+   raise exception 'FAIL: clean source negative control changed during reset';
+ end if;
+end $reset_negative_controls$;
+
+-- Quantified isolated impact assertions. This fixture deliberately contains
+-- three different opportunity reset reasons and one enabled manual source.
+do $reset_impact$
+begin
+ if (select count(*) from public.sector_opportunity_verification_legacy_snapshot) <> 3 then
+   raise exception 'FAIL: expected exactly three legacy opportunity rows in impact snapshot';
+ end if;
+ if not exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='55555555-5555-4555-8555-555555555555'
+     and current_status_verification='verified_not_open'
+     and current_status_checked_at is not null
+     and eligibility_status='unknown') then
+   raise exception 'FAIL: timestamped verified_not_open impact row was not preserved';
+ end if;
+ if not exists(select 1 from public.sector_opportunity_verification_legacy_snapshot
+   where opportunity_id='66666666-6666-4666-8666-666666666666'
+     and current_status_verification='unverified'
+     and current_status_checked_at is null
+     and eligibility_status='potential_match') then
+   raise exception 'FAIL: eligibility-only impact row was not preserved';
+ end if;
+ if exists(select 1 from public.sector_opportunities
+   where id in (
+     '55555555-5555-4555-8555-555555555555',
+     '66666666-6666-4666-8666-666666666666'
+   ) and (
+     source_verified is true
+     or current_status_verification <> 'unverified'
+     or current_status_checked_at is not null
+     or eligibility_status <> 'unassessed'
+     or cardinality(eligible_countries) <> 0
+   )) then
+   raise exception 'FAIL: impact cohort did not reset to fail-closed verification defaults';
+ end if;
+ if not exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='77777777-7777-4777-8777-777777777777'
+     and enabled is true and access_mode='manual'
+     and rights_status='permission_granted'
+     and permitted_fields=array['title']) then
+   raise exception 'FAIL: enabled manual source impact row was not preserved';
+ end if;
+ if not exists(select 1 from public.sector_source_registry
+   where id='77777777-7777-4777-8777-777777777777'
+     and enabled is false and access_mode='manual'
+     and rights_status='unreviewed'
+     and cardinality(permitted_fields)=0
+     and health_status='not_tested') then
+   raise exception 'FAIL: enabled manual source was not reset to unreviewed manual state';
+ end if;
+end $reset_impact$;
+
+\ir ../migrations/20261226230000_enforce_scheduled_source_rights_preflight.sql
+
+-- The preflight is exact-identity, read-only, and requires explicit permission.
+insert into public.sector_source_registry(
+ organization_id,sector,source_name,source_type,source_url,access_mode,enabled,
+ health_status,rights_status,permitted_fields,last_checked_at,last_success_at,refresh_interval_minutes,rate_limit_policy
+) values (
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Approved test feed','public_feed','https://example.org/approved-feed',
+ 'public_no_key',true,'healthy','open_data',array['title','source_url'],
+ now(),now(),60,'One request per hour; honour Retry-After.'
+),(
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Disabled test feed','public_feed','https://example.org/disabled-feed',
+ 'public_no_key',false,'healthy','open_data',array['title'],now(),now(),60,'One request per hour.'
+),(
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Manual test feed','public_feed','https://example.org/manual-feed',
+ 'manual',true,'healthy','open_data',array['title'],now(),now(),60,'One request per hour.'
+),(
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Empty-scope test feed','public_feed','https://example.org/empty-feed',
+ 'public_no_key',true,'healthy','open_data',array[]::text[],now(),now(),60,'One request per hour.'
+),(
+ '11111111-1111-4111-8111-111111111111','public_sector',
+ 'Stale health test feed','public_feed','https://example.org/stale-feed',
+ 'public_no_key',true,'healthy','open_data',array['title'],
+ now()-interval '8 days',now()-interval '8 days',60,'One request per hour.'
+);
+
+set role service_role;
+select set_config('request.jwt.claim.role','service_role',false);
+do $source_preflight$
+declare v_id uuid;
+begin
+  select public.velora_assert_source_ingestion_allowed(
+    '11111111-1111-4111-8111-111111111111',
+    'Approved test feed','https://example.org/approved-feed',
+    array['title','source_url']
+  ) into v_id;
+  if v_id is null then raise exception 'FAIL: approved source preflight returned no registry id'; end if;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Legacy trusted source','https://example.org/legacy-feed',
+      array['title']
+    );
+    raise exception 'FAIL: reset/unreviewed source passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Approved test feed','https://example.org/approved-feed',
+      array['title','deadline']
+    );
+    raise exception 'FAIL: source passed preflight for an unpermitted field';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Approved test feed','https://example.org/wrong-url',
+      array['title']
+    );
+    raise exception 'FAIL: mismatched source URL passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Stale health test feed','https://example.org/stale-feed',array['title']
+    );
+    raise exception 'FAIL: stale source health passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  insert into public.sector_source_runs(organization_id,source_registry_id,started_at)
+  select organization_id,id,now() from public.sector_source_registry
+  where source_name='Approved test feed';
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Approved test feed','https://example.org/approved-feed',array['title']
+    );
+    raise exception 'FAIL: source passed preflight inside its minimum refresh interval';
+  exception when insufficient_privilege then null;
+  end;
+
+  if not exists (
+    select 1 from public.sector_source_registry
+    where source_name='Approved test feed' and enabled is true
+      and rights_status='open_data' and health_status='healthy'
+      and permitted_fields=array['title','source_url']
+  ) then
+    raise exception 'FAIL: preflight modified source rights, activation, health, or scope';
+  end if;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Missing test feed','https://example.org/missing-feed',array['title']
+    );
+    raise exception 'FAIL: missing source row passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Disabled test feed','https://example.org/disabled-feed',array['title']
+    );
+    raise exception 'FAIL: disabled source passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Manual test feed','https://example.org/manual-feed',array['title']
+    );
+    raise exception 'FAIL: manual-only source passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Empty-scope test feed','https://example.org/empty-feed',array['title']
+    );
+    raise exception 'FAIL: empty-scope source passed preflight';
+  exception when insufficient_privilege then null;
+  end;
+end
+$source_preflight$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+do $source_preflight_denied$
+begin
+  begin
+    perform public.velora_assert_source_ingestion_allowed(
+      '11111111-1111-4111-8111-111111111111',
+      'Approved test feed','https://example.org/approved-feed',array['title']
+    );
+    raise exception 'FAIL: authenticated user executed service-only source preflight';
+  exception when insufficient_privilege then null;
+  end;
+end
+$source_preflight_denied$;
+reset role;
+
 
 do $legacy_snapshot$
 begin
@@ -163,7 +487,7 @@ begin
    and last_checked_at is null and last_success_at is null
    and coverage_scope='unspecified' and cardinality(country_codes)=0
    and cardinality(language_codes)=0 and refresh_interval_minutes is null
-   and rate_limit_policy is null and enabled is true) then
+   and rate_limit_policy is null and enabled is false) then
    raise exception 'FAIL: legacy source rights and health metadata were not reset safely';
  end if;
  begin
@@ -185,7 +509,7 @@ begin
    and last_checked_at is null and last_success_at is null
    and coverage_scope='unspecified' and cardinality(country_codes)=0
    and cardinality(language_codes)=0 and refresh_interval_minutes is null
-   and rate_limit_policy is null and enabled is true) then
+   and rate_limit_policy is null and enabled is false) then
    raise exception 'FAIL: legacy source rights and health metadata were not reset safely';
  end if;
 end $legacy_snapshot$;

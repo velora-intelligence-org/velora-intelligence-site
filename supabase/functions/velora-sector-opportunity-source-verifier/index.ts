@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const MAX_BYTES = 262144;
@@ -104,6 +105,10 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   let detail = "";
   let host = url?.hostname.toLowerCase() || null;
   let verified = false;
+  let sourceRegistryId = "";
+  let sourceRunId: string | null = null;
+  let sourceRunKey: string | null = null;
+  let closureSignals: string[] = [];
 
   const domains = approvedDomains(String(row.source_name || ""));
   if (!url || url.protocol !== "https:" || url.username || url.password) {
@@ -116,6 +121,49 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     outcome = "source_domain_not_approved";
     detail = "The URL host does not match the approved domain for this registered source; no network request was made.";
   } else {
+    try {
+      // The registry URL is the publisher's registered feed/API endpoint; each
+      // opportunity URL is a notice-specific page and must separately match the
+      // approved publisher domain above.
+      const { data: registryIdentity, error: registryIdentityError } = await row.db
+        .from("sector_source_registry").select("source_url,permitted_fields")
+        .eq("organization_id", ORG_ID)
+        .eq("source_name", String(row.source_name || ""))
+        .eq("enabled", true)
+        .maybeSingle();
+      if (registryIdentityError || !registryIdentity?.source_url) {
+        throw new Error("Exact source registry identity was not found.");
+      }
+      const registryFields = Array.isArray(registryIdentity.permitted_fields)
+        ? registryIdentity.permitted_fields as string[]
+        : [];
+      const verificationField = ["title", "notice_title", "notice-title", "tender"]
+        .find((field) => registryFields.includes(field));
+      if (!verificationField) {
+        throw new Error("Source registry does not permit a title-equivalent verification field.");
+      }
+      sourceRegistryId = await assertScheduledSourceAllowed(
+        row.db, ORG_ID, String(row.source_name || ""), String(registryIdentity.source_url),
+        [verificationField]
+      );
+      sourceRunKey = crypto.randomUUID();
+      const { data: sourceRun, error: sourceRunError } = await row.db.from("sector_source_runs").insert({
+        organization_id: ORG_ID, source_registry_id: sourceRegistryId,
+        source_name: String(row.source_name || ""), importer_key: "sector_opportunity_source_verifier",
+        trigger_type: "scheduled", status: "running", idempotency_key: sourceRunKey,
+        lease_token: sourceRunKey, heartbeat_at: checkedAt,
+        attempt_number: 1, started_at: checkedAt, created_by: null,
+        result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), request_type: "source_page_verification" }
+      }).select("id").single();
+      if (sourceRunError) throw sourceRunError;
+      sourceRunId = sourceRun.id;
+    } catch (error) {
+      return {
+        id: row.id, title: row.title, source_name: row.source_name,
+        outcome: "source_rights_preflight_denied", source_verified: false,
+        detail: error instanceof Error ? error.message.slice(0, 400) : "Source rights preflight denied."
+      };
+    }
     try {
       const response = await fetch(url.toString(), {
         method: "GET",
@@ -145,9 +193,16 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         const lowerText = text.toLocaleLowerCase();
         const lowerTitle = storedTitle.toLocaleLowerCase();
         const normalizedTitle = normalizeText(storedTitle);
+        const normalizedPage = normalizeText(text);
         titleMatch = storedTitle.length >= 8 &&
           (lowerText.includes(lowerTitle) ||
-           (normalizedTitle.length >= 12 && normalizeText(text).includes(normalizedTitle)));
+           (normalizedTitle.length >= 12 && normalizedPage.includes(normalizedTitle)));
+        closureSignals = [
+          "no longer accepting applications", "position has been filled",
+          "this position has been filled", "job is no longer available",
+          "applications are closed", "tender has been cancelled",
+          "procurement has been cancelled", "vacancy is closed"
+        ].filter(signal => normalizedPage.includes(normalizeText(signal)));
         if (titleMatch) {
           outcome = "reachable_title_match";
           detail = "Approved publisher URL is reachable and its bounded page content contains the stored title.";
@@ -172,29 +227,63 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   const verification = {
     checked_at: checkedAt,
     method: "approved_source_domain_http_title_match",
+    source_registry_id: sourceRegistryId,
     outcome,
     source_host: host,
     http_status: httpStatus,
     content_type: contentType || null,
     title_match: titleMatch,
+    closure_signals: closureSignals,
     detail,
     definition: VERIFICATION_DEFINITION
   };
-  const { error } = await row.db.from("sector_opportunities").update({
+  const opportunityPatch: Record<string, unknown> = {
     source_verified: verified,
     match_explanation: { ...prior, source_verification: verification },
     updated_at: checkedAt
-  }).eq("id", row.id).eq("organization_id", ORG_ID).eq("source_verified", false);
+  };
+  // Closure phrases plus an exact title match can mark not-open; reachability alone
+  // never establishes verified_open. Existing status decisions are preserved.
+  if (titleMatch && closureSignals.length > 0 &&
+      (row.current_status_verification === "unverified" || row.current_status_verification == null)) {
+    opportunityPatch.current_status_verification = "verified_not_open";
+    opportunityPatch.current_status_checked_at = checkedAt;
+  }
+  if (sourceRunId && sourceRunKey) {
+    const { data: heartbeatOk, error: heartbeatError } = await row.db.rpc("velora_heartbeat_source_run", {
+      p_run_id: sourceRunId, p_lease_token: sourceRunKey
+    });
+    if (heartbeatError || heartbeatOk !== true) {
+      return { id: row.id, title: row.title, source_name: row.source_name,
+        outcome: "source_run_lease_lost", source_verified: false,
+        detail: "The verifier lost ownership of its source-run record; no opportunity update was attempted." };
+    }
+  }
+  const { error } = await row.db.from("sector_opportunities").update(opportunityPatch)
+    .eq("id", row.id).eq("organization_id", ORG_ID).eq("source_verified", false);
+  let runUpdateError: unknown = null;
+  if (sourceRunId && sourceRunKey) {
+    const runStatus = error || httpStatus === null ? "failed" : (httpStatus === 200 || httpStatus === 206) ? "succeeded" : "partial";
+    const { data: finalized, error: runError } = await row.db.rpc("velora_finalize_source_run", {
+      p_run_id: sourceRunId, p_lease_token: sourceRunKey, p_status: runStatus,
+      p_fetched_count: 1, p_candidate_count: 1, p_inserted_count: 0, p_duplicate_count: 0,
+      p_rejected_count: 0, p_error_count: error || httpStatus === null ? 1 : 0,
+      p_error_summary: error?.message || (httpStatus === null ? detail.slice(0, 1000) : null),
+      p_next_retry_at: null,
+      p_result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals }
+    });
+    runUpdateError = runError || (finalized !== true ? new Error("Source verifier lost lease ownership before finalization.") : null);
+  }
 
   return {
     id: row.id,
     title: row.title,
     source_name: row.source_name,
-    outcome: error ? "database_update_failed" : outcome,
+    outcome: error ? "database_update_failed" : runUpdateError ? "source_run_persistence_failed" : outcome,
     http_status: httpStatus,
     title_match: titleMatch,
     source_verified: !error && verified,
-    detail: error?.message || detail
+    detail: error?.message || (runUpdateError instanceof Error ? runUpdateError.message : detail)
   };
 }
 
@@ -208,11 +297,12 @@ export default {
 
     const now = Date.now();
     const pending: any[] = [];
+    const selectedSourceNames = new Set<string>();
     let offset = 0;
     const pageSize = 250;
     while (pending.length < limit) {
       const { data: page, error: queryError } = await db.from("sector_opportunities")
-        .select("id,title,source_url,source_name,match_explanation,deadline_at,status")
+        .select("id,title,source_url,source_name,match_explanation,deadline_at,status,current_status_verification,current_status_checked_at")
         .eq("organization_id", ORG_ID)
         .eq("source_verified", false)
         .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action"])
@@ -229,8 +319,10 @@ export default {
         const checkedAt = row.match_explanation?.source_verification?.checked_at;
         const parsed = checkedAt ? Date.parse(String(checkedAt)) : Number.NaN;
         const stale = !Number.isFinite(parsed) || now - parsed > 30 * 24 * 60 * 60 * 1000;
-        if (stale) {
+        const sourceKey = String(row.source_name || "").trim().toLowerCase();
+        if (stale && sourceKey && !selectedSourceNames.has(sourceKey)) {
           pending.push(row);
+          selectedSourceNames.add(sourceKey);
           if (pending.length >= limit) break;
         }
       }
@@ -242,13 +334,13 @@ export default {
     let sourceVerified = 0;
     let updateErrors = 0;
     const results: Record<string, unknown>[] = [];
-    const concurrency = 3;
+    const concurrency = 1;
     const workers = Array.from({ length: concurrency }, async () => {
       while (cursor < pending.length) {
         const row = pending[cursor++];
         const result = await inspect({ ...row, db });
         if (result.source_verified === true) sourceVerified++;
-        if (result.outcome === "database_update_failed") updateErrors++;
+        if (result.outcome === "database_update_failed" || result.outcome === "source_run_persistence_failed") updateErrors++;
         results.push(result);
       }
     });

@@ -333,8 +333,15 @@ check("aggregate feed roots are deferred from per-listing source title verificat
 
 check("CanadaBuys is verified only against its official government source domain", () => {
   assert.ok(sectorVerifier.includes('"canadabuys": ["canadabuys.canada.ca"]'));
-  assert.match(sectorVerifier, /normalizeText\(text\)\.includes\(normalizedTitle\)/);
+  assert.match(sectorVerifier, /normalizedPage\.includes\(normalizedTitle\)/);
   assert.match(sectorVerifier, /titleMatch/);
+  assert.match(sectorVerifier, /assertScheduledSourceAllowed/);
+  assert.match(sectorVerifier, /sector_source_runs/);
+  assert.match(sectorVerifier, /const concurrency = 1/);
+  assert.match(sectorVerifier, /selectedSourceNames\.has\(sourceKey\)/);
+  assert.match(sectorVerifier, /closureSignals/);
+  assert.match(sectorVerifier, /current_status_verification = "verified_not_open"/);
+  assert.doesNotMatch(sectorVerifier, /current_status_verification = "verified_open"/);
 });
 
 const canadaBuysReconcile = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
