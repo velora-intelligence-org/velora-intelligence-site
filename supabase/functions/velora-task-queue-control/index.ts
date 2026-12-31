@@ -6,6 +6,11 @@ const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE
 const _secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY") || _secretKeys.default || "";
 
 
+
+const SECTORS = new Set(["real_estate","aviation","energy","construction","technology","finance","agriculture","healthcare","transport","maritime","manufacturing","mining","telecoms","education","professional_services","hospitality","public_sector"]);
+const TYPES = new Set(["research","opportunity_screen","application_draft","proposal_draft","software_build","code_review","website_build","cloud_task","cybersecurity_defensive","data_analysis","document_creation","quality_assurance","client_delivery","client_follow_up","reporting","price_comparison","deal_negotiation","supplier_sourcing","real_estate_analysis","aviation_analysis","logistics_planning","compliance_review","market_research","business_development","investment_screening","grant_screening","procurement_bid_screening","manufacturing_sourcing","maritime_sourcing","energy_project_screening"]);
+const FORCE_APPROVAL = new Set(["application_draft","proposal_draft","client_delivery","client_follow_up","deal_negotiation","business_development","investment_screening","grant_screening","procurement_bid_screening"]);
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin") || "";
   const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
