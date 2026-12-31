@@ -1,80 +1,19 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
 const PROJECT_URL = "https://gecptrxvdjwdtlktmmry.supabase.co";
 const PUBLIC_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? (() => {
   try { const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return keys.default ?? ""; } catch { return ""; }
 })();
-const ORIGIN = "https://odorhenry002.github.io";
-const IMPORTERS = [
-  { key: "ted", name: "TED Europe public procurement Search API", slug: "velora-ted-procurement-import" },
-  { key: "worldbank", name: "World Bank Group Procurement Notice dataset", slug: "velora-worldbank-procurement-import" },
-  { key: "ustda", name: "USTDA public trade leads feed", slug: "velora-public-feed-import" },
-  { key: "remote_jobs", name: "Velora remote-work public feeds", slug: "velora-freelance-opportunity-import" }
-] as const;
-const cors = { "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-
-function count(payload: any, keys: string[]): number {
-  for (const key of keys) { const value = Number(payload?.[key]); if (Number.isFinite(value) && value >= 0) return Math.floor(value); }
-  return 0;
-}
-
-async function runImporter(item: typeof IMPORTERS[number], token: string, apiKey: string, organizationId: string, userId: string, admin: any, attemptNumber: number) {
-  const idempotencyKey = crypto.randomUUID() + ":" + item.key + ":" + attemptNumber;
-  const startedAt = new Date().toISOString();
-  const { data: run, error: insertError } = await admin.from("sector_source_runs").insert({
-    organization_id: organizationId, source_name: item.name, importer_key: item.key,
-    trigger_type: attemptNumber > 1 ? "retry" : "manual", status: "running",
-    idempotency_key: idempotencyKey, attempt_number: attemptNumber, started_at: startedAt, created_by: userId
-  }).select("id").single();
-  if (insertError || !run?.id) return { importer: item.key, status: "not_started", error: insertError?.message ?? "Could not create run record." };
-
-  try {
-    const response = await fetch(PROJECT_URL + "/functions/v1/" + item.slug, {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + token, "apikey": apiKey, "Origin": ORIGIN, "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-      signal: AbortSignal.timeout(75000)
-    });
-    const raw = await response.text();
-    let payload: any;
-    try { payload = JSON.parse(raw); } catch { payload = { message: raw.slice(0, 1200) }; }
-    const failed = !response.ok || payload?.ok === false || Boolean(payload?.error);
-    const feedErrors = Array.isArray(payload?.feeds) ? payload.feeds.filter((f: any) => f?.error).length : 0;
-    const status = failed ? "failed" : feedErrors > 0 ? "partial" : "succeeded";
-    const fetched = count(payload, ["notices_returned", "records_returned", "records_examined", "feed_items_examined", "fetched", "records_fetched"]);
-    const candidates = count(payload, ["valid_records", "valid_records_found", "valid_recent_unique", "unique_fresh_nonrestricted", "records_examined"]);
-    const inserted = count(payload, ["new_records_saved", "newly_saved"]);
-    const duplicates = count(payload, ["duplicates_or_existing", "duplicates_or_existing_records", "duplicates_or_filtered", "existing_or_filtered"]);
-    const errorSummary = failed ? String(payload?.error ?? payload?.message ?? ("Importer returned HTTP " + response.status)).slice(0, 2000) : feedErrors ? feedErrors + " upstream feed(s) failed." : null;
-    const backoffMinutes = Math.min(360, 15 * Math.pow(2, Math.max(0, attemptNumber - 1)));
-    const { error: updateError } = await admin.from("sector_source_runs").update({
-      status, fetched_count: fetched, candidate_count: candidates, inserted_count: inserted,
-      duplicate_count: duplicates, rejected_count: Math.max(0, candidates - inserted - duplicates),
-      error_count: failed ? 1 : feedErrors, error_summary: errorSummary,
-      result_summary: { http_status: response.status, response: payload },
-      completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-      next_retry_at: failed || feedErrors ? new Date(Date.now() + backoffMinutes * 60000).toISOString() : null
-    }).eq("id", run.id);
-    if (updateError) return { importer: item.key, status, run_id: run.id, warning: "Run ledger update failed: " + updateError.message, response: payload };
-    return { importer: item.key, status, run_id: run.id, attempt: attemptNumber, fetched, candidates, inserted, duplicates, error: errorSummary, retry_after_minutes: failed || feedErrors ? backoffMinutes : null };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const backoffMinutes = Math.min(360, 15 * Math.pow(2, Math.max(0, attemptNumber - 1)));
-    await admin.from("sector_source_runs").update({
-      status: "failed", error_count: 1, error_summary: message.slice(0, 2000),
-      completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-      next_retry_at: new Date(Date.now() + backoffMinutes * 60000).toISOString()
-    }).eq("id", run.id);
-    return { importer: item.key, status: "failed", run_id: run.id, attempt: attemptNumber, error: message, retry_after_minutes: backoffMinutes };
-  }
-}
-
 Deno.serve(async (req) => {
+  const origin = req.headers.get("origin") || "";
+  const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  if (!isAllowedVeloraOrigin(origin)) return json({ error: "Origin not allowed" }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST required." }, 405);
-  if (req.headers.get("origin") !== ORIGIN) return json({ error: "Origin not allowed." }, 403);
+  
   if (!PUBLIC_KEY || !SERVICE_KEY) return json({ error: "Server-side Supabase credentials are not configured." }, 503);
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return json({ error: "A signed-in Velora session is required." }, 401);
