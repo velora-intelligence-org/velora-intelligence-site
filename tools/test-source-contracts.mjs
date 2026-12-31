@@ -459,5 +459,31 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
 });
 
+const vercelCorsFiles = [
+  "supabase/functions/velora-send-client-invite/index.ts",
+  "supabase/functions/velora-automation-approval/index.ts",
+  "supabase/functions/velora-portfolio-draft/index.ts",
+  "supabase/functions/store-admin-ops/index.ts",
+  "supabase/functions/velora-link-existing-client/index.ts",
+  "supabase/functions/velora-delivery-update/index.ts",
+  "supabase/functions/funding-discovery/index.ts",
+  "supabase/functions/freelance-discovery/index.ts",
+];
+const sharedCors = read("supabase/functions/_shared/velora-cors.ts");
+check("authenticated production Edge Functions use an exact Vercel/GitHub Pages/Netlify origin allowlist", () => {
+  assert.match(sharedCors, /https:\\/\\/velora-intelligence-site\\.vercel\\.app/);
+  assert.match(sharedCors, /isAllowedVeloraOrigin/);
+  assert.doesNotMatch(sharedCors, /Access-Control-Allow-Origin["']?\\s*:\\s*["']\\*["']/);
+  for (const path of vercelCorsFiles) {
+    const source = read(path);
+    assert.match(source, /isAllowedVeloraOrigin\\(origin\\)/, path + " must reject unknown origins");
+    assert.match(source, /veloraCorsHeaders\\(origin/, path + " must echo an allow-listed origin");
+    assert.doesNotMatch(source, /req\\.headers\\.get\\(["']origin["']\\)\\s*!==\\s*["']https:\\/\\/odorhenry002\\.github\\.io["']/);
+  }
+  const submissionQueue = read("supabase/functions/velora-submission-agent-queue/index.ts");
+  assert.match(submissionQueue, /https:\\/\\/velora-intelligence-site\\.vercel\\.app/);
+  assert.match(submissionQueue, /if\\(!allowedOrigins\\.has\\(origin\\)\\)/);
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
