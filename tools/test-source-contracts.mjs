@@ -461,8 +461,8 @@ check("scheduled application preparation checks a service-role-only profile gate
 
 const authPage = read("auth.html");
 check("password reset redirects to the current deployment origin", () => {
-  const resetStart = authPage.indexOf('document.getElementById("reset")');
-  const resetEnd = authPage.indexOf('document.getElementById("create-org")', resetStart);
+  const resetStart = authPage.indexOf("document.getElementById('reset')");
+  const resetEnd = authPage.indexOf("document.getElementById('create-org')", resetStart);
   assert.ok(resetStart >= 0 && resetEnd > resetStart, "password reset handler must exist");
   const resetHandler = authPage.slice(resetStart, resetEnd);
   assert.match(resetHandler, /redirectTo:\s*new URL\('auth\.html',\s*location\.href\)\.href/);
