@@ -40,7 +40,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: invitation, error: inviteReadError } = await admin
     .from("client_onboarding_invites")
-    .select("id, organization_id, client_id, contact_name, contact_email, status, expires_at")
+    .select("id, organization_id, client_id, contact_name, contact_email, status, expires_at, notes")
     .eq("id", inviteId)
     .maybeSingle();
   if (inviteReadError || !invitation) return reply(404, { error: "Invitation record was not found." });
