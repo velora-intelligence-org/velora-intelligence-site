@@ -146,10 +146,10 @@ check("Paystack connection test is owner-authenticated and read-only", () => {
 
 const legacyOpportunityVerifier = read("supabase/functions/velora-opportunity-source-verifier/index.ts");
 check("legacy Opportunity Desk verifier allows only exact production and legacy origins", () => {
-  assert.match(legacyOpportunityVerifier, /https:\\/\\/velora-intelligence-site\\.vercel\\.app/);
-  assert.match(legacyOpportunityVerifier, /https:\\/\\/odorhenry002\\.github\\.io/);
-  assert.match(legacyOpportunityVerifier, /ALLOWED_ORIGINS\\.has\\(req\\.headers\\.get\\("origin"\\) \\?\\? ""\\)/);
-  assert.match(legacyOpportunityVerifier, /corsHeaders\\(req\\)/);
+  assert.ok(legacyOpportunityVerifier.includes('"https://velora-intelligence-site.vercel.app"'));
+  assert.ok(legacyOpportunityVerifier.includes('"https://odorhenry002.github.io"'));
+  assert.ok(legacyOpportunityVerifier.includes("ALLOWED_ORIGINS.has(req.headers.get"));
+  assert.ok(legacyOpportunityVerifier.includes("corsHeaders(req)"));
   assert.doesNotMatch(legacyOpportunityVerifier, /Access-Control-Allow-Origin": "\\*"/);
 });
 
