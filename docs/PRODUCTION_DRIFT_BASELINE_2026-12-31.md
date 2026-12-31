@@ -102,7 +102,7 @@ The 38 repository migration versions not present in the live ledger are:
 20261231010000
 ```
 
-**Required action:** reconstruct a canonical migration history and map each live schema object/policy/function to its originating migration. Validate every unapplied migration against the live catalog and dependencies. The 150 ledger-only versions must be identified from the actual historical migration artifacts or reconstructed from schema history. Never replay the repository folder wholesale or infer that a missing ledger version means the SQL was never applied.
+**Required action:** reconstruct a canonical migration history and map each live schema object/policy/function to its originating migration. Validate every unapplied migration against the live catalog and dependencies. The 151 ledger-only versions must be identified from the actual historical migration artifacts or reconstructed from schema history. Never replay the repository folder wholesale or infer that a missing ledger version means the SQL was never applied.
 
 ## Live workflow snapshot
 
