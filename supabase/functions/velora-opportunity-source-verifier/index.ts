@@ -188,8 +188,7 @@ Deno.serve(async (req) => {
       if (eligibilityEvidence.length && (row.eligibility_status === "unknown" || row.eligibility_status == null)) {
         patch.eligibility_status = "evidence_found_unconfirmed";
         patch.eligibility_checked_at = checkedAt;
-        patch.eligibility_evidence = eligibilityEvidence.join("
-").slice(0, 4000);
+        patch.eligibility_evidence = eligibilityEvidence.join("\\n").slice(0, 4000);
       }
       const { error: updateError } = await admin.from("opportunities").update(patch)
         .eq("id", row.id).eq("organization_id", organizationId);
