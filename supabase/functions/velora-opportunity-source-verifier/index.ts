@@ -1,14 +1,20 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const ORIGIN = "https://odorhenry002.github.io";
-const cors = {
-  "Access-Control-Allow-Origin": ORIGIN,
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin"
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const ALLOWED_ORIGINS = new Set([
+  "https://velora-intelligence-site.vercel.app",
+  "https://odorhenry002.github.io"
+]);
+function corsHeaders(req: Request): HeadersInit {
+  const origin = req.headers.get("origin") ?? "";
+  return {
+    ...(ALLOWED_ORIGINS.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin"
+  };
+}
+const json = (req: Request, body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(req), "Content-Type": "application/json" } });
 
 function isPublicHttps(raw: string): URL | null {
   try {
@@ -24,8 +30,8 @@ function isPublicHttps(raw: string): URL | null {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "POST required." }, 405);
+  if (req.method === "OPTIONS") return ALLOWED_ORIGINS.has(req.headers.get("origin") ?? "")\n    ? new Response("ok", { headers: corsHeaders(req) })\n    : new Response("Origin not allowed.", { status: 403 });
+  if (req.method !== "POST") return json(req, { error: "POST required." }, 405);
   if (req.headers.get("origin") !== ORIGIN) return json({ error: "Origin not allowed." }, 403);
 
   const auth = req.headers.get("Authorization") ?? "";
