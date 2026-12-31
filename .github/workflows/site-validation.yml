@@ -109,6 +109,16 @@ jobs:
           createdb -h localhost -U postgres heartbeat_ownership_test
           psql -v ON_ERROR_STOP=1 -f tools/test-task-heartbeat-ownership.sql
 
+      - name: Test submission sync creator ownership and current membership at PostgreSQL runtime
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres submission_sync_membership_test
+          psql -h localhost -U postgres -d submission_sync_membership_test -v ON_ERROR_STOP=1 -f tools/test-submission-sync-membership.sql
+
   validate-source:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -161,6 +171,8 @@ jobs:
         run: node --test tools/test-opportunity-verification-write-guards.mjs
       - name: Test browser assistant permissions and submission safety
         run: node --test tools/test-browser-extension.mjs
+      - name: Test submission sync workspace membership isolation
+        run: node --test tools/test-submission-sync-membership.mjs
       - name: Test safe application message extraction
         run: node --test tools/test-application-package.mjs
       - name: Test global country-sector coverage seed
