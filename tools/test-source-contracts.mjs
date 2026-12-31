@@ -478,5 +478,15 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
 });
 
+const authPage = read("auth.html");
+check("password reset redirects to the current deployment origin", () => {
+  const resetStart = authPage.indexOf("document.getElementById('reset')");
+  const resetEnd = authPage.indexOf("document.getElementById('create-org')", resetStart);
+  assert.ok(resetStart >= 0 && resetEnd > resetStart, "password reset handler must exist");
+  const resetHandler = authPage.slice(resetStart, resetEnd);
+  assert.match(resetHandler, /redirectTo:\s*new URL\('auth\.html',\s*location\.href\)\.href/);
+  assert.doesNotMatch(resetHandler, /odorhenry002\.github\.io/);
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
