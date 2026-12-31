@@ -1,4 +1,101 @@
 import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
+
+function canonicalJobUrl(value: unknown) {
+  try {
+    const u = new URL(String(value || ""));
+    if (u.protocol !== "https:" || u.username || u.password) return "";
+    u.hash = "";
+    for (const key of [...u.searchParams.keys()]) {
+      if (/^utm_/i.test(key) || /^(fbclid|gclid|dclid|mc_cid|mc_eid|_ga)$/i.test(key)) u.searchParams.delete(key);
+    }
+    u.searchParams.sort();
+    if (u.pathname.length > 1) u.pathname = u.pathname.replace(/\/+$/, "");
+    return u.href;
+  } catch { return ""; }
+}
+function normalise(source: string, x: any) {
+  if (source === "Remote OK") return {
+    title: x.position, company: x.company, location: x.location || "Remote — verify eligible countries",
+    url: x.url || "", tags: Array.isArray(x.tags) ? x.tags.join(", ") : "", date: x.date || "", source
+  };
+  if (source === "Jobicy") return {
+    title: x.jobTitle, company: x.companyName, location: x.jobGeo || "Remote — verify eligible countries",
+    url: x.url || "", tags: [...(x.jobIndustry || []), ...(x.jobType || [])].join(", "), date: x.pubDate || "", source
+  };
+  if (source === "Himalayas") return {
+    title: x.title, company: x.companyName, location: Array.isArray(x.locationRestrictions) && x.locationRestrictions.length ? x.locationRestrictions.join(", ") : "Remote — verify eligible countries",
+    url: x.applicationLink || "", tags: [...(x.category || []), x.employmentType || "", ...(x.parentCategories || [])].filter(Boolean).join(", "),
+    date: x.pubDate || "", source, source_url: x.guid ? "https://himalayas.app/jobs/" + encodeURIComponent(String(x.guid)) : "https://himalayas.app/"
+  };
+  return {
+    title: x.title, company: x.company_name, location: x.location || "Remote — verify eligible countries",
+    url: x.url || "", tags: Array.isArray(x.tags) ? x.tags.join(", ") : "", date: x.created_at || "", source
+  };
+}
+async function fetchFeed(name: string, url: string, extract: (x: any) => any[]) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(url, { headers: { "Accept": "application/json", "User-Agent": "VeloraOpportunityDesk/1.0" }, signal: controller.signal });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const payload = await response.json();
+    return { source: name, jobs: extract(payload).map((x: any) => normalise(name, x)).filter((x: any) => x.title && canonicalJobUrl(x.url)) };
+  } catch (e) {
+    return { source: name, jobs: [], error: e instanceof Error ? e.message : String(e) };
+  } finally { clearTimeout(timeout); }
+}
+function decodeXml(value: string) {
+  return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_m, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+}
+function rssTag(item: string, name: string) {
+  const match = item.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">", "i"));
+  if (!match) return "";
+  return decodeXml(match[1].trim()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+async function fetchWeWorkRemotely() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch("https://weworkremotely.com/remote-jobs.rss", {
+      headers: { "Accept": "application/rss+xml, application/xml, text/xml", "User-Agent": "VeloraOpportunityDesk/1.0 (+https://odorhenry002.github.io/velora-intelligence-site/)" },
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const xml = await response.text();
+    const jobs = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => {
+      const item = match[1];
+      const rawTitle = rssTag(item, "title");
+      const split = rawTitle.match(/^(.+?):\s+(.+)$/);
+      const region = rssTag(item, "region");
+      const country = rssTag(item, "country");
+      const state = rssTag(item, "state");
+      const location = [region, country, state].filter(Boolean).join(", ") || "Remote — verify eligible countries";
+      const category = rssTag(item, "category");
+      const skills = rssTag(item, "skills");
+      const link = rssTag(item, "link");
+      return {
+        title: split ? split[2] : rawTitle,
+        company: split ? split[1] : "",
+        location,
+        url: link,
+        tags: [category, skills].filter(Boolean).join(", "),
+        date: rssTag(item, "pubDate"),
+        source: "We Work Remotely",
+        source_url: "https://weworkremotely.com"
+      };
+    }).filter((job: any) => job.title && /^https?:\/\//i.test(job.url));
+    return { source: "We Work Remotely", jobs };
+  } catch (e) {
+    return { source: "We Work Remotely", jobs: [], error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin") || "";
   const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
