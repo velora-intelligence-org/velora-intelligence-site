@@ -191,7 +191,7 @@ Deno.serve(async (req: Request) => {
       screeningAnswers,
       portalProvider: app.portal_provider || "generic",
       portalAdapterVersion: app.portal_adapter_version || "",
-      adapterVerified: app.adapter_verified === true,
+      adapterVerified: false,
       autoSubmitAllowed: false,
       routeMode: "fill_and_review",
       note: "Prepared content and tailored CV only. This package has not been submitted."
