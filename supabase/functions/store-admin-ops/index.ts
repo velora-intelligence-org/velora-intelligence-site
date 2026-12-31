@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
       }
       const {error:fulfilmentError}=await admin.from("store_order_fulfilments").upsert({
         order_id:order.id,user_id:order.user_id,
-        fulfilment_type:order.store_products?.product_type==="digital"?"digital":"service",
+        fulfilment_type:order.store_products?.[0]?.product_type==="digital"?"digital":"service",
         delivery_status:"not_started",
         delivery_summary:"Payment verified against Paystack. Awaiting fulfilment.",
         updated_at:new Date().toISOString()
