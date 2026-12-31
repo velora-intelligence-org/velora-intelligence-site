@@ -465,8 +465,8 @@ check("password reset redirects to the current deployment origin", () => {
   const resetEnd = authPage.indexOf('document.getElementById("create-org")', resetStart);
   assert.ok(resetStart >= 0 && resetEnd > resetStart, "password reset handler must exist");
   const resetHandler = authPage.slice(resetStart, resetEnd);
-  assert.match(resetHandler, /redirectTo:\\s*new URL\\('auth\\.html',\\s*location\\.href\\)\\.href/);
-  assert.doesNotMatch(resetHandler, /odorhenry002\\.github\\.io/);
+  assert.match(resetHandler, /redirectTo:\s*new URL\('auth\.html',\s*location\.href\)\.href/);
+  assert.doesNotMatch(resetHandler, /odorhenry002\.github\.io/);
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
