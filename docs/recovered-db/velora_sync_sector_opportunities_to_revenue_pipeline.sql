@@ -83,4 +83,4 @@ begin
   select count(*) into inserted_count from inserted;
   return jsonb_build_object('inserted',inserted_count,'batch_limit',100,'scope','non-employment sector opportunities');
 end;
-$function$;
+$function$
