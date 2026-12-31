@@ -258,3 +258,58 @@ A read-only content comparison was therefore performed for repository files whos
 **Interpretation:** this does not prove the 29 migrations were never applied. They may have been applied under different names, superseded, folded into other migrations, or omitted from the ledger for another reason. Likewise, a same-name but different SQL body is not proof of equivalence. The ledger's stored statements and current live schema/function/policy definitions must be reconciled before deciding what, if anything, needs a new migration.
 
 **Safety:** no migration was replayed, inserted into the ledger, edited in production, or applied to either Supabase project. Do not run `supabase db push` or bulk replay the repository migration folder as a shortcut.
+
+
+## Staging-only performance benchmark plan
+
+This plan is preparatory. The empty secondary Supabase project has not been authorized as staging, and no production DDL, query rewrite, scheduler change or worker activation is authorized by this document.
+
+### Preconditions
+
+1. Obtain an explicitly approved staging project and confirm its owner, region, Postgres major version, extensions and resource tier.
+2. Use a privacy-safe, representative snapshot or synthetic dataset that preserves realistic cardinalities, tenant distribution, status distributions, queue depth, null rates and duplicate rates. Do not copy secrets, personal applicant documents, access tokens or payment credentials.
+3. Capture exact SQL and function definitions, current indexes, constraints, RLS and grants from the approved staging baseline. Record the snapshot date and schema fingerprint.
+4. Run all variants in a transaction or disposable staging clone. Keep a rollback script and capture before/after schema fingerprints.
+5. Never run candidate DDL or performance experiments against production.
+
+### Workload A — opportunity source verifier
+
+Production observation: the current verifier selection plan showed a parallel sequential scan and sort over an estimated ~34k qualifying rows before the bounded batch. The source-verification probe index exists, but its leading columns and the observed predicate/order do not fully satisfy the selection. The current verifier also makes multiple database calls and an external publisher request per record; database timeouts have been observed.
+
+Benchmark:
+- Reproduce the exact deployed selection SQL and its parameter values.
+- Compare the existing plan with candidate indexes designed from the exact WHERE and ORDER BY clauses; do not create an index based only on the function name.
+- Test realistic batch sizes 1, 5, 10 and 25, with publisher fetches stubbed separately from database time.
+- Record planning/execution time, buffers, rows scanned/returned, lock waits, statement timeouts, p50/p95 latency, and freshness/coverage of records checked.
+- Verify tenant filters and the semantics of current-status fields remain unchanged.
+
+### Workload B — automation worker claim
+
+Production observation: the org-scoped claim plan scans and sorts the automation queue before `FOR UPDATE SKIP LOCKED`; the current claim index begins with status/priority/availability rather than the org filter used by the scoped overload.
+
+Benchmark:
+- Replay concurrent claims for 1, 5 and 20 workers across multiple organizations.
+- Compare existing indexes with candidate organization-first partial indexes derived from the exact claim predicate and ordering.
+- Measure p50/p95 claim latency, rows scanned, lock waits, duplicate claims, starvation by priority, retry correctness and fairness between organizations.
+- Confirm approval gates, task-family filtering, max attempts, availability and expired-lock handling are identical.
+
+### Workload C — opportunity-to-revenue synchronization
+
+Production observation over approximately 16.4 days of cumulative `pg_stat_statements`: 966 calls, ~14,530,552 ms total, ~15,042 ms mean for `velora_sync_sector_opportunities_to_revenue_pipeline()`. The current selection uses a fixed organization ID, filters status and URL, orders newest first, excludes job/freelance records, and anti-joins on the unique organization/dedupe key. The function is `SECURITY DEFINER` with an empty search path and a restricted EXECUTE ACL.
+
+Benchmark:
+- Preserve the current function owner, SECURITY DEFINER boundary, search_path, ACL, tenant scope and dedupe behavior in the first benchmark variant.
+- Capture the exact query plan and buffer profile; test candidate partial/composite indexes and a bounded incremental selection strategy only in staging.
+- Measure total runtime, rows considered, rows inserted, conflict count, duplicate prevention, WAL, index size and impact on concurrent source ingestion.
+- Do not alter the hard-coded tenant scope as an optimization. Tenant-scope redesign is a separate security/architecture decision.
+
+### Acceptance gates
+
+A candidate is eligible for a reviewed migration only if:
+- It materially improves p95 latency and scanned rows on a representative dataset, with repeated runs and variance reported.
+- It causes no change to result sets, tenant isolation, RLS, approval/handoff rules, receipt integrity, ordering semantics or deduplication.
+- It has bounded storage/write amplification and no unacceptable impact on ingestion.
+- The migration is additive, reversible where feasible, lock-aware and includes a rollback plan.
+- Independent security review and explicit production change authorization are complete.
+
+Attach raw `EXPLAIN (ANALYZE, BUFFERS, SETTINGS)` outputs, workload parameters, dataset fingerprint, index size, before/after metrics and reviewer disposition to the eventual implementation PR. No index is recommended for production until these tests are complete.
