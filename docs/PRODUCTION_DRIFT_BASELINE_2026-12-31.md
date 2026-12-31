@@ -161,3 +161,17 @@ The `verified_open` count is not equivalent to full global opportunity readiness
 5. Re-run read-only verification after each approved deployment; retain proof of exact function versions, migration versions, queue state and payment reconciliation.
 
 **Release decision:** not production-ready. This snapshot identifies real work remaining; it does not authorize or perform production changes.
+
+
+### Verifier query-shape review (source-level)
+
+The deployed/source v22 verifier does more work after the database query than the SQL plan alone shows:
+
+- It pages through the candidate set in 250-row offset windows until it has found up to 10 stale records, with a maximum of one selected record per source name.
+- Deadline expiry and the 30-day staleness test are evaluated in application code after each page has been fetched, rather than being fully expressed in the database predicate.
+- The source-verification predicate `source_verified IN (false,true)` admits both boolean values and is therefore non-selective. Removing it would clarify intent but would not by itself reduce the candidate scan.
+- The query sorts by `deadline_at ASC NULLS LAST, created_at ASC`; the existing organisation/current-status index does not match that ordering, and the query does not filter current-status state.
+
+This confirms that the most useful next verifier optimisation is likely a query/RPC redesign that applies deadline and stale-check eligibility in PostgreSQL and preserves the one-per-source fairness rule without repeated offset scans. Any JSONB expression/index or claim-RPC design must be benchmarked against a representative staging dataset, including null deadlines, malformed/missing timestamps, duplicate source names, concurrent importer updates and rows changing status during a claim. No index or function change is proposed as production-ready from this evidence alone.
+
+For the general task worker, the organisation-scoped claim overload filters by organisation, availability, attempts, task family, approval state and queued/expired-running lease state, then orders by priority and creation time before `FOR UPDATE SKIP LOCKED`. The current sequential scan/sort plan warrants separate staging comparisons of partial queued and expired-running indexes or a two-branch candidate query. Preserve the existing lease, approval and browser-submission exclusion semantics; do not replace the claim with an unlocked read/update sequence.
