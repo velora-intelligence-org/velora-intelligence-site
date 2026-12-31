@@ -305,7 +305,7 @@ export default {
     const pageSize = 250;
     while (pending.length < limit) {
       const { data: page, error: queryError } = await db.from("sector_opportunities")
-        .select("id,title,source_url,source_name,match_explanation,deadline_at,status,current_status_verification,current_status_checked_at")
+        .select("id,title,source_url,source_name,source_verified,match_explanation,deadline_at,status,current_status_verification,current_status_checked_at")
         .eq("organization_id", ORG_ID)
         .in("source_verified", [false, true])
         .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action"])
