@@ -221,3 +221,11 @@ The same read-only catalog inspection confirms the deployed revenue-sync functio
 
 - A second active Supabase project exists but has no migration ledger entries, Edge Functions, or user tables and is not labelled as Velora staging. It was not modified or assumed to be an approved staging target.
 - Production performance fixes therefore remain unbenchmarked in a confirmed staging environment. The current query plans and pg_stat_statements findings remain remediation targets, not production DDL authorization.
+
+
+### Queue and scheduler refresh — 2026-12-31 20:35 UTC
+
+- `application_preparation_jobs`: 2,107 queued, all still deferred more than 30 days; 252 ready. `job_applications`: 2,997 queued and 275 ready for review.
+- `sector_opportunities.current_status_verification`: 932 verified open, 79 verified not open, 67,723 unverified, and 1 legacy `verified` state. This is not evidence that the 67,723 unverified records are open or eligible.
+- `velora-application-preparer-5m` and `velora-email-auto-sender-5m` remain inactive. The requeue and sector source verifier schedules remain active at five-minute intervals despite the verifier job's “15m” name.
+- Do not activate preparation or email sending: the current fresh-open claim gate still needs verified, timestamped source state, and the external email policy remains fully disabled.
