@@ -5,10 +5,11 @@ import { extractApplicationMessage } from "./core.mjs";
 
 const allowedOrigins = new Set([
   "https://odorhenry002.github.io",
-  "https://velora-intelligence-site.netlify.app"
+  "https://velora-intelligence-site.netlify.app",
+  "https://velora-intelligence-site.vercel.app"
 ]);
 const cors = (origin: string) => ({
-  "Access-Control-Allow-Origin": allowedOrigins.has(origin) ? origin : "https://odorhenry002.github.io",
+  "Access-Control-Allow-Origin": allowedOrigins.has(origin) ? origin : "null",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
