@@ -56,6 +56,16 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: velora_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-outbound-email-claim-concurrency.sql
+      - name: Test provider access request migration syntax, constraints and RLS
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres provider_access_test
+          psql -h localhost -U postgres -d provider_access_test -v ON_ERROR_STOP=1 -f supabase/tests/provider_access_requests_migration_test.sql
+
       - name: Test opportunity verification and source-rights write guards
         env:
           PGHOST: localhost
