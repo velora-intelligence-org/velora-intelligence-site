@@ -54,6 +54,7 @@ const preparationGateMigration = read("supabase/migrations/20261224124000_applic
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const replyMonitor = read("supabase/functions/velora-email-reply-monitor/index.ts");
+const applicationPreparer = read("supabase/functions/velora-application-preparer/index.ts");
 
 check("one automatic Pages deployment workflow", () => {
   assert.match(deploy, /push:\s*\n\s*branches:\s*\[main\]/);
@@ -505,3 +506,12 @@ check("browser application package allows only the production Vercel/GitHub Page
 
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
+
+
+check("application preparer uses exact allowlisted origins and rejects missing or untrusted browser origins", () => {
+  assert.match(applicationPreparer, /isAllowedVeloraOrigin\(requestOrigin\)/);
+  assert.match(applicationPreparer, /veloraCorsHeaders\(requestOrigin\)/);
+  assert.match(applicationPreparer, /status: 403/);
+  assert.doesNotMatch(applicationPreparer, /Access-Control-Allow-Origin": "\*"/);
+  assert.doesNotMatch(applicationPreparer, /if \(requestOrigin && !allowedOrigins\.has\(requestOrigin\)\)/);
+});
