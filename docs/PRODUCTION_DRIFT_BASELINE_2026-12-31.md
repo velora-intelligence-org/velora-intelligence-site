@@ -116,6 +116,7 @@ The 38 repository migration versions not present in the live ledger are:
 - The `velora-requeue-verified-application-preparation-5m` cron job is active.
 - The `velora-sector-opportunity-source-verifier-15m` cron job is active.
 - In the preceding 24-hour `cron.job_run_details` snapshot, the requeue job had 207 successful runs and 81 failures; the sector verifier had 218 successful runs and 70 failures. Both failure groups reported `job startup timeout`; each job also had a successful run after the recorded failures.
+- A separate Supabase log query for 2026-12-30 14:00 UTC through 2026-12-31 14:00 UTC found 163 HTTP requests to verifier v22: 137 responses were 200 and 26 were 500. Mean request duration was about 25.4 seconds for 200 responses and 45.2 seconds for 500 responses; the slowest 500 response took about 97.8 seconds. The corresponding function log stream recorded 175 boot events and 175 shutdown events (173 with reason `EarlyDrop`, 2 with reason `WallClockTime`). These aggregate events are not proven to pair one-to-one with the HTTP response groups, and the log query did not expose the underlying exception; do not infer a root cause from these counts alone.
 - No production application preparation or external email sending was enabled by this audit.
 
 ### Opportunity verification
