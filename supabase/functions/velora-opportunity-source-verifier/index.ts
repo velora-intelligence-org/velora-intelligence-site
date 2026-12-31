@@ -32,30 +32,30 @@ function isPublicHttps(raw: string): URL | null {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return ALLOWED_ORIGINS.has(req.headers.get("origin") ?? "")\n    ? new Response("ok", { headers: corsHeaders(req) })\n    : new Response("Origin not allowed.", { status: 403 });
   if (req.method !== "POST") return json(req, { error: "POST required." }, 405);
-  if (req.headers.get("origin") !== ORIGIN) return json({ error: "Origin not allowed." }, 403);
+  if (!ALLOWED_ORIGINS.has(req.headers.get("origin") ?? "")) return json(req, { error: "Origin not allowed." }, 403);
 
   const auth = req.headers.get("Authorization") ?? "";
-  if (!auth.startsWith("Bearer ")) return json({ error: "A signed-in Velora session is required." }, 401);
+  if (!auth.startsWith("Bearer ")) return json(req, { error: "A signed-in Velora session is required." }, 401);
   const projectUrl = Deno.env.get("SUPABASE_URL") ?? "https://gecptrxvdjwdtlktmmry.supabase.co";
   const publicKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? (() => {
     try { return JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default ?? ""; } catch { return ""; }
   })();
-  if (!publicKey || !serviceKey) return json({ error: "Server-side Supabase credentials are not configured." }, 503);
+  if (!publicKey || !serviceKey) return json(req, { error: "Server-side Supabase credentials are not configured." }, 503);
 
   const userDb = createClient(projectUrl, publicKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: auth } }
   });
   const { data: userData, error: userError } = await userDb.auth.getUser(auth.slice(7));
-  if (userError || !userData.user) return json({ error: "Session could not be authenticated." }, 401);
+  if (userError || !userData.user) return json(req, { error: "Session could not be authenticated." }, 401);
 
   const admin = createClient(projectUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   try {
     const { data: memberships, error: memberError } = await userDb.from("organization_members")
       .select("organization_id,organizations(name)").eq("user_id", userData.user.id);
     if (memberError) throw memberError;
-    if (!memberships?.length) return json({ error: "No organisation membership found." }, 403);
+    if (!memberships?.length) return json(req, { error: "No organisation membership found." }, 403);
     const membership = memberships.find((m: any) => String(m.organizations?.name ?? "").trim() === "VELORA INTELLIGENCE") ?? memberships[0];
     const organizationId = membership.organization_id;
     const body = await req.json().catch(() => ({}));
@@ -189,11 +189,11 @@ Deno.serve(async (req) => {
         .eq("id", row.id).eq("organization_id", organizationId);
       results.push({ id: row.id, title: row.title, outcome: updateError ? "database_update_failed" : outcome, http_status: httpStatus, title_match: titleMatch, possible_closure_signals: statusSignals, deadline_evidence: deadlineEvidence, eligibility_evidence: eligibilityEvidence, inspected_text_chars: pageText.length, detail: updateError?.message ?? detail });
     }
-    return json({
+    return json(req, {
       ok: true, checked: results.length, organization_id: organizationId, results,
       limitation: "This worker checks original-URL reachability and extracts limited HTML text signals (up to 96 KiB). Title matches, closure phrases, deadline snippets and eligibility snippets are evidence clues only: dates are not normalized or validated, and it does not declare a listing active or closed, follow redirects, verify employer identity, or confirm eligibility/deadline."
     });
   } catch (error) {
-    return json({ error: error instanceof Error ? error.message : "Verification run failed." }, 500);
+    return json(req, { error: error instanceof Error ? error.message : "Verification run failed." }, 500);
   }
 });
