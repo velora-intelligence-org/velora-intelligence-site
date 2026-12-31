@@ -471,18 +471,18 @@ const vercelCorsFiles = [
 ];
 const sharedCors = read("supabase/functions/_shared/velora-cors.ts");
 check("authenticated production Edge Functions use an exact Vercel/GitHub Pages/Netlify origin allowlist", () => {
-  assert.match(sharedCors, /https:\\/\\/velora-intelligence-site\\.vercel\\.app/);
+  assert.match(sharedCors, /https:\/\/velora-intelligence-site\.vercel\.app/);
   assert.match(sharedCors, /isAllowedVeloraOrigin/);
-  assert.doesNotMatch(sharedCors, /Access-Control-Allow-Origin["']?\\s*:\\s*["']\\*["']/);
+  assert.doesNotMatch(sharedCors, /Access-Control-Allow-Origin["']?\s*:\s*["']\*["']/);
   for (const path of vercelCorsFiles) {
     const source = read(path);
-    assert.match(source, /isAllowedVeloraOrigin\\(origin\\)/, path + " must reject unknown origins");
-    assert.match(source, /veloraCorsHeaders\\(origin/, path + " must echo an allow-listed origin");
-    assert.doesNotMatch(source, /req\\.headers\\.get\\(["']origin["']\\)\\s*!==\\s*["']https:\\/\\/odorhenry002\\.github\\.io["']/);
+    assert.match(source, /isAllowedVeloraOrigin\(origin\)/, path + " must reject unknown origins");
+    assert.match(source, /veloraCorsHeaders\(origin/, path + " must echo an allow-listed origin");
+    assert.doesNotMatch(source, /req\.headers\.get\(["']origin["']\)\s*!==\s*["']https:\/\/odorhenry002\.github\.io["']/);
   }
   const submissionQueue = read("supabase/functions/velora-submission-agent-queue/index.ts");
-  assert.match(submissionQueue, /https:\\/\\/velora-intelligence-site\\.vercel\\.app/);
-  assert.match(submissionQueue, /if\\(!allowedOrigins\\.has\\(origin\\)\\)/);
+  assert.match(submissionQueue, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(submissionQueue, /if\(!allowedOrigins\.has\(origin\)\)/);
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
