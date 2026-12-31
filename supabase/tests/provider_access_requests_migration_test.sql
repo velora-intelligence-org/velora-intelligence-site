@@ -26,6 +26,8 @@ values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-11111111
 insert into public.organization_members(organization_id,user_id)
 values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','22222222-2222-4222-8222-222222222222');
 
+grant select on public.organizations, public.organization_members to authenticated;
+
 \ir ../migrations/20261222120000_velora_provider_access_requests.sql
 
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
