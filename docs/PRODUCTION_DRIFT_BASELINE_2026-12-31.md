@@ -53,13 +53,13 @@ Deployed-only functions:
 |---|---:|
 | Migration versions in live Supabase ledger | 154 |
 | SQL migration files in current repository | 41 |
-| Repository migration files absent from live ledger | 37 |
-| Repository migration versions matched in live ledger | 4 |
-| Live ledger versions without a same-version file in current repository | 150 |
+| Repository migration files absent from live ledger | 38 |
+| Repository migration versions matched in live ledger | 3 |
+| Live ledger versions without a same-version file in current repository | 151 |
 
 The live ledger's latest version is `20261225002058`. The repository contains migration files through `20261231010000`.
 
-The 37 repository migration versions not present in the live ledger are:
+The 38 repository migration versions not present in the live ledger are:
 
 ```text
 20261217133000
