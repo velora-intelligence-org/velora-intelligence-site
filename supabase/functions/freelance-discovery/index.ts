@@ -1,4 +1,5 @@
 import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
+const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
 function canonicalJobUrl(value: unknown) {
   try {
     const u = new URL(String(value || ""));
