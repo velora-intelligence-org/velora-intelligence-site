@@ -1,25 +1,15 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://odorhenry002.github.io",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
-};
-
-function reply(status: number, body: Record<string, unknown>) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin") || "";
+  const corsHeaders = veloraCorsHeaders(origin, "POST, OPTIONS");
+  const reply = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), {
+    status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+  if (!isAllowedVeloraOrigin(origin)) return reply(403, { error: "Origin not allowed" });
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return reply(405, { error: "Method not allowed" });
-  if (req.headers.get("origin") !== "https://odorhenry002.github.io") {
-    return reply(403, { error: "Origin not allowed" });
-  }
 
   const authHeader = req.headers.get("Authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
@@ -52,7 +42,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: invitation, error: inviteReadError } = await admin
     .from("client_onboarding_invites")
-    .select("id, organization_id, client_id, contact_name, contact_email, status, expires_at")
+    .select("id, organization_id, client_id, contact_name, contact_email, status, expires_at, notes")
     .eq("id", inviteId)
     .maybeSingle();
   if (inviteReadError || !invitation) return reply(404, { error: "Invitation record was not found." });
@@ -94,7 +84,8 @@ Deno.serve(async (req: Request) => {
     return reply(409, { error: "This invitation is already being processed or is no longer prepared. Refresh the invitation list before retrying." });
   }
 
-  const redirectTo = "https://odorhenry002.github.io/velora-intelligence-site/customer-portal.html";
+  const pagesBasePath = origin === "https://odorhenry002.github.io" ? "/velora-intelligence-site" : "";
+  const redirectTo = new URL(pagesBasePath + "/customer-portal.html", origin).href;
   const { data: invited, error: sendError } = await admin.auth.admin.inviteUserByEmail(
     invitation.contact_email,
     {

@@ -2,17 +2,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import fontkit from "npm:@pdf-lib/fontkit@1.1.1";
 import { extractApplicationMessage } from "./core.mjs";
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
-const allowedOrigins = new Set([
-  "https://odorhenry002.github.io",
-  "https://velora-intelligence-site.netlify.app"
-]);
 const cors = (origin: string) => ({
-  "Access-Control-Allow-Origin": allowedOrigins.has(origin) ? origin : "https://odorhenry002.github.io",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  ...veloraCorsHeaders(origin, "POST, OPTIONS"),
   "Content-Type": "application/json",
-  "Vary": "Origin"
 });
 const reply = (body: unknown, status = 200, origin = "") =>
   new Response(JSON.stringify(body), { status, headers: cors(origin) });
@@ -77,9 +71,9 @@ function toBase64(bytes: Uint8Array): string {
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin") || "";
+  if (!isAllowedVeloraOrigin(origin)) return reply({ error: "Origin not allowed" }, 403, origin);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return reply({ error: "POST required" }, 405, origin);
-  if (origin && !allowedOrigins.has(origin)) return reply({ error: "Origin not allowed" }, 403, origin);
 
   const url = env("SUPABASE_URL");
   const key = env("SUPABASE_ANON_KEY") || env("SUPABASE_PUBLISHABLE_KEY");
@@ -101,7 +95,7 @@ Deno.serve(async (req: Request) => {
   if (!uuid.test(organizationId) || !uuid.test(applicationId)) return reply({ error: "Valid workspace and application IDs are required." }, 400, origin);
 
   const { data: app, error: appError } = await db.from("job_applications")
-    .select("id,organization_id,created_by,role_title,organisation,country,source_url,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,supporting_document_ids,status,cv_document_id,tailored_cv_draft,cover_letter_draft,application_draft")
+    .select("id,organization_id,created_by,role_title,organisation,country,source_url,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,adapter_verified,supporting_document_ids,status,cv_document_id,tailored_cv_draft,cover_letter_draft,application_draft")
     .eq("id", applicationId).eq("organization_id", organizationId).maybeSingle();
   if (appError || !app) return reply({ error: "Application not found or access denied." }, 404, origin);
   if (app.created_by !== authData.user.id) return reply({ error: "Only the application owner can export this package." }, 403, origin);
