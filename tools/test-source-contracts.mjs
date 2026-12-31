@@ -331,6 +331,13 @@ check("aggregate feed roots are deferred from per-listing source title verificat
   assert.match(sectorVerifier, /Aggregate export\/list URLs remain in discovery/);
 });
 
+check("sector source verifier refreshes stale verified and unverified rows with compare-and-set", () => {
+  assert.match(sectorVerifier, /\.in\("source_verified", \[false, true\]\)/);
+  assert.match(sectorVerifier, /now - parsed > 30 \* 24 \* 60 \* 60 \* 1000/);
+  assert.match(sectorVerifier, /\.eq\("source_verified", Boolean\(row\.source_verified\)\)/);
+  assert.doesNotMatch(sectorVerifier, /\.eq\("source_verified", false\)\s*;/);
+});
+
 check("CanadaBuys is verified only against its official government source domain", () => {
   assert.ok(sectorVerifier.includes('"canadabuys": ["canadabuys.canada.ca"]'));
   assert.match(sectorVerifier, /normalizedPage\.includes\(normalizedTitle\)/);
