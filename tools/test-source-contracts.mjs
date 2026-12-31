@@ -150,7 +150,7 @@ check("legacy Opportunity Desk verifier allows only exact production and legacy 
   assert.ok(legacyOpportunityVerifier.includes('"https://odorhenry002.github.io"'));
   assert.ok(legacyOpportunityVerifier.includes("ALLOWED_ORIGINS.has(req.headers.get"));
   assert.ok(legacyOpportunityVerifier.includes("corsHeaders(req)"));
-  assert.doesNotMatch(legacyOpportunityVerifier, /Access-Control-Allow-Origin": "\\*"/);
+  assert.ok(!legacyOpportunityVerifier.includes('"Access-Control-Allow-Origin": "*"'));
 });
 
 check("Paystack initialization and verification allow the deployed origins", () => {
