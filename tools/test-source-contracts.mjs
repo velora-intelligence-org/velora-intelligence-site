@@ -468,6 +468,11 @@ const vercelCorsFiles = [
   "supabase/functions/velora-delivery-update/index.ts",
   "supabase/functions/funding-discovery/index.ts",
   "supabase/functions/freelance-discovery/index.ts",
+  "supabase/functions/store-digital-delivery/index.ts",
+  "supabase/functions/velora-task-queue-control/index.ts",
+  "supabase/functions/velora-supplier-candidate-promote/index.ts",
+  "supabase/functions/velora-discovery-dispatcher/index.ts",
+  "supabase/functions/velora-supplier-evidence-capture/index.ts",
 ];
 const sharedCors = read("supabase/functions/_shared/velora-cors.ts");
 check("authenticated production Edge Functions use an exact Vercel/GitHub Pages/Netlify origin allowlist", () => {
@@ -490,6 +495,12 @@ check("customer invitations return to the same canonical origin that initiated t
   assert.match(inviteFunction, /const pagesBasePath = origin === "https:\/\/odorhenry002\.github\.io" \? "\/velora-intelligence-site" : ""/);
   assert.match(inviteFunction, /new URL\(pagesBasePath \+ "\/customer-portal\.html", origin\)\.href/);
   assert.doesNotMatch(inviteFunction, /redirectTo = "https:\/\/odorhenry002\.github\.io\/velora-intelligence-site\/customer-portal\.html"/);
+});
+
+const browserPackageCors = read("supabase/functions/velora-browser-application-package/index.ts");
+check("browser application package allows only the production Vercel/GitHub Pages/Netlify origins", () => {
+  assert.match(browserPackageCors, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(browserPackageCors, /allowedOrigins\.has\(origin\) \? origin : "null"/);
 });
 
 console.log("Velora source contract checks passed: " + checks.length);
