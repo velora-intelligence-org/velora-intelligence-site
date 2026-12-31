@@ -193,3 +193,31 @@ The repository currently lacks a matching source-controlled definition for this 
 
 
 The same read-only catalog inspection confirms the deployed revenue-sync function is owned by `postgres`, has `SECURITY DEFINER` enabled, an empty `search_path`, and explicit EXECUTE grants only to `postgres` and `service_role` in its current ACL. The function has no matching source file found in the repository search. These are important privilege facts for reconstruction; do not broaden execution grants or change ownership as part of optimisation.
+
+
+## Release recheck update — 2026-12-31 20:33 UTC
+
+### Deployed source recovery
+
+- Retrieved and archived all 22 deployed-only Edge Function source snapshots under `docs/recovered-edge-functions/` in PR #271. They remain outside the deployable `supabase/functions/` tree; no production function was changed.
+- Retrieved the live PostgreSQL definition for `public.velora_sync_sector_opportunities_to_revenue_pipeline()` and corrected its archive in PR #270. A character-for-character comparison of the archived function text against current `pg_get_functiondef` now passes; its MD5 fingerprint remains `105935d5b86a61934164c3c579f20871`.
+- Independent security review remains outstanding for PR #268, #270, #271 and the existing Paystack trust-boundary PR #220. PR #220 is 274 commits behind current main and must not be merged wholesale.
+
+### Vercel deployment and route recheck
+
+- The latest READY production deployment is still based on main commit `f7ebe78f9415d193d3b07409e8c4afc3ec6af77f`, while the current repository main baseline is `2674f4b07e1d86e12d81640abbb7b2a2d59040f9`. Production therefore does not yet contain the current main commit.
+- Recent preview deployment records for PR work are CANCELED. The linked Vercel project is still constrained by the Hobby/Free daily build quota; no paid upgrade or quota bypass was attempted.
+- Read-only HTTP checks of the existing production `/`, `/auth.html`, `/store.html`, `/referral-revenue-engine.html` and `/application-command-centre.html` returned HTTP 200. This verifies static route availability only, not authenticated workflows or backend end-to-end behaviour.
+- Vercel's last-24-hour runtime-error query returned no runtime errors. This does not prove that payment, email, discovery or submission workflows are correct.
+
+### Payment and email recheck
+
+- Current live policy row remains `email_enabled=false`, `auto_send_enabled=false`, `auto_negotiate_enabled=false`, `max_auto_emails_per_day=0`, and `approval_required_for_external_messages=true`.
+- The 10 current store orders are all `pending`; none has `paid_at`. No verified receipt rows were returned from the revenue ledger.
+- Current source for `paystack-webhook` still contains a legacy `x-paystack-signature` fallback. The modern-signature-only isolation design is in PR #220, but that PR is 274 commits behind main and requires current-head independent review, production-equivalent staging, a genuine test-mode webhook delivery, and rollback validation. Do not enable or claim payment completion before those gates pass.
+- No payment, email, outreach, application submission, production migration, or Edge Function deployment was performed during this recheck.
+
+### Staging environment status
+
+- A second active Supabase project exists but has no migration ledger entries, Edge Functions, or user tables and is not labelled as Velora staging. It was not modified or assumed to be an approved staging target.
+- Production performance fixes therefore remain unbenchmarked in a confirmed staging environment. The current query plans and pg_stat_statements findings remain remediation targets, not production DDL authorization.
