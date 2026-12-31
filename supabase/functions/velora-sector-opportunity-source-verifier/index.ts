@@ -260,7 +260,10 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     }
   }
   const { error } = await row.db.from("sector_opportunities").update(opportunityPatch)
-    .eq("id", row.id).eq("organization_id", ORG_ID).eq("source_verified", false);
+    .eq("id", row.id).eq("organization_id", ORG_ID)
+    // Recheck both previously unverified and previously verified rows, but do not
+    // overwrite a concurrent verifier/importer decision made after this row was read.
+    .eq("source_verified", Boolean(row.source_verified));
   let runUpdateError: unknown = null;
   if (sourceRunId && sourceRunKey) {
     const runStatus = error || httpStatus === null ? "failed" : (httpStatus === 200 || httpStatus === 206) ? "succeeded" : "partial";
@@ -304,7 +307,7 @@ export default {
       const { data: page, error: queryError } = await db.from("sector_opportunities")
         .select("id,title,source_url,source_name,match_explanation,deadline_at,status,current_status_verification,current_status_checked_at")
         .eq("organization_id", ORG_ID)
-        .eq("source_verified", false)
+        .in("source_verified", [false, true])
         .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action"])
         .not("source_url", "is", null)
         .not("source_url", "in", `(${AGGREGATE_FEED_URLS.map(url => JSON.stringify(url)).join(",")})`)
