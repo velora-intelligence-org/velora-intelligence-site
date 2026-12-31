@@ -108,6 +108,15 @@ jobs:
         run: |
           createdb -h localhost -U postgres source_run_acl_test
           psql -v ON_ERROR_STOP=1 -f tools/test-source-run-recorder-acl.sql
+      - name: Test owner-only manual revenue RPC and receipt verification
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres manual_revenue_rpc_test
+          psql -h localhost -U postgres -d manual_revenue_rpc_test -v ON_ERROR_STOP=1 -f supabase/tests/manual_revenue_owner_rpc_test.sql
       - name: Test task heartbeat ownership guards
         env:
           PGHOST: localhost
@@ -147,7 +156,7 @@ jobs:
         run: node --check tools/validate-site.mjs
       - name: Type-check scheduled source-rights gated importers
         run: deno check --no-lock supabase/functions/velora-scheduled-grantsgov-discovery/index.ts supabase/functions/velora-scheduled-ted-discovery/index.ts supabase/functions/velora-scheduled-ustda-discovery/index.ts supabase/functions/velora-afdb-procurement-import/index.ts supabase/functions/velora-afdb-corporate-solicitations-import/index.ts supabase/functions/velora-grantsgov-detail-enrichment/index.ts supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-scheduled-worldbank-discovery/index.ts supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-scheduled-remote-work-discovery/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
-      - name: Type-check production Edge Function sources
+      - name: Type-check production Edge Function sources supabase/functions/velora-referral-revenue-engine/index.ts
         run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts
       - name: Type-check exact-origin CORS Edge Functions
         run: deno check --no-lock supabase/functions/velora-send-client-invite/index.ts supabase/functions/velora-automation-approval/index.ts supabase/functions/velora-portfolio-draft/index.ts supabase/functions/store-admin-ops/index.ts supabase/functions/velora-link-existing-client/index.ts supabase/functions/velora-delivery-update/index.ts supabase/functions/funding-discovery/index.ts supabase/functions/freelance-discovery/index.ts supabase/functions/velora-submission-agent-queue/index.ts supabase/functions/store-digital-delivery/index.ts supabase/functions/velora-task-queue-control/index.ts supabase/functions/velora-supplier-candidate-promote/index.ts supabase/functions/velora-discovery-dispatcher/index.ts supabase/functions/velora-supplier-evidence-capture/index.ts supabase/functions/velora-application-preparer/index.ts supabase/functions/velora-browser-application-package/index.ts
@@ -189,6 +198,8 @@ jobs:
         run: node --test tools/test-submission-sync-membership.mjs
       - name: Test safe application message extraction
         run: node --test tools/test-application-package.mjs
+      - name: Test referral revenue receipt trust boundary
+        run: node --test tools/test-referral-revenue-engine.mjs
       - name: Test global country-sector coverage seed
         run: node --test tools/test-global-coverage-migration.mjs
       - name: Test email automation pause guard
