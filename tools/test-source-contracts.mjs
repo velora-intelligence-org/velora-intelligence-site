@@ -144,6 +144,15 @@ check("Paystack connection test is owner-authenticated and read-only", () => {
   assert.match(supabaseConfig, /\[functions\.velora-paystack-health-check\]\s+verify_jwt = true/);
 });
 
+const legacyOpportunityVerifier = read("supabase/functions/velora-opportunity-source-verifier/index.ts");
+check("legacy Opportunity Desk verifier allows only exact production and legacy origins", () => {
+  assert.match(legacyOpportunityVerifier, /https:\\/\\/velora-intelligence-site\\.vercel\\.app/);
+  assert.match(legacyOpportunityVerifier, /https:\\/\\/odorhenry002\\.github\\.io/);
+  assert.match(legacyOpportunityVerifier, /ALLOWED_ORIGINS\\.has\\(req\\.headers\\.get\\("origin"\\) \\?\\? ""\\)/);
+  assert.match(legacyOpportunityVerifier, /corsHeaders\\(req\\)/);
+  assert.doesNotMatch(legacyOpportunityVerifier, /Access-Control-Allow-Origin": "\\*"/);
+});
+
 check("Paystack initialization and verification allow the deployed origins", () => {
   for (const source of [paystackInit, paystackVerify]) {
     assert.match(source, /allowedOrigins = new Set/);
