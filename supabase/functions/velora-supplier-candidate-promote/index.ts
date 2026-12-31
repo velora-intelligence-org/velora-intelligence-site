@@ -12,7 +12,6 @@ Deno.serve(async(req)=>{
   if (!isAllowedVeloraOrigin(origin)) return reply({ error: "Origin not allowed" }, 403);
  if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
  if(req.method!=="POST") return reply({error:"POST required."},405);
- if(req.headers.get("origin")!==ORIGIN) return reply({error:"Origin not allowed."},403);
  if(!PUBLIC_KEY||!SERVICE_KEY) return reply({error:"Server-side credentials are not configured."},503);
  const auth=req.headers.get("Authorization")??"";
  if(!auth.startsWith("Bearer ")) return reply({error:"Sign in to Velora first."},401);
