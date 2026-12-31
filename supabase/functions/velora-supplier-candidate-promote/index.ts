@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
-const URL = "https://gecptrxvdjwdtlktmmry.supabase.co";
+const PROJECT_URL = "https://gecptrxvdjwdtlktmmry.supabase.co";
 const PUBLIC_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? (() => { try { const x=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return x.default ?? ""; } catch { return ""; } })();
 const clean=(v:unknown,n=2000)=>typeof v==="string"?v.trim().slice(0,n):"";
@@ -16,13 +16,13 @@ Deno.serve(async(req)=>{
  if(!PUBLIC_KEY||!SERVICE_KEY) return reply({error:"Server-side credentials are not configured."},503);
  const auth=req.headers.get("Authorization")??"";
  if(!auth.startsWith("Bearer ")) return reply({error:"Sign in to Velora first."},401);
- const userDb=createClient(URL,PUBLIC_KEY,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:auth}}});
+ const userDb=createClient(PROJECT_URL,PUBLIC_KEY,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:auth}}});
  const {data:ud,error:ue}=await userDb.auth.getUser(auth.slice(7));
  if(ue||!ud.user) return reply({error:"Session invalid or expired."},401);
  let body:any={}; try{body=await req.json()}catch{return reply({error:"Invalid JSON."},400)}
  const id=clean(body.candidate_id,80);
  if(!/^[0-9a-f-]{36}$/i.test(id)) return reply({error:"A valid candidate ID is required."},400);
- const admin=createClient(URL,SERVICE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+ const admin=createClient(PROJECT_URL,SERVICE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
  try{
   const {data:members,error:me}=await userDb.from("organization_members").select("organization_id,role,organizations(name)").eq("user_id",ud.user.id);
   if(me) throw me;
