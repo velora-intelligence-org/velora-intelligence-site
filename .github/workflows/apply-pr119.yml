@@ -1,0 +1,24 @@
+name: Apply PR 119 Patch
+on:
+push:
+branches:
+- temp-handoff
+permissions:
+contents: write
+jobs:
+apply:
+runs-on: ubuntu-latest
+steps:
+- uses: actions/checkout@v4
+with:
+fetch-depth: 0
+- name: Apply PR 119 Follow-up
+run: |
+git config user.name "odorhenry002"
+git config user.email "odorhenry002@users.noreply.github.com"
+cp velora-source-run-accounting-followup.patch /tmp/pr119.patch
+git fetch origin pull/119/head:pr-119-followup
+git checkout pr-119-followup
+git am /tmp/pr119.patch
+node tools/test-scheduled-source-rights-preflight.mjs
+git push -f origin pr-119-followup
