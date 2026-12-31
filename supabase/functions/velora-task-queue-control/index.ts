@@ -1,28 +1,23 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 const _secretKeys = (() => { try { return JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}"); } catch { return {}; } })();
 const _publishableKeys = (() => { try { return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}"); } catch { return {}; } })();
 const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || _publishableKeys.default || "";
 const _secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY") || _secretKeys.default || "";
 
 
-const ORIGIN = "https://odorhenry002.github.io";
-const cors = {
-  "Access-Control-Allow-Origin": ORIGIN,
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
-};
-const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-
 const SECTORS = new Set(["real_estate","aviation","energy","construction","technology","finance","agriculture","healthcare","transport","maritime","manufacturing","mining","telecoms","education","professional_services","hospitality","public_sector"]);
 const TYPES = new Set(["research","opportunity_screen","application_draft","proposal_draft","software_build","code_review","website_build","cloud_task","cybersecurity_defensive","data_analysis","document_creation","quality_assurance","client_delivery","client_follow_up","reporting","price_comparison","deal_negotiation","supplier_sourcing","real_estate_analysis","aviation_analysis","logistics_planning","compliance_review","market_research","business_development","investment_screening","grant_screening","procurement_bid_screening","manufacturing_sourcing","maritime_sourcing","energy_project_screening"]);
 const FORCE_APPROVAL = new Set(["application_draft","proposal_draft","client_delivery","client_follow_up","deal_negotiation","business_development","investment_screening","grant_screening","procurement_bid_screening"]);
 
 Deno.serve(async (req) => {
+  const origin = req.headers.get("origin") || "";
+  const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
+  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  if (!isAllowedVeloraOrigin(origin)) return reply({ error: "Origin not allowed" }, 403);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "POST required." }, 405);
-  if (req.headers.get("origin") !== ORIGIN) return reply({ error: "Origin not allowed." }, 403);
   const url = Deno.env.get("SUPABASE_URL");
 
 
