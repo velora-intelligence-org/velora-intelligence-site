@@ -30,7 +30,12 @@ function isPublicHttps(raw: string): URL | null {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return ALLOWED_ORIGINS.has(req.headers.get("origin") ?? "")\n    ? new Response("ok", { headers: corsHeaders(req) })\n    : new Response("Origin not allowed.", { status: 403 });
+  if (req.method === "OPTIONS") {
+    if (!ALLOWED_ORIGINS.has(req.headers.get("origin") ?? "")) {
+      return new Response("Origin not allowed.", { status: 403 });
+    }
+    return new Response("ok", { headers: corsHeaders(req) });
+  }
   if (req.method !== "POST") return json(req, { error: "POST required." }, 405);
   if (!ALLOWED_ORIGINS.has(req.headers.get("origin") ?? "")) return json(req, { error: "Origin not allowed." }, 403);
 
