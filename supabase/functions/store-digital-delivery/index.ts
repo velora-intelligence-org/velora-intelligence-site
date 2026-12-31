@@ -12,9 +12,6 @@ Deno.serve(async (req: Request) => {
   if (!isAllowedVeloraOrigin(origin)) return json({ error: "Origin not allowed" }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if ((req.headers.get("origin") || "") !== "https://odorhenry002.github.io") {
-    return json({ error: "Origin not allowed." }, 403);
-  }
   const authorization = req.headers.get("Authorization") || "";
   if (!authorization.startsWith("Bearer ") || !PROJECT_URL || !ANON_KEY || !SERVICE_KEY) {
     return json({ error: "Sign in or function configuration unavailable." }, 401);
