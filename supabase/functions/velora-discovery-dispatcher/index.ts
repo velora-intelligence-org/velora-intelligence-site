@@ -18,7 +18,7 @@ function count(payload: any, keys: string[]): number {
   return 0;
 }
 
-async function runImporter(item: typeof IMPORTERS[number], token: string, apiKey: string, organizationId: string, userId: string, admin: any, attemptNumber: number) {
+async function runImporter(item: typeof IMPORTERS[number], token: string, apiKey: string, organizationId: string, userId: string, admin: any, attemptNumber: number, origin: string) {
   const idempotencyKey = crypto.randomUUID() + ":" + item.key + ":" + attemptNumber;
   const startedAt = new Date().toISOString();
   const { data: run, error: insertError } = await admin.from("sector_source_runs").insert({
@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
       if (!selected.length) return json({ ok: true, organization_id: organizationId, trigger: "manual_retry_check", importer_count: 0, results: [], note: "No failed or partial importer is currently due for retry. Retry is capped at five attempts per failure chain." });
     }
 
-    const results = await Promise.all(selected.map(x => runImporter(x.item, token, PUBLIC_KEY, organizationId, userData.user.id, admin, x.attempt)));
+    const results = await Promise.all(selected.map(x => runImporter(x.item, token, PUBLIC_KEY, organizationId, userData.user.id, admin, x.attempt, origin)));
     const succeeded = results.filter(r => r.status === "succeeded").length;
     const partial = results.filter(r => r.status === "partial").length;
     const failed = results.filter(r => r.status === "failed" || r.status === "not_started").length;
