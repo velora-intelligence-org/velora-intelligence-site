@@ -485,5 +485,12 @@ check("authenticated production Edge Functions use an exact Vercel/GitHub Pages/
   assert.match(submissionQueue, /if\(!allowedOrigins\.has\(origin\)\)/);
 });
 
+const inviteFunction = read("supabase/functions/velora-send-client-invite/index.ts");
+check("customer invitations return to the same canonical origin that initiated them", () => {
+  assert.match(inviteFunction, /const pagesBasePath = origin === "https:\\/\\/odorhenry002\\.github\\.io" \? "\\/velora-intelligence-site" : ""/);
+  assert.match(inviteFunction, /new URL\(pagesBasePath \+ "\\/customer-portal\\.html", origin\)\.href/);
+  assert.doesNotMatch(inviteFunction, /redirectTo = "https:\\/\\/odorhenry002\\.github\\.io\\/velora-intelligence-site\\/customer-portal\\.html"/);
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
