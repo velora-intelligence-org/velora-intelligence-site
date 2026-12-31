@@ -31,7 +31,7 @@ async function runImporter(item: typeof IMPORTERS[number], token: string, apiKey
   try {
     const response = await fetch(PROJECT_URL + "/functions/v1/" + item.slug, {
       method: "POST",
-      headers: { "Authorization": "Bearer " + token, "apikey": apiKey, "Origin": ORIGIN, "Content-Type": "application/json" },
+      headers: { "Authorization": "Bearer " + token, "apikey": apiKey, "Origin": origin, "Content-Type": "application/json" },
       body: JSON.stringify({}),
       signal: AbortSignal.timeout(75000)
     });
