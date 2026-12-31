@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
       }
       const candidate = { supplier_name: supplierName, evidence_excerpt: excerpt, product_categories: categories, country };
       const scored = scoreCandidate(candidate, sourcingRequest);
-      scored.explanation.sector = sector;
+      (scored.explanation as Record<string, unknown>).sector = sector;
       const normalizedUrl = sourceUrl.toLowerCase().replace(/\/$/, "");
       const duplicateKey = await digest([supplierName.toLowerCase(), normalizedUrl].join("|"));
       const row = {
