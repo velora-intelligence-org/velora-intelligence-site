@@ -45,6 +45,18 @@ The currently deployed `paystack-webhook` and `paystack-verify` writers instead 
 
 Consequently, even if the write-permission mismatch were solved independently, the current receipt-read predicate would exclude receipts written by these deployed functions. The read migration is also not applied in production.
 
+
+### 4. The existing ledger trigger independently rejects the deployed service-role writer
+
+A fresh read-only inspection of production found the following trigger on `public.global_revenue_ledger`:
+
+- `guard_global_revenue_verification()` runs before INSERT and UPDATE.
+- When a new row has `status = 'verified'`, the trigger calls `private.is_org_member(organization_id, ARRAY['owner','admin'])` and raises an exception unless that check succeeds.
+- The production definition of `private.is_org_member(uuid,text[])` checks membership using `organization_members.user_id = auth.uid()`. It is a SECURITY DEFINER function, but the membership test still depends on the caller's user JWT identity.
+- The deployed Paystack writers use a service-role Supabase client rather than an owner/admin user JWT. A service-role request has no workspace member identity for `auth.uid()`, so the verified-row trigger guard is an additional independent incompatibility with the current direct-upsert path.
+
+This finding is based on the live trigger/function definitions and the deployed caller construction. No write was attempted. Do not weaken or remove the trigger, add service-role membership exceptions, or grant broader privileges as a workaround. The provider writer boundary must be deliberately designed and tested so only the isolated verifier can make the narrowly validated transition while normal owner/admin verification remains intact.
+
 ## Required remediation before any production migration or deployment
 
 1. Define one canonical, versioned Paystack verification evidence contract shared by webhook and user-initiated verification. Distinguish webhook-signature validation from server-to-server transaction verification; do not label one as the other.
