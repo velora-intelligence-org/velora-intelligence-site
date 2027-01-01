@@ -14,7 +14,7 @@ function officialNoticeUrl(raw:string):string|null {
   if(!raw)return null;
   try {
     const url=new URL(raw);
-    if(url.protocol!=="https:"||url.hostname.toLowerCase()!=="canadabuys.canada.ca"||url.username||url.password)return null;
+    if(url.protocol!=="https:"||url.hostname.toLowerCase()!=="canadabuys.canada.ca"||(url.port&&url.port!=="443")||url.pathname==="/"||url.username||url.password)return null;
     return url.toString();
   } catch { return null; }
 }

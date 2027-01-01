@@ -54,7 +54,7 @@ BEGIN
       END,
       deadline_at = COALESCE(incoming.deadline_at, so.deadline_at),
       canada_buys_notice_url = CASE
-        WHEN incoming.notice_url ~* '^https://canadabuys[.]canada[.]ca(/|$)' THEN incoming.notice_url
+        WHEN incoming.notice_url ~* '^https://canadabuys[.]canada[.]ca/[^?#]+' THEN incoming.notice_url
         ELSE NULL
       END,
       match_explanation = COALESCE(so.match_explanation, '{}'::jsonb)

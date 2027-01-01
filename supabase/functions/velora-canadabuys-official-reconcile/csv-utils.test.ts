@@ -53,7 +53,7 @@ Deno.test("missing or malformed closing date and unknown status remain unverifie
 });
 
 Deno.test("rejects deceptive, credential-bearing and non-HTTPS CanadaBuys notice URLs",()=>{
- const urls=["http://canadabuys.canada.ca/notice","https://canadabuys.canada.ca.evil.example/notice","https://evil.example@canadabuys.canada.ca/notice","https://canadabuys.canada.ca@evil.example/notice","https://evil.example/notice"];
+ const urls=["http://canadabuys.canada.ca/notice","https://canadabuys.canada.ca.evil.example/notice","https://evil.example@canadabuys.canada.ca/notice","https://canadabuys.canada.ca@evil.example/notice","https://evil.example/notice","https://canadabuys.canada.ca:444/notice","https://canadabuys.canada.ca/"];
  for(const url of urls){
   const csv=['"title","referenceNumber","tenderStatus","noticeURL"','"Notice","REF-1","Open","'+url+'"'].join("\n");
   assertEquals(parseCanadaBuysCsv(csv).records[0].url,null,url);
