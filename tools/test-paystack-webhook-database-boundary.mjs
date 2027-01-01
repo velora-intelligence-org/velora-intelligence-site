@@ -147,7 +147,7 @@ test("other Paystack API verification paths cannot bypass signed webhook reconci
   assert.match(apiVerify, /pending_signed_webhook/);
   assert.match(apiVerify, /https:\/\/velora-intelligence-site\.vercel\.app/);
   assert.match(apiVerify, /allowedOrigins = new Set/);
-  assert.doesNotMatch(apiVerify, /Access-Control-Allow-Origin[\"']?\\s*:\\s*[\"']\\*[\"']/);
+  assert.doesNotMatch(apiVerify, /Access-Control-Allow-Origin.*\\*/);
   assert.match(apiVerify, /provider_verified: true/);
   assert.match(digitalDelivery, /database-verified signed Paystack receipt/);
   assert.doesNotMatch(apiVerify, /\.from\("store_orders"\)\s*\.update\(\{[\s\S]{0,100}status:\s*"paid"/);
