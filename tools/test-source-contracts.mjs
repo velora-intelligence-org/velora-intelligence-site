@@ -402,11 +402,11 @@ const canadaBuysReconcile = read("supabase/functions/velora-canadabuys-official-
 const canadaBuysConnector = read("supabase/functions/velora-canadabuys-csv-connector/index.ts");
 const canadaBuysRightsUtils = read("supabase/functions/velora-canadabuys-csv-connector/csv-utils.ts");
 check("CanadaBuys legacy reconciler is blocked and the replacement gates its single fetch on source rights", () => {
-  assert.doesNotMatch(canadaBuysReconcile, /\\bfetch\\s*\\(/);
+  assert.doesNotMatch(canadaBuysReconcile, /\bfetch\s*\(/);
   assert.match(canadaBuysReconcile, /blocked_legacy_endpoint/);
   assert.match(canadaBuysReconcile, /external_fetch_performed:false/);
-  assert.match(canadaBuysConnector, /assertSourceRightsAndClaim\\(db\\)/);
-  assert.match(canadaBuysConnector, /evaluateCanadaBuysSourceRights\\(intake,registry,CSV_URL\\)/);
+  assert.match(canadaBuysConnector, /assertSourceRightsAndClaim\(db\)/);
+  assert.match(canadaBuysConnector, /evaluateCanadaBuysSourceRights\(intake,registry,CSV_URL\)/);
   assert.ok(canadaBuysConnector.indexOf("assertSourceRightsAndClaim(db)") < canadaBuysConnector.indexOf("fetchDataset()"));
   assert.match(canadaBuysRightsUtils, /CANADABUYS_REQUIRED_ACTIONS/);
   assert.match(canadaBuysRightsUtils, /CANADABUYS_REQUIRED_FIELDS/);
