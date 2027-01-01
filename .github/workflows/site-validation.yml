@@ -229,7 +229,7 @@ jobs:
           PGDATABASE: canadabuys_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-canadabuys-deadline-preservation.sql
 
-      - name: Test fail-closed pause of legacy CanadaBuys scheduled importer
+      - name: Test fail-closed pause of legacy scheduled importers
         env:
           PGHOST: localhost
           PGPORT: 5432
@@ -237,7 +237,7 @@ jobs:
           PGPASSWORD: postgres
         run: |
           createdb -h localhost -U postgres canadabuys_pause_test
-          psql -h localhost -U postgres -d canadabuys_pause_test -v ON_ERROR_STOP=1 -f supabase/tests/canadabuys_pause_legacy_scheduler_test.sql
+          psql -h localhost -U postgres -d canadabuys_pause_test -v ON_ERROR_STOP=1 -f supabase/tests/legacy_scheduled_importers_pause_test.sql
 
       - name: Test CanadaBuys claim lease recovery migration
         env:
