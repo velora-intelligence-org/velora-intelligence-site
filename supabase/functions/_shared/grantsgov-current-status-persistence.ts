@@ -50,6 +50,7 @@ export function buildGrantsGovCurrentStatusPatch(
   const status = result?.verification ?? "unverified";
   const conclusive = status === "verified_open" || status === "verified_not_open";
   const reason = result?.reason ?? (verification.ok ? "Status evidence was inconclusive." : verification.reason);
+  const verifiedAt = result?.checkedAt ?? attemptedAt;
 
   const evidence = {
     provider: "Grants.gov",
@@ -57,7 +58,7 @@ export function buildGrantsGovCurrentStatusPatch(
     method: "official_fetchOpportunity_and_search2_exact_identity",
     outcome: status,
     last_attempt_at: attemptedAt,
-    verified_at: conclusive ? attemptedAt : null,
+    verified_at: conclusive ? verifiedAt : null,
     source_record_id: String(row.source_record_id ?? ""),
     opportunity_number: result?.identity.opportunityNumber ?? null,
     matched_title: result?.identity.title ?? null,
@@ -80,7 +81,7 @@ export function buildGrantsGovCurrentStatusPatch(
     current_status_verification: status,
     // This timestamp means conclusive status evidence, not merely an API attempt.
     // Failed/inconclusive attempts stay blocked and are retried after backoff.
-    current_status_checked_at: conclusive ? attemptedAt : row.current_status_checked_at,
+    current_status_checked_at: conclusive ? verifiedAt : row.current_status_checked_at,
     match_explanation: {
       ...prior,
       grantsgov_current_status_verification: evidence,
