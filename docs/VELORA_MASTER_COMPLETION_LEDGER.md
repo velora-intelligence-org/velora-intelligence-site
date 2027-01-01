@@ -31,6 +31,7 @@ This ledger is intentionally conservative. “Implemented on main” means sourc
 ## Cross-cutting test and release evidence
 
 - Current-main commit: `2a8a196f050d570c2845a12c1d1d15308c0ab566`.
+- PR #286 portal implementation head: `f3189baec9246caeb6286ce40ab90aea02f6e17a`.
 - Completion branch/PR: `remaining-work-main-2027-01-01`, PR #286; initial regression commit `60b9c9cd3193112f9c67799931a911a9b52126a7`.
 - Current-main source validation: run `53072546796`, success.
 - Current-main Pages deployment: run `53072546871`, success.
