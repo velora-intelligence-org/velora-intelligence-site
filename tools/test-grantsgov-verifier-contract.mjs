@@ -9,6 +9,8 @@ test("Grants.gov endpoint checks the exact registry permission before any publis
   assert.match(source, /permission\?\.enabled !== true/);
   assert.match(source, /permission\?\.rights_status !== "open_data"/);
   assert.match(source, /permission\?\.health_status !== "healthy"/);
+  assert.match(source, /permission\?\.access_mode !== "public_no_key"/);
+  assert.match(source, /requiredFields\.some\(field => !permittedFields\.includes\(field\)\)/);
   assert.ok(source.indexOf("sector_source_registry") < source.indexOf("const verification = await verifyOneGrantsGovSourceRecord"));
 });
 
