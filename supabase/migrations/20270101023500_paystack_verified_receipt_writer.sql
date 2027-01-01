@@ -39,6 +39,7 @@ AS $function$
 DECLARE
   v_order public.store_orders%rowtype;
   v_org uuid;
+  v_org_count integer;
   v_amount numeric;
   v_receipt text;
   v_url text;
@@ -83,17 +84,19 @@ BEGIN
     RAISE EXCEPTION 'Paystack reference does not match the exact store order.' USING ERRCODE='22023';
   END IF;
   IF v_order.status <> 'paid'
+     OR v_order.paid_at IS NULL
+     OR v_order.paid_at <> p_paid_at
      OR v_order.amount_kobo <> p_amount_kobo
      OR v_order.currency_code <> p_currency THEN
     RAISE EXCEPTION 'Paystack transaction does not match the exact paid order.' USING ERRCODE='22023';
   END IF;
 
-  SELECT o.id INTO v_org
+  SELECT count(*), (array_agg(o.id ORDER BY o.id))[1]
+  INTO v_org_count, v_org
   FROM public.organizations o
-  WHERE o.owner_id=v_order.user_id
-  LIMIT 1;
-  IF v_org is null THEN
-    RAISE EXCEPTION 'Verified payment has no exact workspace owner.' USING ERRCODE='22023';
+  WHERE o.owner_id=v_order.user_id;
+  IF v_org_count <> 1 OR v_org is null THEN
+    RAISE EXCEPTION 'Verified payment does not resolve to exactly one workspace owner; explicit order-to-organization binding is required.' USING ERRCODE='22023';
   END IF;
 
   v_amount := p_amount_kobo::numeric / 100::numeric;
@@ -127,6 +130,11 @@ BEGIN
     updated_at=now()
   WHERE global_revenue_ledger.payment_reference=excluded.payment_reference
     AND global_revenue_ledger.status='verified'
+    AND global_revenue_ledger.amount=excluded.amount
+    AND global_revenue_ledger.currency_code=excluded.currency_code
+    AND pg_input_is_valid(global_revenue_ledger.evidence_notes,'jsonb')
+    AND global_revenue_ledger.evidence_notes::jsonb->>'transaction_id'
+        = excluded.evidence_notes::jsonb->>'transaction_id'
   RETURNING jsonb_build_object(
     'id',id,'store_order_id',store_order_id,'payment_reference',payment_reference,
     'status',status,'verified_at',verified_at
