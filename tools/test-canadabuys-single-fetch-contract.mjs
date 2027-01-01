@@ -20,7 +20,7 @@ test("CanadaBuys connector performs one bounded official fetch only after both r
   assert.match(connector, /20_000/);
   assert.match(connector, /MAX_BYTES=10_000_000/);
   assert.match(connector, /if\(body\.commit!==true\)/);
-  assert.match(connector, /external_fetch_performed:false/);
+  assert.match(connector, /external_fetch_performed:\s*false/);
 });
 
 test("CanadaBuys preflight requires the full action and field scope plus daily refresh", () => {
@@ -40,7 +40,7 @@ test("CanadaBuys preflight requires the full action and field scope plus daily r
 test("legacy reconciliation endpoint is a no-fetch blocked stub", () => {
   assert.doesNotMatch(legacy, /\bfetch\s*\(/);
   assert.match(legacy, /blocked_legacy_endpoint/);
-  assert.match(legacy, /external_fetch_performed:false/);
+  assert.match(legacy, /external_fetch_performed:\s*false/);
 });
 
 test("forward lease and finalization migrations do not expand source rights", () => {
