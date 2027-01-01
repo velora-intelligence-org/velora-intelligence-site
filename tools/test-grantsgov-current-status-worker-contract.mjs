@@ -35,7 +35,7 @@ test("persistence uses compare-and-swap and does not release queues or submit ap
 
 test("only conclusive publisher status refreshes the current-status timestamp", () => {
   assert.match(core, /const conclusive = status === "verified_open" \|\| status === "verified_not_open"/);
-  assert.match(core, /current_status_checked_at: conclusive \? attemptedAt : row\.current_status_checked_at/);
+  assert.match(core, /current_status_checked_at: conclusive \? verifiedAt : row\.current_status_checked_at/);
   assert.match(core, /source_verified: conclusive \? true : row\.source_verified === true/);
   assert.match(core, /GRANTSGOV_STATUS_RETRY_BACKOFF_MS/);
 });
