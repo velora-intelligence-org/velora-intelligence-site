@@ -31,6 +31,21 @@ The current `velora-browser-agent-queue` checks that the route flag is true and 
 
 These are source-level findings, not proof that a particular user has exploited the behavior. Database constraints, triggers, grants, and deployed versions must be checked before drawing conclusions about the live production boundary.
 
+
+## Read-only production database validation (1 January 2027)
+
+The production project `gecptrxvdjwdtlktmmry` was confirmed `ACTIVE_HEALTHY` on PostgreSQL 17.12. Read-only catalog queries returned the following live boundary facts:
+
+- `public.job_applications` contains `verified_submission_url` (text), `submission_route_verified` (non-null boolean), and `submission_route_verified_at` (nullable timestamptz).
+- The live `job_applications_update_member` RLS policy applies to `authenticated` and checks only `private.is_org_member(organization_id)` in both USING and WITH CHECK. It does not constrain the three route-verification columns or require owner/admin role.
+- `information_schema.column_privileges` reports `authenticated` has INSERT and UPDATE privileges on all three route-verification columns. `service_role` also has SELECT and UPDATE privileges on them.
+- The only catalog trigger returned for `job_applications` is `trg_job_applications_submission_evidence`, BEFORE INSERT OR UPDATE, invoking `velora_guard_job_application_submitted()`. Its name and event declaration do not establish that it protects route-verification fields; its function body and behavior still need inspection and tests.
+- The route-verification RPC name search returned no matching functions in the inspected public/private schemas.
+
+This materially strengthens the concern beyond the UI source review: the live authenticated table policy and column grants appear to permit an organization member to write the route-verification fields directly. This is a confirmed privilege/policy configuration observation, not a completed exploit test. Do not assume that the submission-evidence trigger blocks these updates. Inspect its exact function body, inherited/default privileges, table-level grants, views, RPCs, and deployed Edge Function authorization before final exploitability classification.
+
+**Immediate containment design requirement:** do not patch only the UI. A current-main rebuild must remove direct authenticated INSERT/UPDATE capability for the verified fields (including effective privileges inherited through PUBLIC or role membership), make verification changes available only through a narrowly scoped server-side verifier boundary, and add database tests proving ordinary authenticated members cannot self-certify, rewrite, or clear verification state. The shared `service_role` must not be treated as the independent verifier merely because it is server-side; its callers are numerous and must be separately constrained. No production permissions or data were changed during this inspection.
+
 ## Required rebuild design
 
 1. **Separate candidate from verified data.** Owner-facing forms may save a candidate URL only. They must never write the verified URL, verification timestamp, or verified boolean.
