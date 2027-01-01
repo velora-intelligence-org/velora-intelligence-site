@@ -26,3 +26,13 @@ test("portal capture and confirmation hardening is source-controlled", async () 
   assert.match(sqlTest, /non-initiator confirmed a portal answer/);
   assert.match(sqlTest, /direct table update forged answer confirmation/);
 });
+
+test("portal question options are validated before bounded persistence", async () => {
+  const migration = await readFile("supabase/migrations/20270101023000_portal_capture_confirmation_hardening.sql", "utf8");
+  const sqlTest = await readFile("supabase/tests/portal_capture_confirmation_hardening_test.sql", "utf8");
+  assert.match(migration, /jsonb_typeof\(coalesce\(v_item->'options','\[\]'::jsonb\)\) is distinct from 'array'/);
+  assert.match(migration, /jsonb_array_length\(coalesce\(v_item->'options','\[\]'::jsonb\)\) > 30/);
+  assert.doesNotMatch(migration, /with ordinality as options\(value, ordinality\)\s+limit 30/);
+  assert.match(sqlTest, /portal capture accepted more than 30 options/);
+  assert.match(sqlTest, /portal capture accepted a non-array options value/);
+});
