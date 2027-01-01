@@ -1,0 +1,74 @@
+# Application route verification: current-main gap assessment
+
+**Assessment date:** 1 January 2027  
+**Repository baseline:** `main` at `2674f4b07e1d86e12d81640abbb7b2a2d59040f9`  
+**Scope:** static source review only; no production database or deployment changes.
+
+## Decision
+
+Application route verification is not ready for production. The older integrated route-safety work in PRs #228, #238 and #239 is stale relative to the current main branch and must not be merged wholesale. Rebuild only after validating the live schema, current RLS and trigger behavior, queue RPCs, Edge Function authorization, and current UI contracts.
+
+## Current-main source observations
+
+The current `supabase/functions/velora-browser-application-package/index.ts`:
+
+- Selects `verified_submission_url` and `submission_route_verified`.
+- Constructs its target using `app.verified_submission_url || app.source_url`.
+- Checks HTTPS and rejects embedded URL credentials.
+- Does not require `submission_route_verified === true` before selecting the target.
+
+This means the source/discovery URL remains a fallback destination when the verified URL is absent. The HTTPS check alone does not prove that a URL is an employer's official application form.
+
+The current `browser-agent-console.html`:
+
+- Labels the user action “Save and verify this official route”.
+- Writes `verified_submission_url`, `submission_route_verified:true`, and a client-generated verification timestamp directly through the authenticated Supabase client.
+- Therefore presents an owner-entered candidate URL as independently verified at the UI layer.
+
+The current `submission-hub.html` similarly writes verified route fields directly from the owner-facing form. The route flag is not evidence of an independent verification event.
+
+The current `velora-browser-agent-queue` checks that the route flag is true and that the URL begins with `https://`, but that check trusts the persisted flag. It does not independently establish who verified the destination or validate the URL's full authority boundary.
+
+These are source-level findings, not proof that a particular user has exploited the behavior. Database constraints, triggers, grants, and deployed versions must be checked before drawing conclusions about the live production boundary.
+
+## Required rebuild design
+
+1. **Separate candidate from verified data.** Owner-facing forms may save a candidate URL only. They must never write the verified URL, verification timestamp, or verified boolean.
+2. **No discovery fallback.** Package generation must require `submission_route_verified = true` and a non-empty verified URL. It must never fall back to `source_url`, a listing URL, an aggregator URL, or a candidate URL.
+3. **Independent verifier authority.** Define a narrow verifier principal and a server-side verification service. The principal must not be assumable by `anon`, `authenticated`, or the shared `service_role`. A `NOLOGIN` role alone is only a database boundary; it does not create a trusted verifier or prove that verification occurred.
+4. **Evidence-backed verification.** Persist the verifier identity, checked timestamp, canonical destination, source listing, redirect chain, final host, verification method, and bounded evidence. Verify that the destination belongs to the employer/provider and is an actual application route, not merely an HTTPS page.
+5. **Database enforcement.** Use narrowly scoped RPCs/privileges and triggers to prevent all untrusted roles from self-certifying or modifying verified fields. Test INSERT, UPDATE, role inheritance, SECURITY DEFINER behavior, owner changes, and attempts to clear/rewrite verification metadata.
+6. **Safe URL handling.** Reject credentials, non-HTTPS schemes, malformed URLs, localhost/private/reserved IP destinations, unsafe redirects, and unapproved host transitions. Prevent DNS rebinding/SSRF in any server-side fetcher by pinning and revalidating resolved destinations. Do not follow arbitrary redirects.
+7. **Queue and package consistency.** The claim RPC, Edge Function, package generator, browser extension, and UI must all enforce the same current verification state. Recheck freshness and revocation immediately before package generation and before any execution step.
+8. **Human and provider boundaries.** CAPTCHA, MFA, consent, legal declarations, signatures, identity checks, fees, and unknown questions remain human checkpoints. Auto-submit remains disabled unless exact provider permission, adapter validation, owner authorization, and all independent release gates are proven.
+9. **Migration safety.** Reconstruct the exact live table definitions, RLS policies, grants, triggers, and function owners before drafting a migration. Do not replay stale migration SQL or assume old PR test fixtures match production.
+10. **Verification tests.** Add PostgreSQL 17 tests for each role and mutation path, Deno tests for package/queue gates, UI source-contract tests, redirect/DNS adversarial tests, stale/revoked-route tests, and an end-to-end staged test with synthetic records.
+
+## Required acceptance gates
+
+- Owner and shared service roles cannot create, update, clear, or re-certify verified route fields.
+- Only the independently authenticated verifier path can set verification fields.
+- Every verified URL has durable, auditable evidence and a freshness/revocation policy.
+- No package or browser task can use a candidate or discovery URL.
+- Invalid URL, redirect, DNS, credential, host mismatch, stale evidence, revoked evidence, and missing verifier cases fail closed.
+- Queue and package generation agree on the same application, organization, owner, and route verification record.
+- Current-main CI passes at the exact proposed head.
+- Independent security review approves the database privilege model, verifier implementation, SSRF controls, and cross-component state transitions.
+- Staging tests pass before any production migration or deployment is considered.
+
+## Explicitly not done
+
+- No production schema, data, RLS policy, trigger, function, or secret was changed.
+- No migration was applied or replayed.
+- No Edge Function was deployed.
+- No route was independently verified.
+- No application was opened, submitted, or marked successful.
+- No auto-submit or scheduler was enabled.
+
+## Related stale work
+
+- PR #228: database route verification boundary.
+- PR #238: browser package verified-route gate and URL resolver.
+- PR #239: integrated candidate-route UX and database boundary.
+
+Those PRs require a current-main rebuild and fresh CI/security review. Their prior approvals and CI do not transfer to a rebuilt implementation.
