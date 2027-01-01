@@ -29,27 +29,69 @@ create table public.organizations (
   id uuid primary key,
   owner_id uuid not null references auth.users(id)
 );
-create table public.sector_opportunities (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references public.organizations(id),
-  sector text not null,
-  opportunity_type text not null,
-  title text not null,
-  source_name text not null,
-  source_url text not null,
-  evidence_excerpt text not null,
-  evidence_captured_at timestamptz not null default now(),
-  status text not null default 'new',
-  eligibility_status text not null default 'unassessed',
-  source_verified boolean not null default false,
-  current_status_verification text not null default 'unverified',
-  current_status_checked_at timestamptz,
-  eligible_countries text[] not null default '{}',
-  deadline_at timestamptz,
-  next_action text,
-  created_by uuid,
-  updated_at timestamptz not null default now()
+create table public.organization_members (
+ organization_id uuid not null references public.organizations(id) on delete cascade,
+ user_id uuid not null references auth.users(id) on delete cascade,
+ role text not null default 'member',
+ created_at timestamptz not null default now(),
+ primary key (organization_id,user_id)
 );
+alter table public.organization_members
+  add constraint organization_members_role_check
+  check (role in ('owner','admin','member'));
+
+create schema private;
+create function private.is_org_member(p_org_id uuid,p_roles text[] default null::text[])
+returns boolean language sql stable security definer set search_path to ''
+as $function$
+ select exists (
+   select 1 from public.organization_members m
+   where m.organization_id = p_org_id
+     and m.user_id = (select auth.uid())
+     and (p_roles is null or m.role = any(p_roles))
+ );
+$function$;
+
+create table public.sector_opportunities (
+ id uuid primary key default gen_random_uuid(),
+ organization_id uuid not null references public.organizations(id) on delete cascade,
+ sector text not null check (sector in ('real_estate','aviation','energy','construction','technology','finance','agriculture','healthcare','transport','maritime','manufacturing','mining','telecoms','education','professional_services','hospitality','public_sector')),
+ opportunity_type text not null, title text not null, buyer_or_counterparty text, country text, region text, city text,
+ description text, eligibility_summary text, deadline_at timestamptz, published_at timestamptz,
+ source_name text not null, source_url text not null check (source_url ~ '^https://'),
+ evidence_excerpt text not null, evidence_captured_at timestamptz not null default now(),
+ source_record_id text, estimated_value numeric check (estimated_value is null or estimated_value >= 0),
+ currency char(3) check (currency is null or currency ~ '^[A-Z]{3}$'),
+ status text not null default 'new' check (status in ('new','screening','qualified','disqualified','pursuing','proposal_draft','awaiting_human_action','submitted_by_user','won','lost','expired','on_hold')),
+ eligibility_status text not null default 'unassessed' check (eligibility_status in ('unassessed','potential_match','eligible_verified','ineligible','unknown')),
+ match_score integer not null default 0 check (match_score between 0 and 100),
+ match_explanation jsonb not null default '{}'::jsonb, duplicate_key text not null,
+ source_verified boolean not null default false, assigned_to uuid references auth.users(id) on delete set null,
+ next_action text, next_action_at timestamptz, created_by uuid references auth.users(id),
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+ opportunity_category text, original_source_name text, source_reference_id text, submission_route text,
+ submission_url text, qualification_requirements text, published_value numeric, published_currency char(3),
+ partnership_commission_route text, current_status_verification text not null default 'unverified',
+ current_status_checked_at timestamptz, engagement_type text, work_arrangement text,
+ eligible_countries text[] not null default '{}', compensation_min numeric, compensation_max numeric,
+ compensation_currency char(3), payment_terms text, country_code text, source_provider_key text,
+ constraint sector_opportunities_organization_id_duplicate_key_key unique (organization_id,duplicate_key)
+);
+create index sector_opportunities_assigned_to_fk_idx on public.sector_opportunities(assigned_to);
+create index sector_opportunities_country_code_idx on public.sector_opportunities(organization_id,country_code) where country_code is not null;
+create index sector_opportunities_created_by_fk_idx on public.sector_opportunities(created_by);
+create index sector_opportunities_grantsgov_detail_queue_idx on public.sector_opportunities(organization_id,created_at) where source_name='Grants.gov Applicant Search API' and source_record_id is not null;
+create index sector_opportunities_grantsgov_status_queue_idx on public.sector_opportunities(organization_id,created_at) where source_name='Grants.gov Applicant Search API' and current_status_verification='unverified';
+create index sector_opportunities_grantsgov_unprocessed_detail_idx on public.sector_opportunities(organization_id,created_at) where source_name='Grants.gov Applicant Search API' and source_record_id is not null and evidence_excerpt !~~* '%GRANTSGOV_DETAIL_CAPTURED%' and evidence_excerpt !~~* '%GRANTSGOV_DETAIL_ATTEMPTED_ERROR%';
+create index sector_opportunities_org_category_idx on public.sector_opportunities(organization_id,opportunity_category);
+create index sector_opportunities_org_country_idx on public.sector_opportunities(organization_id,country,sector);
+create index sector_opportunities_org_current_status_idx on public.sector_opportunities(organization_id,current_status_verification);
+create index sector_opportunities_org_score_idx on public.sector_opportunities(organization_id,match_score desc,created_at desc);
+create index sector_opportunities_org_sector_status_idx on public.sector_opportunities(organization_id,sector,status,deadline_at);
+create index sector_opportunities_source_provider_idx on public.sector_opportunities(organization_id,source_provider_key);
+create index sector_opportunities_source_verification_probe_idx on public.sector_opportunities(organization_id,source_verified,source_url) include (id);
+create index sector_opportunities_unverified_handoff_queue_idx on public.sector_opportunities(organization_id,deadline_at,created_at) where source_verified=false and source_url is not null and status in ('new','screening','qualified','pursuing','proposal_draft','awaiting_human_action');
+
 create table public.sector_source_registry (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id),
@@ -76,40 +118,155 @@ create table public.sector_source_registry (
   refresh_interval_minutes integer,
   rate_limit_policy text
 );
+alter table public.sector_source_registry
+  drop constraint sector_source_registry_organization_id_fkey,
+  add constraint sector_source_registry_organization_id_fkey
+    foreign key (organization_id) references public.organizations(id) on delete cascade,
+  add constraint sector_source_registry_access_mode_check
+    check (access_mode in ('manual','public_no_key','api_key_required','oauth_required','licensed','restricted')),
+  add constraint sector_source_registry_country_codes_check
+    check (cardinality(country_codes)=0 or array_to_string(country_codes,',') ~ '^[A-Z]{2}(,[A-Z]{2})*$'),
+  add constraint sector_source_registry_coverage_scope_check
+    check (coverage_scope in ('unspecified','global','regional','single_country','multi_country')),
+  add constraint sector_source_registry_created_by_fkey
+    foreign key (created_by) references auth.users(id),
+  add constraint sector_source_registry_health_status_check
+    check (health_status in ('not_tested','healthy','degraded','auth_required','rate_limited','disabled','error')),
+  add constraint sector_source_registry_organization_id_source_name_source_u_key
+    unique (organization_id,source_name,source_url),
+  add constraint sector_source_registry_refresh_interval_minutes_check
+    check (refresh_interval_minutes is null or refresh_interval_minutes > 0),
+  add constraint sector_source_registry_rights_status_check
+    check (rights_status in ('unreviewed','open_data','permission_granted','licensed','manual_only','restricted','unknown')),
+  add constraint sector_source_registry_sector_check
+    check (sector in ('real_estate','aviation','energy','construction','technology','finance','agriculture','healthcare','transport','maritime','manufacturing','mining','telecoms','education','professional_services','hospitality','public_sector')),
+  add constraint sector_source_registry_source_type_check
+    check (source_type in ('official_api','public_feed','public_portal','licensed_provider','manual_evidence')),
+  add constraint sector_source_registry_source_url_check
+    check (source_url ~ '^https://'),
+  add constraint sector_source_registry_terms_url_check
+    check (terms_url is null or terms_url ~ '^https://');
 
 insert into auth.users(id) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 insert into public.organizations(id,owner_id)
 values ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+insert into public.organization_members(organization_id,user_id,role) values
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','owner'),
+ ('11111111-1111-4111-8111-111111111111','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','member');
+
 
 alter table public.sector_opportunities enable row level security;
 alter table public.sector_source_registry enable row level security;
-create policy opportunity_member_select on public.sector_opportunities for select to authenticated
- using (exists(select 1 from public.organizations o where o.id=organization_id));
-create policy opportunity_member_insert on public.sector_opportunities for insert to authenticated
- with check (created_by=(select auth.uid()));
-create policy sector_opportunities_update_member on public.sector_opportunities for update to authenticated
- using (true) with check (true);
-create policy source_member_select on public.sector_source_registry for select to authenticated
- using (true);
-create policy source_member_insert on public.sector_source_registry for insert to authenticated
- with check (created_by=(select auth.uid()));
-create policy source_member_update on public.sector_source_registry for update to authenticated
- using (true) with check (true);
-
+alter table public.organization_members enable row level security;
+create policy sector_opportunities_select_member on public.sector_opportunities for select to authenticated using (private.is_org_member(organization_id));
+create policy sector_opportunities_insert_member on public.sector_opportunities for insert to authenticated with check (private.is_org_member(organization_id) and created_by=(select auth.uid()));
+create policy sector_opportunities_update_member on public.sector_opportunities for update to authenticated using (private.is_org_member(organization_id)) with check (private.is_org_member(organization_id));
+create policy sector_opportunities_delete_admin on public.sector_opportunities for delete to authenticated using (private.is_org_member(organization_id,array['owner'::text,'admin'::text]));
+create policy sector_source_registry_select_member on public.sector_source_registry for select to authenticated using (private.is_org_member(organization_id));
+create policy sector_source_registry_insert_member on public.sector_source_registry for insert to authenticated with check (private.is_org_member(organization_id) and created_by=(select auth.uid()));
+create policy sector_source_registry_update_member on public.sector_source_registry for update to authenticated using (private.is_org_member(organization_id)) with check (private.is_org_member(organization_id));
+create policy sector_source_registry_delete_admin on public.sector_source_registry for delete to authenticated using (private.is_org_member(organization_id,array['owner'::text,'admin'::text]));
+create policy membership_delete_admin on public.organization_members for delete to authenticated using (private.is_org_member(organization_id,array['owner'::text]));
+create policy membership_insert_admin on public.organization_members for insert to authenticated with check (private.is_org_member(organization_id,array['owner'::text]) or (role='member'::text and private.is_org_member(organization_id,array['admin'::text])));
+create policy membership_select_org on public.organization_members for select to authenticated using (user_id=(select auth.uid()) or private.is_org_member(organization_id,array['owner'::text,'admin'::text]));
 grant select,insert,update,delete on public.sector_opportunities to authenticated;
 grant select,insert,update,delete on public.sector_source_registry to authenticated;
+grant select,insert,update,delete on public.organization_members to authenticated;
 grant select on public.organizations to authenticated;
 grant all on public.sector_opportunities,public.sector_source_registry to service_role;
+grant execute on function private.is_org_member(uuid,text[]) to authenticated,service_role;
+-- Exact production operations activity dependencies.
+create table public.operations_activity_events (
+ id uuid primary key default gen_random_uuid(),
+ organization_id uuid not null,
+ entity_table text not null,
+ entity_id uuid not null,
+ entity_label text not null,
+ action text not null check (action in ('created','updated','deleted')),
+ previous_status text,
+ current_status text,
+ changed_fields text[] not null default '{}',
+ actor_user_id uuid references auth.users(id) on delete set null,
+ occurred_at timestamptz not null default now()
+);
+create index operations_activity_org_time_idx on public.operations_activity_events(organization_id,occurred_at desc);
+create index operations_activity_entity_idx on public.operations_activity_events(organization_id,entity_table,entity_id,occurred_at desc);
+alter table public.operations_activity_events enable row level security;
+create policy operations_activity_select_member on public.operations_activity_events for select to authenticated
+ using (exists(select 1 from public.organization_members m where m.organization_id=operations_activity_events.organization_id and m.user_id=(select auth.uid())));
+create policy operations_activity_insert_member on public.operations_activity_events for insert to authenticated
+ with check ((actor_user_id is null or actor_user_id=(select auth.uid())) and exists(select 1 from public.organization_members m where m.organization_id=operations_activity_events.organization_id and m.user_id=(select auth.uid())));
+grant select,insert on public.operations_activity_events to authenticated;
+grant insert on public.operations_activity_events to service_role;
+create or replace function public.capture_operations_activity()
+returns trigger language plpgsql set search_path to ''
+as $function$
+declare
+  old_row jsonb;
+  new_row jsonb;
+  row_data jsonb;
+  org_id uuid;
+  entity_uuid uuid;
+  label text;
+  old_status text;
+  new_status text;
+  changed text[] := '{}';
+  action_name text;
+begin
+  if tg_op = 'DELETE' then
+    old_row := to_jsonb(old);
+    row_data := old_row;
+    action_name := 'deleted';
+  elsif tg_op = 'INSERT' then
+    new_row := to_jsonb(new);
+    row_data := new_row;
+    action_name := 'created';
+  else
+    old_row := to_jsonb(old);
+    new_row := to_jsonb(new);
+    row_data := new_row;
+    action_name := 'updated';
+    select coalesce(array_agg(k), '{}') into changed
+    from jsonb_object_keys(new_row) as k
+    where k not in ('updated_at','created_at')
+      and old_row -> k is distinct from new_row -> k;
+  end if;
+
+  org_id := nullif(row_data ->> 'organization_id','')::uuid;
+  entity_uuid := nullif(row_data ->> 'id','')::uuid;
+  label := coalesce(
+    nullif(row_data ->> 'title',''),
+    nullif(row_data ->> 'document_title',''),
+    nullif(row_data ->> 'request_title',''),
+    nullif(row_data ->> 'supplier_name',''),
+    'Workspace record'
+  );
+  if tg_op <> 'INSERT' then old_status := old_row ->> 'status'; end if;
+  if tg_op <> 'DELETE' then new_status := new_row ->> 'status'; end if;
+
+  insert into public.operations_activity_events
+    (organization_id, entity_table, entity_id, entity_label, action,
+     previous_status, current_status, changed_fields, actor_user_id)
+  values
+    (org_id, tg_table_name, entity_uuid, left(label,240), action_name,
+     old_status, new_status, changed, auth.uid());
+
+  if tg_op = 'DELETE' then return old; else return new; end if;
+end;
+$function$;
+create trigger audit_sector_opportunities after insert or update or delete on public.sector_opportunities
+for each row execute function public.capture_operations_activity();
 
 -- Existing production-like rows have no trustworthy per-record verification writer history.
 insert into public.sector_opportunities(
- id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ id,duplicate_key,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
  created_by,source_verified,current_status_verification,current_status_checked_at,
  eligibility_status,eligible_countries,status
 ) values (
  '33333333-3333-4333-8333-333333333333',
+ 'legacy-listing-33333333',
  '11111111-1111-4111-8111-111111111111',
  'technology','job','Legacy verified listing','Legacy source',
  'https://example.org/legacy','Legacy verification values',
@@ -373,11 +530,12 @@ set role authenticated;
 select set_config('request.jwt.claim.role','authenticated',false);
 select set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 insert into public.sector_opportunities(
- id,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
+ id,duplicate_key,organization_id,sector,opportunity_type,title,source_name,source_url,evidence_excerpt,
  created_by,source_verified,current_status_verification,current_status_checked_at,
  eligibility_status,eligible_countries,status
 ) values (
  '22222222-2222-4222-8222-222222222222',
+ 'member-listing-22222222',
  '11111111-1111-4111-8111-111111111111',
  'technology','job','Forged opportunity','Member supplied source',
  'https://example.org/listing','Member supplied content',
@@ -622,3 +780,4 @@ end
 $retention$;
 
 select 'PASS: opportunity verification and source-rights write guards' as result;
+
