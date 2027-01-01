@@ -13,6 +13,8 @@
 | PostgreSQL 17 provider access migration fixture | Passed |
 | PostgreSQL 17 manual revenue RPC fixture | Passed |
 | PostgreSQL 17 public schema permission-boundary fixture | Passed after fixture applied the migration |
+| PR #283 exact-head source validation rerun | Passed at `028b8c7e00e8c3987ac46e88ee7cad5cc240992f` |
+| PR #283 exact-head public-schema validation rerun | Passed at `028b8c7e00e8c3987ac46e88ee7cad5cc240992f` |
 | Static source validation | Passed |
 | Current-main source/health Actions | Passed for exact SHA |
 | Production HTTP routes | Not executed successfully due DNS resolution failure |
