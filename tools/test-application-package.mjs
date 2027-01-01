@@ -45,3 +45,13 @@ test("browser package uses the safe extractor instead of passing the whole inter
   assert.match(endpoint, /applicationText:\s*extractApplicationMessage\(String\(app\.application_draft \|\| ""\)\)/);
   assert.doesNotMatch(endpoint, /applicationText:\s*app\.application_draft/);
 });
+
+test("requires the persisted route-verification flag before exporting any browser package", () => {
+  assert.match(endpoint, /app\.submission_route_verified !== true/);
+  assert.match(endpoint, /An independently verified official application route is required/);
+});
+
+test("never falls back from a missing verified route to the discovery URL", () => {
+  assert.match(endpoint, /new URL\(String\(app\.verified_submission_url\)\)/);
+  assert.doesNotMatch(endpoint, /verified_submission_url\s*\|\|\s*app\.source_url/);
+});
