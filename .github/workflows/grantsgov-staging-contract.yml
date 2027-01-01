@@ -1,5 +1,8 @@
 name: Grants.gov official staging contract
 on:
+  push:
+    branches:
+      - test/grantsgov-staging-contract-run
   workflow_dispatch:
   pull_request:
     branches:
