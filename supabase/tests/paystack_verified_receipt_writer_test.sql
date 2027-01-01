@@ -65,6 +65,18 @@ values(
 \ir ../migrations/20270101023500_paystack_verified_receipt_writer.sql
 \ir ../migrations/20270101023510_verified_paystack_receipt_read.sql
 
+DO $$
+BEGIN
+  IF has_table_privilege('service_role','public.global_revenue_ledger','TRUNCATE')
+     OR has_table_privilege('service_role','public.global_revenue_ledger','TRIGGER') THEN
+    RAISE EXCEPTION 'FAIL: shared service_role retains TRUNCATE or TRIGGER on the revenue ledger';
+  END IF;
+  IF has_table_privilege('authenticated','public.global_revenue_ledger','TRUNCATE')
+     OR has_table_privilege('authenticated','public.global_revenue_ledger','TRIGGER') THEN
+    RAISE EXCEPTION 'FAIL: authenticated retains TRUNCATE or TRIGGER on the revenue ledger';
+  END IF;
+END $$;
+
 do $$
 declare v_result jsonb;
 begin
