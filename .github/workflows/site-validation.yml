@@ -229,6 +229,25 @@ jobs:
           PGDATABASE: canadabuys_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-canadabuys-deadline-preservation.sql
 
+      - name: Test CanadaBuys claim lease recovery migration
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres canadabuys_lease_test
+          psql -h localhost -U postgres -d canadabuys_lease_test -v ON_ERROR_STOP=1 -f supabase/tests/canadabuys_claim_lease_recovery_test.sql
+      - name: Test CanadaBuys atomic source finalization
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres canadabuys_finalization_test
+          psql -h localhost -U postgres -d canadabuys_finalization_test -v ON_ERROR_STOP=1 -f supabase/tests/canadabuys_atomic_finalization_test.sql
+
   validate-source:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -250,7 +269,7 @@ jobs:
       - name: Type-check Paystack signed webhook handlers
         run: deno check --no-lock supabase/functions/paystack-webhook/index.ts supabase/functions/paystack-verify/index.ts
       - name: Type-check production Edge Function sources
-        run: deno check --no-lock supabase/functions/velora-grantsgov-readonly-status-verifier/index.ts supabase/functions/velora-grantsgov-current-status-worker/index.ts supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-referral-revenue-engine/index.ts
+        run: deno check --no-lock supabase/functions/velora-grantsgov-readonly-status-verifier/index.ts supabase/functions/velora-grantsgov-current-status-worker/index.ts supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-canadabuys-csv-connector/index.ts supabase/functions/velora-referral-revenue-engine/index.ts
       - name: Type-check sector opportunity current-status verifier
         run: deno check --no-lock supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/_shared/sector-current-status-evidence.ts
       - name: Type-check exact-origin CORS Edge Functions
@@ -321,6 +340,10 @@ jobs:
         run: deno test --no-check --allow-net=www.w3.org supabase/functions/velora-scheduled-application-preparer/pdf-extraction.test.ts
       - name: Test CanadaBuys CSV reconciliation matching and closing-date rules
         run: deno test --no-check supabase/functions/velora-canadabuys-official-reconcile/csv-utils.test.ts
+      - name: Test rights-gated CanadaBuys connector parsing and source authorization
+        run: deno test --no-check supabase/functions/velora-canadabuys-csv-connector/csv-utils.test.ts
+      - name: Test CanadaBuys single-fetch and rights-scope contract
+        run: node --test tools/test-canadabuys-single-fetch-contract.mjs
 
   validate-shopify-vault-runtime:
     runs-on: ubuntu-latest

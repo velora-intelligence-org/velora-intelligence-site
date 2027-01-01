@@ -399,10 +399,17 @@ check("CanadaBuys is verified only against its official government source domain
 });
 
 const canadaBuysReconcile = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
-check("CanadaBuys reconciliation uses accepted source-connector audit outcomes", () => {
-  assert.match(canadaBuysReconcile, /outcome:\s*"connected"/);
-  assert.match(canadaBuysReconcile, /outcome:\s*"error"/);
-  assert.doesNotMatch(canadaBuysReconcile, /outcome:\s*"(?:success|failed)"/);
+const canadaBuysConnector = read("supabase/functions/velora-canadabuys-csv-connector/index.ts");
+const canadaBuysRightsUtils = read("supabase/functions/velora-canadabuys-csv-connector/csv-utils.ts");
+check("CanadaBuys legacy reconciler is blocked and the replacement gates its single fetch on source rights", () => {
+  assert.doesNotMatch(canadaBuysReconcile, /\bfetch\s*\(/);
+  assert.match(canadaBuysReconcile, /blocked_legacy_endpoint/);
+  assert.match(canadaBuysReconcile, /external_fetch_performed:\s*false/);
+  assert.match(canadaBuysConnector, /assertSourceRightsAndClaim\(db\)/);
+  assert.match(canadaBuysConnector, /evaluateCanadaBuysSourceRights\(intake,registry,CSV_URL\)/);
+  assert.ok(canadaBuysConnector.indexOf("assertSourceRightsAndClaim(db)") < canadaBuysConnector.indexOf("const dataset=await fetchDataset()"));
+  assert.match(canadaBuysRightsUtils, /CANADABUYS_REQUIRED_ACTIONS/);
+  assert.match(canadaBuysRightsUtils, /CANADABUYS_REQUIRED_FIELDS/);
 });
 
 const canadaBuysQueueRefresh = read("supabase/migrations/20261223202503_refresh_canadabuys_triage_tasks_from_verified_open_source.sql");
