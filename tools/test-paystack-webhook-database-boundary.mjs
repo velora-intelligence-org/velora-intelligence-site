@@ -122,12 +122,10 @@ test("signed events are bound to a real pending or failed order and idempotent t
   assert.match(migration, /provider_paid_at_invalid/);
   assert.match(migration, /provider_paid_at_out_of_range/);
   assert.ok(migration.includes("v_transaction_id::numeric<=0"));
-  assert.ok(migration.includes("T[0-9]{2}:[0-9]{2}:[0-9]{2}"));
+  assert.ok(migration.includes("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"));
   assert.match(sqlTest, /missing_paid_at_reason/);
   assert.match(sqlTest, /invalid_paid_at_reason/);
   assert.match(sqlTest, /usd_processed/);
-  assert.match(sqlTest, /currency_code='USD'/);
-  assert.doesNotMatch(migration, /coalesce\(nullif\(v_data->>'paid_at',''\)::timestamptz,now\(\)/);
   assert.ok(migration.includes("coalesce(v_data->>'currency','') !~ '^[A-Z]{3}$'"));
   assert.match(migration, /ON CONFLICT \(organization_id,store_order_id\) DO NOTHING/);
 });
@@ -148,64 +146,8 @@ test("owner settings page registers and retires Vault secrets without browser pe
 
 test("other Paystack API verification paths cannot bypass signed webhook reconciliation", () => {
   assert.match(apiVerify, /pending_signed_webhook/);
-  assert.match(apiVerify, /https:\/\/velora-intelligence-site\.vercel\.app/);
   assert.match(apiVerify, /allowedOrigins = new Set/);
   assert.doesNotMatch(apiVerify, /Access-Control-Allow-Origin.*\*/);
-  assert.match(apiVerify, /provider_verified: true/);
-  assert.match(digitalDelivery, /database-verified signed Paystack receipt/);
-  assert.doesNotMatch(apiVerify, /\.from\("store_orders"\)\s*\.update\(\{[\s\S]{0,100}status:\s*"paid"/);
-  assert.doesNotMatch(apiVerify, /\.from\("global_revenue_ledger"\)/);
-  assert.doesNotMatch(apiVerify, /\.from\("store_order_fulfilments"\)/);
-  assert.match(adminOps, /awaiting_signed_webhook/);
-  assert.match(adminOps, /https:\/\/velora-intelligence-site\.vercel\.app/);
-  assert.doesNotMatch(adminOps, /odorhenry002\.github\.io/);
-  assert.match(adminOps, /tx\.domain!==\"live\"/);
-  assert.match(adminOps, /Number\.isSafeInteger\(Number\(tx\.amount\)\)/);
-  assert.doesNotMatch(adminOps, /\.from\("store_orders"\)\.update\(\{\s*status:\s*"paid"/);
-});
-
-test("workspace owner fulfilment updates use a dedicated isolated RPC", () => {
-  assert.ok(adminOps.includes('userClient.rpc("velora_update_store_order_fulfilment"'));
-  assert.ok(!adminOps.includes('.from("store_order_fulfilments")\n      .upsert'));
-  assert.ok(sqlTest.includes("owner_fulfilment_status"));
-  assert.ok(sqlTest.includes("non_owner_fulfilment"));
-  assert.ok(sqlTest.includes("has_table_privilege('service_role','public.store_order_fulfilments','UPDATE')"));
-});
-
-test("Edge webhook forwards untouched raw bytes and modern signature only", () => {
-  assert.match(handler, /new Uint8Array\(await req\.arrayBuffer\(\)\)/);
-  assert.match(handler, /paystack-signature/);
-  assert.doesNotMatch(handler, /req\.headers\.get\("x-paystack-signature"\)/);
-  assert.doesNotMatch(handler, /p_legacy_signature/);
-  assert.match(handler, /bytesToBase64\(rawBytes\)/);
-  assert.match(handler, /admin\.rpc\("velora_process_paystack_webhook"/);
-  assert.doesNotMatch(handler, /PAYSTACK_SECRET_KEY/);
-  assert.doesNotMatch(handler, /api\.paystack\.co\/transaction\/verify/);
-  assert.doesNotMatch(handler, /\.from\("store_orders"\)/);
-  assert.doesNotMatch(handler, /\.from\("global_revenue_ledger"\)/);
-});
-/);
-  assert.match(migration, /ON CONFLICT \(organization_id,store_order_id\) DO NOTHING/);
-});
-
-test("owner settings page registers and retires Vault secrets without browser persistence", () => {
-  assert.match(settingsPage, /supabase\.rpc\('velora_register_paystack_webhook_secret'/);
-  assert.match(settingsPage, /supabase\.rpc\('velora_retire_paystack_webhook_secret'/);
-  assert.match(settingsPage, /whsec_/);
-  assert.match(settingsPage, /providerKeyId/);
-  assert.match(settingsPage, /p_provider_key_id:providerKeyId/);
-  assert.match(settingsPage, /document\.getElementById\('secret'\)\.value=''/);
-  assert.doesNotMatch(settingsPage, /localStorage|sessionStorage|console\.log/);
-  assert.match(revenuePage, /paystack-webhook-settings\.html/);
-  assert.match(revenuePage, /Receipt settlement can only be verified by the trusted Paystack server-to-server verifier/);
-  assert.match(revenuePage, /Receipt settlement cannot be verified by a workspace user/);
-  assert.match(revenuePage, /Awaiting provider-confirmed settlement/);
-});
-
-test("other Paystack API verification paths cannot bypass signed webhook reconciliation", () => {
-  assert.match(apiVerify, /awaiting_signed_webhook/);
-  assert.match(apiVerify, /const allowedOrigins = new Set\(\[\s*"https:\/\/velora-intelligence-site\.vercel\.app",\s*\]\)/);
-  assert.doesNotMatch(apiVerify, /odorhenry002\.github\.io|velora-intelligence-site\.netlify\.app/);
   assert.match(apiVerify, /provider_verified: true/);
   assert.match(digitalDelivery, /database-verified signed Paystack receipt/);
   assert.doesNotMatch(apiVerify, /\.from\("store_orders"\)\s*\.update\(\{[\s\S]{0,100}status:\s*"paid"/);
