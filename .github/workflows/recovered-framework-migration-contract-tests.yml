@@ -1,0 +1,27 @@
+name: Recovered framework migration contract tests
+
+on:
+  push:
+    branches:
+      - integration/recovered-framework-migration-contract-tests
+  pull_request:
+    branches:
+      - integration/recovered-framework-schema-contracts
+
+permissions:
+  contents: read
+
+jobs:
+  migration-contracts:
+    name: Static migration contract tests (fixture-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run static migration contract tests
+        run: node --test tools/test-recovered-framework-migration-contracts.mjs
