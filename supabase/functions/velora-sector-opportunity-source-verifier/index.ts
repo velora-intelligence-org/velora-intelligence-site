@@ -255,7 +255,8 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     closure_signals: closureSignals,
     current_status_method: currentStatusMethod,
     current_status_evidence: {
-      outcome: statusDecision.verification,
+      outcome: canUpdateCurrentStatus ? statusDecision.verification : "source_specific_decision_preserved",
+      classification: statusDecision.verification,
       method: currentStatusMethod,
       open_signals: statusDecision.openSignals,
       closure_signals: statusDecision.closureSignals,
