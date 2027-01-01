@@ -62,18 +62,18 @@ Deno.test("title mismatch never establishes current status", () => {
   assertEquals(result.verification, "unverified");
 });
 
-Deno.test("unverified records retry after backoff and fresh status checks after 24 hours", () => {
+Deno.test("unverified records use a 15-minute retry backoff and generic verified status refreshes after 24 hours", () => {
   const attempt = "2027-01-01T11:55:00.000Z";
   assertEquals(shouldRefreshSectorOpportunityStatus({
-    sourceCheckedAt: attempt, currentStatus: "unverified", currentStatusCheckedAt: null,
+    sourceCheckedAt: attempt, currentStatus: "unverified", currentStatusCheckedAt: attempt,
   }, now), false);
   assertEquals(shouldRefreshSectorOpportunityStatus({
-    sourceCheckedAt: attempt, currentStatus: "unverified", currentStatusCheckedAt: null,
-  }, now + SECTOR_STATUS_RETRY_BACKOFF_MS), true);
+    sourceCheckedAt: attempt, currentStatus: "unverified", currentStatusCheckedAt: attempt,
+  }, now + SECTOR_STATUS_RETRY_BACKOFF_MS + 1), true);
   assertEquals(shouldRefreshSectorOpportunityStatus({
     sourceCheckedAt: "2027-01-01T11:00:00.000Z",
     currentStatus: "verified_open",
-    currentStatusCheckedAt: "2026-12-31T11:59:00.000Z",
+    currentStatusCheckedAt: "2027-01-01T00:00:00.000Z",
     currentStatusMethod: SECTOR_CURRENT_STATUS_METHOD,
   }, now), false);
   assertEquals(shouldRefreshSectorOpportunityStatus({
