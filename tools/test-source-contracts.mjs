@@ -329,6 +329,7 @@ check("opportunity source controls remain visible to bounded quality review", ()
 
 
 const sectorVerifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
+const sectorStatusEvidence = read("supabase/functions/_shared/sector-current-status-evidence.ts");
 check("aggregate feed roots are deferred from per-listing source title verification", () => {
   for (const url of [
     "https://kadppa-backend-972168318932.us-central1.run.app/api/v1/exports/oc4ids",
@@ -343,13 +344,26 @@ check("aggregate feed roots are deferred from per-listing source title verificat
 check("sector source verifier refreshes stale verified and unverified rows with compare-and-set", () => {
   assert.match(sectorVerifier, /\.select\("id,title,source_url,source_name,source_verified,/);
   assert.match(sectorVerifier, /\.in\("source_verified", \[false, true\]\)/);
-  assert.match(sectorVerifier, /now - parsed > 30 \* 24 \* 60 \* 60 \* 1000/);
+  assert.match(sectorVerifier, /shouldRefreshSectorOpportunityStatus/);
+  assert.match(sectorVerifier, /current_status_method/);
+  assert.match(sectorVerifier, /published_at/);
   assert.match(sectorVerifier, /\.eq\("source_verified", Boolean\(row\.source_verified\)\)/);
   assert.match(sectorVerifier, /maybeSingle/);
   assert.match(sectorVerifier, /concurrent_verification_changed/);
   assert.match(sectorVerifier, /!updatedOpportunity/);
 });
 
+check("sector current status requires exact title, explicit publisher open signals and fresh date evidence", () => {
+  assert.match(sectorVerifier, /classifySectorOpportunityCurrentStatus/);
+  assert.match(sectorVerifier, /current_status_checked_at/);
+  assert.match(sectorVerifier, /current_status_evidence/);
+  assert.ok(sectorStatusEvidence.includes("verified_open"));
+  assert.ok(sectorStatusEvidence.includes("verified_not_open"));
+  assert.ok(sectorStatusEvidence.includes("SECTOR_STATUS_FRESHNESS_MS"));
+  assert.ok(sectorStatusEvidence.includes("SECTOR_STATUS_RETRY_BACKOFF_MS"));
+  assert.ok(sectorStatusEvidence.includes("hasFutureDeadline || hasRecentPublication"));
+  assert.ok(sectorStatusEvidence.includes("Reachability/title match alone"));
+});
 check("CanadaBuys is verified only against its official government source domain", () => {
   assert.ok(sectorVerifier.includes('"canadabuys": ["canadabuys.canada.ca"]'));
   assert.match(sectorVerifier, /normalizedPage\.includes\(normalizedTitle\)/);
