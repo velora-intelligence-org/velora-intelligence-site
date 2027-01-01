@@ -85,6 +85,16 @@ jobs:
         run: |
           createdb -h localhost -U postgres grantsgov_status_scope_test
           psql -h localhost -U postgres -d grantsgov_status_scope_test -v ON_ERROR_STOP=1 -f supabase/tests/grantsgov_current_status_field_scope_test.sql
+
+      - name: Test fresh-status preparation and queue requeue migration
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres fresh_status_preparation_test
+          psql -h localhost -U postgres -d fresh_status_preparation_test -v ON_ERROR_STOP=1 -f supabase/tests/fresh_opportunity_status_preparation_test.sql
       - name: Test atomic source ingestion reservations and refresh interval
         env:
           PGHOST: localhost
@@ -185,6 +195,9 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/grantsgov-status-verifier.test.ts supabase/functions/_shared/grantsgov-readonly-api-adapter.test.ts supabase/functions/_shared/grantsgov-current-status-persistence.test.ts
       - name: Test Grants.gov verifier and writer safety contracts
         run: node --test tools/test-grantsgov-verifier-contract.mjs tools/test-grantsgov-current-status-worker-contract.mjs
+
+      - name: Test application preparation freshness contracts
+        run: node --test tools/test-fresh-status-preparation-contract.mjs
       - name: Test Velora production CORS origin allowlist
         run: deno test --no-check supabase/functions/_shared/velora-cors.test.ts
       - name: Test fail-closed Shopify authorization audit writes
