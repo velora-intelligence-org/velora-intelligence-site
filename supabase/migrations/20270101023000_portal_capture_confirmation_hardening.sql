@@ -109,10 +109,15 @@ begin
     if v_field not in ('text','textarea','email','tel','number','date','select','radio','checkbox','file','url','unknown') then
       v_field := 'unknown';
     end if;
+    if jsonb_typeof(coalesce(v_item->'options','[]'::jsonb)) is distinct from 'array' then
+      raise invalid_parameter_value using message = 'Question options must be an array';
+    end if;
+    if jsonb_array_length(coalesce(v_item->'options','[]'::jsonb)) > 30 then
+      raise invalid_parameter_value using message = 'Question options must contain at most 30 values';
+    end if;
     select array_agg(value order by ordinality)
     into v_options
-    from jsonb_array_elements_text(coalesce(v_item->'options','[]'::jsonb)) with ordinality as options(value, ordinality)
-    limit 30;
+    from jsonb_array_elements_text(coalesce(v_item->'options','[]'::jsonb)) with ordinality as options(value, ordinality);
     v_options := coalesce(v_options, array[]::text[]);
 
     insert into public.velora_application_portal_questions(
