@@ -110,3 +110,32 @@ Deno.test("invalid stored numeric IDs do not invoke the publisher", async () => 
   assertEquals(result.ok, false);
   assertEquals(calls, 0);
 });
+
+
+Deno.test("uses only the official Grants.gov staging origin when explicitly requested", async () => {
+  const calls: string[] = [];
+  const result = await verifyOneGrantsGovSourceRecord(stored, {
+    now: fixedNow,
+    baseUrl: "https://api.staging.grants.gov",
+    fetcher: async (input, init = {}) => {
+      calls.push(String(input));
+      return response(calls.length === 1 ? detail() : search());
+    },
+  });
+  assertEquals(result.ok, true);
+  assertEquals(calls, [
+    "https://api.staging.grants.gov/v1/api/fetchOpportunity",
+    "https://api.staging.grants.gov/v1/api/search2",
+  ]);
+});
+
+Deno.test("rejects non-official API origins before making a request", async () => {
+  let calls = 0;
+  const result = await verifyOneGrantsGovSourceRecord(stored, {
+    now: fixedNow,
+    baseUrl: "https://attacker.example",
+    fetcher: async () => { calls++; return response({}); },
+  });
+  assertEquals(result.ok, false);
+  assertEquals(calls, 0);
+});
