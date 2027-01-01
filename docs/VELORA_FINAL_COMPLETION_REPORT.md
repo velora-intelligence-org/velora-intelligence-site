@@ -119,3 +119,22 @@ These are repository CI results only. The Paystack fixture still does not reprod
 Vercel's canonical project remains connected to the correct repository/domain, but the latest READY production deployment remains at b57ae4abf0f287dba918da8f1273fef320277d45, behind current main. The project reports a canceled latest deployment and recent build-rate-limit failures. Current main is not confirmed deployed. No production actions or paid changes were made.
 
 **Readiness decision remains NOT PRODUCTION READY.**
+
+## Continuing refresh — 1 January 2027 (PR #318 and #319)
+
+**Current main SHA:** `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f`
+
+- Current `main` remains clean in the repository worktree and exactly tracks `origin/main`.
+- Open PR inventory is 36. PR #318 reconstructs the DNS-pinned HTTPS transport onto current main at head `6129c0f4a4141248e9c387bc8db9a5720fc9f478`.
+- PR #318 has preview Vercel checks present, but exact-head GitHub Actions runs `53190864579`, `53190864566`, `53190864620`, and `53190864561` concluded `action_required`; no jobs ran and no check was bypassed. The `velora-security-reviewers` team is requested, but no review has been submitted.
+- PR #319 repairs the disposable Paystack webhook PostgreSQL fixture at head `73adb30cce39f92e09a4dc23a9ee4267dc3ab3a1`. It changes test setup/assertions only.
+- PR #319 exact-head workflows `53194465031`, `53194465087`, and `53194465139` concluded `action_required`; no jobs ran.
+- The full local Node contract suite passed: 165 tests, 0 failures.
+- PostgreSQL 17 passed for the opportunity write guards, Paystack webhook trust boundary, Paystack receipt writer, portal capture, public-schema privilege boundaries, public table defaults, SECURITY DEFINER heartbeat ownership, source-run recorder ACL, freshness/requeue, submission route verification, submission sync, task heartbeat ownership, CanadaBuys finalization, CanadaBuys claim recovery, legacy scheduler pause, and manual revenue RPC.
+- The opportunity refresh-preflight assertion passed on three clean PostgreSQL 17 databases. The earlier failure was a contaminated/harness-path run, not a reproduced implementation defect.
+- The earlier Paystack PG17 failure was a fixture defect: it needed Supabase-style extension usage, owner read grants, a negative DELETE assertion, and PostgreSQL exception handling. The corrected fixture passes; no migration behavior was changed.
+- Local public DNS resolution for both Vercel and GitHub Pages was unavailable, so no live HTTP success is claimed for this pass.
+- Repository inventory remains: 61 migrations, 62 Edge Function entry points, 27 SQL test files, and 12 workflows.
+- No migration, Edge Function deployment, secret, payment, email, application, merchant, paid upgrade, domain, or scheduler change was performed.
+
+**Updated readiness decision: NOT PRODUCTION READY.**
