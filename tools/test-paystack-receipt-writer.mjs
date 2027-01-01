@@ -28,6 +28,7 @@ test("Paystack SQL fixture covers mismatch, direct write, and authenticated deni
   assert.match(sqlTest, /direct shared-role ledger insert was allowed/);
   assert.match(sqlTest, /authenticated role invoked the Paystack writer/);
   assert.match(sqlTest, /duplicate Paystack receipt was not idempotent/);
+  assert.match(sqlTest, /ambiguous owner organization was accepted/);
 });
 
 
