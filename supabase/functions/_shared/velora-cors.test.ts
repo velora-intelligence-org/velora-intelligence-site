@@ -4,6 +4,7 @@ import { isAllowedVeloraOrigin, veloraCorsHeaders } from "./velora-cors.ts";
 Deno.test("allows only canonical Velora production origins", () => {
   assertEquals(isAllowedVeloraOrigin("https://velora-intelligence-site.vercel.app"), true);
   assertEquals(isAllowedVeloraOrigin("https://odorhenry002.github.io"), true);
+  assertEquals(isAllowedVeloraOrigin("https://velora-intelligence-org.github.io"), true);
   assertEquals(isAllowedVeloraOrigin("https://velora-intelligence-site.netlify.app"), true);
   assertEquals(isAllowedVeloraOrigin("https://velora-intelligence-site-git-main-preview.vercel.app"), false);
   assertEquals(isAllowedVeloraOrigin("https://attacker.example"), false);
@@ -11,8 +12,8 @@ Deno.test("allows only canonical Velora production origins", () => {
 });
 
 Deno.test("echoes an allow-listed origin and varies by Origin", () => {
-  const headers = veloraCorsHeaders("https://velora-intelligence-site.vercel.app", "POST, OPTIONS");
-  assertEquals(headers["Access-Control-Allow-Origin"], "https://velora-intelligence-site.vercel.app");
+  const headers = veloraCorsHeaders("https://velora-intelligence-org.github.io", "POST, OPTIONS");
+  assertEquals(headers["Access-Control-Allow-Origin"], "https://velora-intelligence-org.github.io");
   assertEquals(headers["Vary"], "Origin");
   assertEquals(headers["Access-Control-Allow-Origin"].includes("*"), false);
 });
