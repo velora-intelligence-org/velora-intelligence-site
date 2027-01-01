@@ -86,6 +86,22 @@ async function renewClaim(db:any,claim:any) {
   claim.leaseExpiresAt=nextLease;
 }
 
+async function revalidateClaimRights(db:any,claim:any) {
+  const [{data:intake,error:intakeError},{data:registry,error:registryError}]=await Promise.all([
+    db.from("velora_global_source_intake")
+      .select("id,organization_id,source_name,source_url,source_kind,access_mode,auth_required,rights_status,automation_allowed,permitted_actions,refresh_interval_minutes,status,connector_state,next_check_at")
+      .eq("id",claim.sourceId).eq("organization_id",ORG_ID).maybeSingle(),
+    db.from("sector_source_registry")
+      .select("id,organization_id,source_name,source_url,access_mode,rights_status,enabled,health_status,permitted_fields,refresh_interval_minutes,terms_url,rate_limit_policy,updated_at")
+      .eq("organization_id",ORG_ID).eq("source_name",REGISTRY_NAME).eq("source_url",CSV_URL).maybeSingle()
+  ]);
+  if(intakeError||registryError||!intake||!registry)throw new Error("CanadaBuys source rights changed or became unavailable before fetch.");
+  if(intake.connector_state!=="running"||intake.next_check_at!==claim.leaseExpiresAt)
+    throw new Error("CanadaBuys claim lease changed before fetch.");
+  const rights=evaluateCanadaBuysSourceRights(intake,registry,CSV_URL);
+  if(!rights.allowed)throw new Error(rights.reason||"CanadaBuys source rights were revoked before fetch.");
+}
+
 async function fetchDataset() {
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),20_000);
@@ -143,6 +159,7 @@ export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ct
       next_check_at:claim.intake?.next_check_at||null,refresh_interval_minutes:claim.refreshMinutes||null,
       note:"The approved source refresh interval has not elapsed; no external request was made."});
     await renewClaim(db,claim);
+    await revalidateClaimRights(db,claim);
     externalFetchPerformed=true;
     const dataset=await fetchDataset();
     const parsed=parseCanadaBuysCsv(dataset.text);
