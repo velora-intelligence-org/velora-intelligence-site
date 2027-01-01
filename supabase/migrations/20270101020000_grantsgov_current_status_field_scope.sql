@@ -30,6 +30,8 @@ BEGIN
       ) AS permitted(field)
       ORDER BY field
     ),
+    terms_url = 'https://www.grants.gov/api/terms-conditions',
+    notes = concat_ws(E'\\n\\n', nullif(r.notes,''), 'Current-status verification uses the official public Search2 and fetchOpportunity APIs. Exact API fields: id, number, title, oppStatus, openDate and closeDate. Only exact record identity plus conclusive publisher status may be persisted. Attribution: This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services. See https://www.grants.gov/api/api-guide and https://www.grants.gov/api/terms-conditions.'),
     updated_at = now()
     WHERE r.organization_id = 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid
       AND r.source_name = 'Grants.gov Applicant Search API'
