@@ -103,7 +103,11 @@ Deno.serve(async (req: Request) => {
       tx?.domain === "live" &&
       tx?.reference === order.paystack_reference &&
       Number.isSafeInteger(Number(tx?.amount)) &&
+      Number.isSafeInteger(Number(order.amount_kobo)) &&
+      Number.isSafeInteger(Number(tx?.amount)) &&
       Number(tx.amount) === Number(order.amount_kobo) &&
+      Number.isSafeInteger(Number(tx?.id)) && Number(tx.id) > 0 &&
+      typeof tx?.paid_at === "string" && Number.isFinite(Date.parse(tx.paid_at)) &&
       tx?.currency === order.currency_code;
 
     if (!matchesPaidOrder) {
@@ -114,7 +118,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const paidAt = tx.paid_at || new Date().toISOString();
+    const paidAt = tx.paid_at;
     if (order.status !== "paid") {
       const { data: updated, error: updateError } = await admin
         .from("store_orders")
