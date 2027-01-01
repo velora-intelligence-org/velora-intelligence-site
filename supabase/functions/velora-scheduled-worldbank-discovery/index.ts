@@ -77,20 +77,9 @@ export default {
    runId=run.id;
 
    const headers={"Accept":"application/json","User-Agent":"VeloraScheduledDiscovery/1.0"};
-   const probeResponse=await fetch(API_BASE+"?format=json&rows=1&os=0&srt=noticedate&order=desc",{
-    headers,signal:AbortSignal.timeout(30000)
-   });
-   const probeRaw=await probeResponse.text();
-   if(!probeResponse.ok)throw new Error("World Bank API count request HTTP "+probeResponse.status+": "+probeRaw.slice(0,500));
-   const probe=JSON.parse(probeRaw);
-   const {data:probeHeartbeatOk,error:probeHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{
-    p_run_id:runId,p_lease_token:runKey
-   });
-   if(probeHeartbeatError)throw probeHeartbeatError;
-   if(probeHeartbeatOk!==true)throw new Error("World Bank importer lost ownership after its dataset-count request.");
-   const datasetCount=Number(probe.total);
-   if(!Number.isFinite(datasetCount)||datasetCount<1)throw new Error("World Bank API returned an invalid dataset count.");
+   // Avoid a separate count probe: the paginated response is the authoritative data request.
    const pageSize=200;
+   let datasetCount: number | null = null;
    const pagesToFetch=1;
    const skip=0;
    for(let page=0;page<pagesToFetch;page++) {
@@ -101,6 +90,8 @@ export default {
     const raw=await response.text();
     if(!response.ok)throw new Error("World Bank API page "+(page+1)+" HTTP "+response.status+": "+raw.slice(0,500));
     const payload=JSON.parse(raw);
+    const totalValue=Number(payload.total);
+    datasetCount=Number.isFinite(totalValue)&&totalValue>=0?totalValue:null;
     const {data:pageHeartbeatOk,error:pageHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{
      p_run_id:runId,p_lease_token:runKey
     });
