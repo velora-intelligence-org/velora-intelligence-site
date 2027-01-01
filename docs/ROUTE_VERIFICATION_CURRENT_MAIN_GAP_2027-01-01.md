@@ -110,3 +110,18 @@ The trigger catalog returned exactly one non-internal trigger on `public.job_app
 Its function body checks only the `Submitted` transition: timestamp, a reference or HTTPS evidence URL, and a completed handoff whose evidence matches the authenticated human confirmer. It does not fire specifically for updates to the route-verification columns and contains no checks of those columns. The trigger therefore cannot be relied upon as a route-verification guard.
 
 **Scope correction:** the above production catalog facts apply to `public.job_applications`. The owner-facing `submission-hub.html` flow also writes the separate `public.velora_submission_cases` data model; its own table grants, policies, triggers, RPCs and deployed submission-agent behavior require a separate authorization audit before the two workflows can be considered equivalent.
+
+
+### Separate live `velora_submission_cases` boundary
+
+A separate read-only catalog query inspected `public.velora_submission_cases`, which is written by the owner-facing submission hub and consumed by the submission-agent workflow. The results show:
+
+- `authenticated` has table-level INSERT, SELECT, and UPDATE privileges on `public.velora_submission_cases`.
+- `authenticated` also has column-level INSERT and UPDATE privileges on `verified_submission_url`, `submission_route_verified`, and `route_verified_at`.
+- `service_role` has no table-level INSERT/UPDATE grant in the returned table-privilege rows, and no column-level INSERT/UPDATE rows for these route fields. Its returned table-level grants are REFERENCES, TRIGGER, and TRUNCATE; the returned column-level route privileges are REFERENCES only.
+- `anon` has no table-level INSERT/UPDATE/SELECT grant in the returned rows; its returned table grants are REFERENCES, TRIGGER, and TRUNCATE, and its route-column privilege rows are REFERENCES only.
+- `postgres` has table-level INSERT/UPDATE/SELECT/DELETE and column-level route-field INSERT/UPDATE/SELECT.
+
+This is a second independent owner-write path, not merely a UI-only concern on `job_applications`. The current submission-hub code writes the verified route fields directly through the authenticated Supabase client. The production rebuild must therefore cover both tables and the full submission-agent path, rather than hardening only the job-application package generator.
+
+The query did not return any `velora_submission_cases` trigger or RLS policy definitions; those remain to be inventoried in the follow-up schema reconstruction. Table-level grants are reported separately from column-level grants, so the route-column grants above are not the only privileges relevant to effective access.
