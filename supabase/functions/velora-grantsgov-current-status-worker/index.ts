@@ -9,6 +9,7 @@ import {
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE = "Grants.gov Applicant Search API";
 const SOURCE_URL = "https://api.grants.gov/v1/api/search2";
+const SOURCE_TERMS_URL = "https://www.grants.gov/api/terms-conditions";
 const MAX_RECORDS = 3;
 const MAX_CANDIDATES = 30;
 const REQUIRED_FIELDS = ["id", "number", "title", "oppStatus", "openDate", "closeDate"];
@@ -37,7 +38,7 @@ export default {
     // No publisher request is made until the exact source and field permissions pass.
     const { data: permission, error: permissionError } = await db
       .from("sector_source_registry")
-      .select("enabled,rights_status,health_status,access_mode,permitted_fields")
+      .select("enabled,rights_status,health_status,access_mode,permitted_fields,terms_url")
       .eq("organization_id", ORG_ID)
       .eq("source_name", SOURCE)
       .eq("source_url", SOURCE_URL)
@@ -49,7 +50,8 @@ export default {
     if (permission?.enabled !== true ||
         permission?.rights_status !== "open_data" ||
         permission?.health_status !== "healthy" ||
-        permission?.access_mode !== "public_no_key") {
+        permission?.access_mode !== "public_no_key" ||
+        permission?.terms_url !== SOURCE_TERMS_URL) {
       return json({
         ok: true, skipped: true,
         reason: "Grants.gov must be enabled, healthy, open-data and public-no-key before verification.",
