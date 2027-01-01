@@ -25,7 +25,14 @@ const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 function status(s,bad=false){$("auth").textContent=s;$("auth").className="status "+(bad?"warn":"good");}
 async function callAgent(body){const {data,error}=await db.functions.invoke("velora-browser-agent-queue",{body});if(error)throw new Error(error.message||"Browser queue request failed.");if(data?.error)throw new Error(data.error);return data;}
 async function loadReady(){
- const {data:apps,error}=await db.from("job_applications").select("id,role_title,organisation,status,source_url,verified_submission_url,submission_route_verified,cv_document_id,tailored_cv_draft,application_route,portal_provider,supporting_document_ids").eq("organization_id",orgId).eq("created_by",session.user.id).eq("status","Ready for review").order("updated_at",{ascending:false}).limit(40);
+ const baseColumns="id,role_title,organisation,status,source_url,verified_submission_url,submission_route_verified,cv_document_id,tailored_cv_draft,application_route,portal_provider,supporting_document_ids";
+ let {data:apps,error}=await db.from("job_applications").select(baseColumns+",candidate_submission_url").eq("organization_id",orgId).eq("created_by",session.user.id).eq("status","Ready for review").order("updated_at",{ascending:false}).limit(40);
+ let candidateStorageAvailable=true;
+ if(error&&String(error.message||"").includes("candidate_submission_url")){
+  candidateStorageAvailable=false;
+  const fallback=await db.from("job_applications").select(baseColumns).eq("organization_id",orgId).eq("created_by",session.user.id).eq("status","Ready for review").order("updated_at",{ascending:false}).limit(40);
+  apps=fallback.data;error=fallback.error;
+ }
  if(error)throw error;
  const {data:docs,error:de}=await db.from("application_documents").select("id,title,document_type").eq("user_id",session.user.id).order("created_at",{ascending:false});
  if(de)throw de;
@@ -35,18 +42,18 @@ async function loadReady(){
  for(const a of candidates){
   const card=document.createElement("article");card.className="item";
   const h=document.createElement("strong");h.textContent=a.role_title+" — "+(a.organisation||"Organisation not set");card.appendChild(h);
-  const state=document.createElement("p");state.className="small muted";state.textContent=a.submission_route_verified?"Official route verified: "+a.verified_submission_url:"Official route not yet verified";card.appendChild(state);
-  const url=document.createElement("input");url.type="url";url.placeholder="https://employer-careers.example/application/form";url.value=a.verified_submission_url||"";url.setAttribute("aria-label","Official application URL");card.appendChild(url);
+  const state=document.createElement("p");state.className="small muted";state.textContent=a.submission_route_verified?"Legacy route flag present; independent verification is not available in this release. Do not submit.":a.candidate_submission_url?"Candidate URL saved; independent verification pending. Route remains blocked.":"No independently verified route. Route remains blocked.";card.appendChild(state);
+  const url=document.createElement("input");url.type="url";url.placeholder="https://employer-careers.example/application/form";url.value=a.candidate_submission_url||"";url.setAttribute("aria-label","Candidate official application URL (not verified)");card.appendChild(url);
   const provider=document.createElement("select");provider.innerHTML='<option value="generic">Generic form</option><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="workday">Workday</option><option value="successfactors">SAP SuccessFactors</option><option value="ashby">Ashby</option>';provider.value=a.portal_provider||"generic";card.appendChild(provider);
   const docsWrap=document.createElement("div");docsWrap.className="small";docsWrap.textContent="Supporting documents to attach:";card.appendChild(docsWrap);
   const selected=new Set(a.supporting_document_ids||[]);
   (docs||[]).filter(d=>d.document_type!=="cv").forEach(d=>{const label=document.createElement("label");label.className="doc";const cb=document.createElement("input");cb.type="checkbox";cb.checked=selected.has(d.id);cb.value=d.id;label.append(cb,document.createTextNode(d.title+" ("+d.document_type+")"));docsWrap.appendChild(label);});
-  const save=document.createElement("button");save.textContent="Save and verify this official route";save.addEventListener("click",async()=>{
+  const save=document.createElement("button");save.textContent="Save candidate URL (route remains blocked)";save.disabled=!candidateStorageAvailable;if(!candidateStorageAvailable)save.title="Candidate route storage is unavailable until the database migration is applied.";save.addEventListener("click",async()=>{
    save.disabled=true;try{const parsed=new URL(url.value.trim());if(parsed.protocol!=="https:"||parsed.username||parsed.password)throw new Error("Enter a credential-free HTTPS URL.");if(!a.source_url||!parsed.hostname)throw new Error("The source opportunity is missing.");
     const ids=Array.from(docsWrap.querySelectorAll('input[type="checkbox"]:checked')).map(x=>x.value).slice(0,4);
-    const {error}=await db.from("job_applications").update({application_route:"Permitted browser workflow",verified_submission_url:parsed.href,submission_route_verified:true,submission_route_verified_at:new Date().toISOString(),portal_provider:provider.value,portal_adapter_version:null,adapter_verified:false,adapter_verified_at:null,adapter_verification_evidence:{},supporting_document_ids:ids,execution_state:"ready",updated_at:new Date().toISOString()}).eq("id",a.id).eq("organization_id",orgId).eq("created_by",session.user.id);
-    if(error)throw error;state.textContent="Verified official route saved. The queue can now claim this application.";state.className="small good";await loadReady();
-   }catch(e){alert(e.message||"Could not verify route.");}finally{save.disabled=false;}
+    const {error}=await db.from("job_applications").update({candidate_submission_url:parsed.href,portal_provider:provider.value,portal_adapter_version:null,adapter_verified:false,adapter_verified_at:null,adapter_verification_evidence:{},supporting_document_ids:ids,execution_state:"ready",updated_at:new Date().toISOString()}).eq("id",a.id).eq("organization_id",orgId).eq("created_by",session.user.id);
+    if(error)throw error;state.textContent="Candidate URL saved. It is not verified; execution remains blocked until independent route verification.";state.className="small muted";await loadReady();
+   }catch(e){alert(e.message||"Could not save route candidate. The route remains blocked.");}finally{save.disabled=false;}
   });card.appendChild(save);root.appendChild(card);
  }
 }
