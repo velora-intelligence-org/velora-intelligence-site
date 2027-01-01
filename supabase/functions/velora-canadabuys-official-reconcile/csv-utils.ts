@@ -1,6 +1,6 @@
 export type CanadaBuysRecord = { referenceNumber:string; solicitationNumber:string; title:string; deadline:string; status:string; published:string; url:string|null };
 export type ExistingOpportunity = { id:string; source_record_id:string|null; source_reference_id?:string|null; title:string };
-export type ReconciliationMatch = { opportunity_id:string; matched_reference:string; title:string; deadline_at:string|null; is_open:boolean|null };
+export type ReconciliationMatch = { opportunity_id:string; matched_reference:string; title:string; deadline_at:string|null; is_open:boolean|null; notice_url:string|null };
 
 export function parseCsv(input:string):string[][] {
   const rows:string[][]=[]; let row:string[]=[]; let cell=""; let quoted=false;
@@ -10,6 +10,14 @@ export function parseCsv(input:string):string[][] {
 }
 function findColumn(headers:string[],patterns:RegExp[]){return headers.findIndex(h=>patterns.some(p=>p.test(h.toLowerCase())));}
 function value(row:string[],i:number){return i>=0?String(row[i]||"").trim():"";}
+function officialNoticeUrl(raw:string):string|null {
+  if(!raw)return null;
+  try {
+    const url=new URL(raw);
+    if(url.protocol!=="https:"||url.hostname.toLowerCase()!=="canadabuys.canada.ca"||url.username||url.password)return null;
+    return url.toString();
+  } catch { return null; }
+}
 
 export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaBuysRecord[]}{
   const rows=parseCsv(csv.replace(/^\uFEFF/,""));if(rows.length<2)throw new Error("CanadaBuys CSV contains no data rows.");
@@ -27,7 +35,7 @@ export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaB
   if(c.title<0||c.status<0)throw new Error("CanadaBuys CSV is missing title or tender-status columns.");
   const records=rows.slice(1).map(r=>({
     referenceNumber:value(r,c.reference),solicitationNumber:value(r,c.solicitation),title:value(r,c.title),
-    deadline:value(r,c.deadline),status:value(r,c.status),published:value(r,c.published),url:value(r,c.url)||null
+    deadline:value(r,c.deadline),status:value(r,c.status),published:value(r,c.published),url:officialNoticeUrl(value(r,c.url))
   })).filter(x=>x.title&&(x.referenceNumber||x.solicitationNumber));
   return {headers,records};
 }
@@ -67,7 +75,7 @@ export function reconcileExistingRecords(existing:ExistingOpportunity[],records:
     const isOpen=classifyStatus(match.status,deadlineAt,nowMs);
     const ref=keys.find(k=>normalizeReference(match.referenceNumber)===k||normalizeReference(match.solicitationNumber)===k)
       ||normalizeReference(match.referenceNumber||match.solicitationNumber);
-    matches.push({opportunity_id:item.id,matched_reference:ref,title:match.title,deadline_at:deadlineAt,is_open:isOpen});
+    matches.push({opportunity_id:item.id,matched_reference:ref,title:match.title,deadline_at:deadlineAt,is_open:isOpen,notice_url:match.url});
   }
   return {matches,unmatched,titleMismatches};
 }
