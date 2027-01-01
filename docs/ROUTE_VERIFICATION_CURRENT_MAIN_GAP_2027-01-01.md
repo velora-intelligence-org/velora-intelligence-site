@@ -125,3 +125,16 @@ A separate read-only catalog query inspected `public.velora_submission_cases`, w
 This is a second independent owner-write path, not merely a UI-only concern on `job_applications`. The current submission-hub code writes the verified route fields directly through the authenticated Supabase client. The production rebuild must therefore cover both tables and the full submission-agent path, rather than hardening only the job-application package generator.
 
 The query did not return any `velora_submission_cases` trigger or RLS policy definitions; those remain to be inventoried in the follow-up schema reconstruction. Table-level grants are reported separately from column-level grants, so the route-column grants above are not the only privileges relevant to effective access.
+
+
+### Submission-case RLS and trigger inventory
+
+A separate live catalog query returned exactly three RLS policies for `public.velora_submission_cases`:
+
+- `velora_submission_cases_insert_own` (authenticated INSERT): requires `created_by = auth.uid()` and membership in the row's organization.
+- `velora_submission_cases_select_own` (authenticated SELECT): applies the same creator and organization-membership predicate.
+- `velora_submission_cases_update_own` (authenticated UPDATE): applies the same creator and organization-membership predicate in both USING and WITH CHECK.
+
+None of these policy expressions constrains `verified_submission_url`, `submission_route_verified`, or `route_verified_at`, nor do they require an independent verifier role. A separate trigger catalog query returned no non-internal triggers on `public.velora_submission_cases`.
+
+This establishes that the owner/creator-scoped RLS policy is not a route-verification authority boundary, and there is no table trigger on this table to supply the missing field-level guard. It does not by itself test every view, RPC, inherited grant, or Edge Function path. The route boundary rebuild must explicitly cover INSERT as well as UPDATE: a creator can otherwise introduce already-marked-as-verified route fields when creating a submission case.
