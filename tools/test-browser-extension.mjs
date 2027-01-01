@@ -267,6 +267,14 @@ test("submission case source identity is creator-scoped to prevent cross-member 
   assert.match(read("tools/test-receipt-candidate-integrity.sql"), /real member B source-sync RPC overwrote member A case/);
 });
 
+test("both browser queue endpoints enforce the shared exact-origin CORS policy", () => {
+  for (const endpoint of [queueEndpoint, submissionQueue]) {
+    assert.match(endpoint, /isAllowedVeloraOrigin\(origin\)/);
+    assert.match(endpoint, /veloraCorsHeaders\(/);
+    assert.match(endpoint, /if\(!isAllowedVeloraOrigin\(origin\)\)/);
+  }
+});
+
 test("creator-scoped migration recreates every source-sync upsert against the new unique key", () => {
   const migration = read("supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql");
   const syncFunction = migration.slice(migration.indexOf("create or replace function public.velora_sync_submission_cases()"));
@@ -279,15 +287,17 @@ test("creator-scoped migration recreates every source-sync upsert against the ne
 });
 
 
-test("owner-facing browser console cannot self-certify a submission route", () => {
-  assert.match(consolePage, /submission_route_verified:false/);
-  assert.match(consolePage, /verified_submission_url:null/);
+test("owner-facing browser console stores only an unverified route candidate", () => {
+  assert.match(consolePage, /candidate_submission_url:parsed\.href/);
+  assert.match(consolePage, /Save candidate URL \(route remains blocked\)/);
   assert.doesNotMatch(consolePage, /submission_route_verified:true/);
+  assert.doesNotMatch(consolePage, /verified_submission_url\s*:/);
   assert.match(consolePage, /route remains blocked/i);
 });
-test("submission hub cannot self-certify a submission route", () => {
-  assert.match(submissionHub, /submission_route_verified:false/);
-  assert.match(submissionHub, /verified_submission_url:null/);
+test("submission hub stores only an unverified route candidate", () => {
+  assert.match(submissionHub, /candidate_submission_url:u\.href/);
+  assert.match(submissionHub, /Save candidate URL and prepare case \(route remains blocked\)/);
   assert.doesNotMatch(submissionHub, /submission_route_verified:true/);
+  assert.doesNotMatch(submissionHub, /verified_submission_url\s*:/);
   assert.match(submissionHub, /route remains blocked/i);
 });
