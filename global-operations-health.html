@@ -12,7 +12,7 @@
 <body><main>
 <p><a href="./dashboard.html">← Command Centre</a> · <a href="./global-command-dashboard.html">Global Command Dashboard</a> · <a href="./submission-operations.html">Submission Operations</a> · <a href="./platform-connections.html">Connections</a></p>
 <p class="muted">VELORA INTELLIGENCE · AUTHENTICATED LIVE OPERATIONS</p><h1>Global Operations Health</h1>
-<p class="muted">Evidence-backed workspace metrics. A queued or prepared application is never counted as submitted; a payment is never counted as collected without verification evidence.</p>
+<p class="muted">Evidence-backed workspace metrics. A queued or prepared application is never counted as submitted. Revenue totals are withheld until a verifier-only provider attestation can be independently enforced.</p>
 <div class="panel"><div class="row"><div id="status" class="status" role="status" aria-live="polite">Checking signed-in workspace…</div><div><button id="refresh">Refresh all metrics</button><button id="signout" class="alt">Sign out</button></div></div><p class="small muted" id="updated">Not yet refreshed.</p></div>
 <section class="panel"><h2>Global discovery</h2><div class="grid">
 <div class="metric"><strong id="opps">—</strong><span>Opportunity records</span></div>
@@ -38,9 +38,9 @@
 </div><p class="small muted" id="workerNote">Worker status is based on the authenticated user's latest registration record. Online status alone does not prove a task completed.</p></section>
 <section class="panel"><h2>Revenue evidence</h2><div class="grid">
 <div class="metric"><strong id="ledgerRows">—</strong><span>Revenue ledger entries</span></div>
-<div class="metric"><strong id="verifiedPayments">—</strong><span>Evidence-backed received entries</span></div>
-<div class="metric"><strong id="collected">—</strong><span>Collected amount (by currency)</span></div>
-</div><p class="small muted">Only entries with a received/collected/paid status, verification timestamp and evidence URL are included in the collected amount.</p></section>
+<div class="metric"><strong id="verifiedPayments">—</strong><span>Provider-verified receipts (withheld)</span></div>
+<div class="metric"><strong id="collected">—</strong><span>Collected amount (withheld)</span></div>
+</div><p class="small muted">A ledger status, timestamp or caller-supplied evidence URL is not sufficient proof of settlement. Collected cash is intentionally withheld pending an independently enforced Paystack verifier authority.</p></section>
 <section class="panel"><h2>Measured throughput · rolling 60 minutes</h2><div class="grid">
 <div class="metric"><strong id="sourceRunsPerMin">—</strong><span>Completed source retrieval runs / minute</span></div>
 <div class="metric"><strong id="recordsFetchedPerMin">—</strong><span>Records fetched / minute</span></div>
@@ -102,8 +102,7 @@ async function refresh(){
    $('sourceBreakdown').textContent='Enabled '+enabledSources.length+' ('+healthyEnabled+' healthy, '+degradedEnabled+' degraded) · Disabled '+disabledSources+' · Auth required '+authRequired+' · Not tested '+notTested;
   const receiptRows=(appRows.data||[]).filter(x=>x.submitted_at&&x.submission_reference&&(x.submission_evidence_url||x.verified_submission_url));$('receipts').textContent=fmt(receiptRows.length);
   const worker=workerRows.data?.[0];$('workerState').textContent=worker?.state||'Not registered';$('workerVersion').textContent=worker?.agent_version||'—';$('heartbeat').textContent=worker?.last_seen_at?new Date(worker.last_seen_at).toLocaleString():'—';$('workerError').textContent=worker?.last_error||'None reported';$('workerNote').textContent=worker?'Worker ID is not displayed. Reported state: '+worker.state+'. Check heartbeat age and task result before treating the worker as operational.':'No worker registration is visible for this signed-in user.';
-  const money={};let verifiedCount=0;for(const row of revenueRows.data||[]){if(['received','collected','paid'].includes(String(row.status||'').toLowerCase())&&row.verified_at&&row.evidence_url){verifiedCount++;const cur=String(row.currency_code||'UNKNOWN').toUpperCase();money[cur]=(money[cur]||0)+Number(row.amount||0);}}
-  $('verifiedPayments').textContent=fmt(verifiedCount);$('collected').textContent=Object.entries(money).length?Object.entries(money).map(([c,n])=>c+' '+n.toLocaleString(undefined,{maximumFractionDigits:2})).join(' · '):'0 verified';
+  $('verifiedPayments').textContent='Withheld';$('collected').textContent='Withheld pending trusted verifier';
   say('Connected to '+(selected.organizations?.name||'your workspace')+'. All counts refreshed from live workspace records.','ok');$('updated').textContent='Last refreshed: '+new Date().toLocaleString();
  }catch(e){say(e.message||String(e),'bad');}finally{busy=false;$('refresh').disabled=false;}
 }

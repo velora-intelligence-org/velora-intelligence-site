@@ -332,6 +332,8 @@ jobs:
         run: node --test tools/test-opportunity-verification-write-guards.mjs
       - name: Test browser assistant permissions and submission safety
         run: node --test tools/test-browser-extension.mjs
+      - name: Test truthful revenue metrics and withheld cash totals
+        run: node --test tools/test-revenue-dashboard-truthful-metrics.mjs
       - name: Test submission sync workspace membership isolation
         run: node --test tools/test-submission-sync-membership.mjs
       - name: Test safe application message extraction
