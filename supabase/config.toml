@@ -63,3 +63,10 @@ verify_jwt = false
 
 [functions.velora-grantsgov-current-status-worker]
 verify_jwt = false
+
+
+[functions.velora-canadabuys-official-reconcile]
+verify_jwt = false
+
+[functions.velora-canadabuys-csv-connector]
+verify_jwt = false
