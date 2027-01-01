@@ -577,7 +577,6 @@ check("AfDB procurement links enforce an exact hostname or true subdomain bounda
 });
 
 const platformConnection = read("supabase/functions/velora-platform-connection/index.ts");
-const platformConnection = read("supabase/functions/velora-platform-connection/index.ts");
 check("platform connection source restored with canonical Vercel CORS and server-side workspace authorization", () => {
   assert.match(platformConnection, /https:\/\/velora-intelligence-site\.vercel\.app/);
   assert.match(platformConnection, /https:\/\/velora-intelligence-site-org\.vercel\.app/);
