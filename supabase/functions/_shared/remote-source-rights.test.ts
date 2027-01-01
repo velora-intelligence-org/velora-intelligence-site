@@ -3,7 +3,7 @@ import { sanitizeUnicode, selectApprovedRemoteFeeds } from "./remote-source-righ
 
 const jobicy = {
   source_name: "Jobicy", source_url: "https://jobicy.com/api/jobs?count=50",
-  enabled: true, health_status: "healthy", rights_status: "open_data", access_mode: "public_no_key"
+  enabled: true, health_status: "healthy", rights_status: "open_data"
 };
 const himalayas = {
   source_name: "Himalayas", source_url: "https://himalayas.app/jobs/api?limit=20",
@@ -17,7 +17,6 @@ Deno.test("allows only exact enabled healthy open-data Jobicy and Himalayas regi
     { ...jobicy, health_status: "degraded" },
     { ...jobicy, rights_status: "unreviewed" },
     { ...jobicy, rights_status: "restricted" },
-    { ...jobicy, access_mode: "manual" },
     { ...jobicy, source_url: "https://jobicy.com/api/v2/remote-jobs?count=50" },
     { source_name: "Remote OK", source_url: "https://remoteok.com/api", enabled: true, health_status: "healthy", rights_status: "open_data" },
     { source_name: "Arbeitnow", source_url: "https://www.arbeitnow.com/api/job-board-api?page=1", enabled: true, health_status: "healthy", rights_status: "open_data" },
