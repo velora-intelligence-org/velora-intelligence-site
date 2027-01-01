@@ -276,7 +276,9 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   // A future deadline or recent publication is also required for positive open status.
   // Existing source-specific API decisions are preserved; this page verifier only
   // refreshes its own prior decisions or previously unverified rows.
-  if (canUpdateCurrentStatus && statusDecision.verification !== "unverified") {
+  if (canUpdateCurrentStatus) {
+    // The checked-at timestamp is also a retry backoff for inconclusive records;
+    // the preparation gate still requires the explicit verified_open status.
     opportunityPatch.current_status_verification = statusDecision.verification;
     opportunityPatch.current_status_checked_at = checkedAt;
   }
