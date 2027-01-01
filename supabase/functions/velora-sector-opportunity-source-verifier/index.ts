@@ -239,10 +239,9 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     publishedAt: row.published_at,
     nowMs: Date.parse(checkedAt)
   });
-  const currentStatusMethod = canUpdateCurrentStatus &&
-    statusDecision.verification !== "unverified"
-      ? SECTOR_CURRENT_STATUS_METHOD
-      : priorCurrentStatusMethod || null;
+  const currentStatusMethod = canUpdateCurrentStatus && titleMatch
+    ? SECTOR_CURRENT_STATUS_METHOD
+    : priorCurrentStatusMethod || null;
   const verification = {
     checked_at: checkedAt,
     method: "approved_source_domain_http_title_match",
@@ -255,8 +254,9 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     closure_signals: closureSignals,
     current_status_method: currentStatusMethod,
     current_status_evidence: {
-      outcome: canUpdateCurrentStatus ? statusDecision.verification : "source_specific_decision_preserved",
+      outcome: canUpdateCurrentStatus && titleMatch ? statusDecision.verification : "not_assessed",
       classification: statusDecision.verification,
+      title_match: titleMatch,
       method: currentStatusMethod,
       open_signals: statusDecision.openSignals,
       closure_signals: statusDecision.closureSignals,
@@ -276,7 +276,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   // A future deadline or recent publication is also required for positive open status.
   // Existing source-specific API decisions are preserved; this page verifier only
   // refreshes its own prior decisions or previously unverified rows.
-  if (canUpdateCurrentStatus) {
+  if (canUpdateCurrentStatus && titleMatch) {
     // The checked-at timestamp is also a retry backoff for inconclusive records;
     // the preparation gate still requires the explicit verified_open status.
     opportunityPatch.current_status_verification = statusDecision.verification;
@@ -315,7 +315,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
       p_rejected_count: 0, p_error_count: error || httpStatus === null ? 1 : 0,
       p_error_summary: error?.message || (httpStatus === null ? detail.slice(0, 1000) : null),
       p_next_retry_at: null,
-      p_result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals, current_status_classification: statusDecision.verification, current_status_updated: canUpdateCurrentStatus && statusDecision.verification !== "unverified" }
+      p_result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals, current_status_classification: statusDecision.verification, current_status_updated: canUpdateCurrentStatus && titleMatch }
     });
     runUpdateError = runError || (finalized !== true ? new Error("Source verifier lost lease ownership before finalization.") : null);
   }
@@ -330,7 +330,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     source_verified: !error && Boolean(updatedOpportunity) && verified,
     current_status_classification: statusDecision.verification,
     current_status_verification: canUpdateCurrentStatus && statusDecision.verification !== "unverified" ? statusDecision.verification : row.current_status_verification,
-    current_status_updated: !error && Boolean(updatedOpportunity) && canUpdateCurrentStatus && statusDecision.verification !== "unverified",
+    current_status_updated: !error && Boolean(updatedOpportunity) && canUpdateCurrentStatus && titleMatch,
     detail: error?.message || (!updatedOpportunity ? "Another process changed this record's source verification state; this stale result was not applied." : runUpdateError instanceof Error ? runUpdateError.message : detail)
   };
 }
