@@ -230,8 +230,14 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   const priorSourceVerification = prior.source_verification && typeof prior.source_verification === "object"
     ? prior.source_verification : {};
   const priorCurrentStatusMethod = String(priorSourceVerification.current_status_method || "");
+  const priorGenericStatusCheckedAt = String(priorSourceVerification.current_status_checked_at || "");
+  const rowCurrentStatusCheckedAt = row.current_status_checked_at
+    ? new Date(String(row.current_status_checked_at)).toISOString() : "";
+  const genericStatusStillOwns = priorCurrentStatusMethod === SECTOR_CURRENT_STATUS_METHOD &&
+    !!priorGenericStatusCheckedAt && !!rowCurrentStatusCheckedAt &&
+    priorGenericStatusCheckedAt === rowCurrentStatusCheckedAt;
   const canUpdateCurrentStatus = row.current_status_verification === "unverified" ||
-    row.current_status_verification == null || priorCurrentStatusMethod === SECTOR_CURRENT_STATUS_METHOD;
+    row.current_status_verification == null || genericStatusStillOwns;
   const statusDecision = classifySectorOpportunityCurrentStatus({
     titleMatch,
     pageText: pageEvidenceText,
@@ -241,7 +247,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   });
   const currentStatusMethod = canUpdateCurrentStatus && titleMatch
     ? SECTOR_CURRENT_STATUS_METHOD
-    : priorCurrentStatusMethod || null;
+    : genericStatusStillOwns ? SECTOR_CURRENT_STATUS_METHOD : null;
   const verification = {
     checked_at: checkedAt,
     method: "approved_source_domain_http_title_match",
@@ -253,6 +259,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     title_match: titleMatch,
     closure_signals: closureSignals,
     current_status_method: currentStatusMethod,
+    current_status_checked_at: canUpdateCurrentStatus && titleMatch ? checkedAt : genericStatusStillOwns ? priorGenericStatusCheckedAt : null,
     current_status_evidence: {
       outcome: canUpdateCurrentStatus && titleMatch ? statusDecision.verification : "not_assessed",
       classification: statusDecision.verification,
@@ -370,7 +377,9 @@ export default {
           sourceCheckedAt: Number.isFinite(parsed) ? new Date(parsed).toISOString() : null,
           currentStatus: row.current_status_verification,
           currentStatusCheckedAt: row.current_status_checked_at,
-          currentStatusMethod: sourceVerification?.current_status_method
+          currentStatusMethod: sourceVerification?.current_status_method === SECTOR_CURRENT_STATUS_METHOD &&
+            String(sourceVerification?.current_status_checked_at || "") === String(row.current_status_checked_at || "")
+            ? sourceVerification.current_status_method : null
         }, now);
         const sourceKey = String(row.source_name || "").trim().toLowerCase();
         const selectedForSource = selectedSourceCounts.get(sourceKey) || 0;
