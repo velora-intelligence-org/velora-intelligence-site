@@ -14,6 +14,10 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm";
 const URL="https://gecptrxvdjwdtlktmmry.supabase.co", KEY="sb_publishable_WrQjDmjWUQJBhOsvDK_jpg_gG_dIoJM";
 const db=createClient(URL,KEY);
+function syncExtensionSession(s){
+  window.postMessage({type:"VELORA_QUEUE_SESSION",session:s?{access_token:s.access_token,expires_at:s.expires_at}:null},location.origin);
+}
+db.auth.onAuthStateChange((_event,s)=>{syncExtensionSession(s);});
 const $=id=>document.getElementById(id);
 let session=null,orgId=null,activeTask=null,latestReport=null,activePackage=null;
 const workerId="velora-browser-"+(sessionStorage.getItem("veloraBrowserWorker")||(()=>{const x=crypto.randomUUID();sessionStorage.setItem("veloraBrowserWorker",x);return x;})());
@@ -37,18 +41,19 @@ async function loadReady(){
   const docsWrap=document.createElement("div");docsWrap.className="small";docsWrap.textContent="Supporting documents to attach:";card.appendChild(docsWrap);
   const selected=new Set(a.supporting_document_ids||[]);
   (docs||[]).filter(d=>d.document_type!=="cv").forEach(d=>{const label=document.createElement("label");label.className="doc";const cb=document.createElement("input");cb.type="checkbox";cb.checked=selected.has(d.id);cb.value=d.id;label.append(cb,document.createTextNode(d.title+" ("+d.document_type+")"));docsWrap.appendChild(label);});
-  const save=document.createElement("button");save.textContent="Save and verify this official route";save.addEventListener("click",async()=>{
+  const save=document.createElement("button");save.textContent="Save supporting documents (route remains blocked)";save.addEventListener("click",async()=>{
    save.disabled=true;try{const parsed=new URL(url.value.trim());if(parsed.protocol!=="https:"||parsed.username||parsed.password)throw new Error("Enter a credential-free HTTPS URL.");if(!a.source_url||!parsed.hostname)throw new Error("The source opportunity is missing.");
     const ids=Array.from(docsWrap.querySelectorAll('input[type="checkbox"]:checked')).map(x=>x.value).slice(0,4);
-    const {error}=await db.from("job_applications").update({application_route:"Permitted browser workflow",verified_submission_url:parsed.href,submission_route_verified:true,submission_route_verified_at:new Date().toISOString(),portal_provider:provider.value,portal_adapter_version:null,adapter_verified:false,adapter_verified_at:null,adapter_verification_evidence:{},supporting_document_ids:ids,execution_state:"ready",updated_at:new Date().toISOString()}).eq("id",a.id).eq("organization_id",orgId).eq("created_by",session.user.id);
-    if(error)throw error;state.textContent="Verified official route saved. The queue can now claim this application.";state.className="small good";await loadReady();
+    const {error}=await db.from("job_applications").update({application_route:"Human route verification required",verified_submission_url:null,submission_route_verified:false,submission_route_verified_at:null,portal_provider:provider.value,portal_adapter_version:null,adapter_verified:false,adapter_verified_at:null,adapter_verification_evidence:{},supporting_document_ids:ids,execution_state:"blocked",updated_at:new Date().toISOString()}).eq("id",a.id).eq("organization_id",orgId).eq("created_by",session.user.id);
+    if(error)throw error;state.textContent="Supporting documents saved. Route verification is not available in this owner console; this application remains blocked until an independent verifier records evidence.";state.className="small good";await loadReady();
    }catch(e){alert(e.message||"Could not verify route.");}finally{save.disabled=false;}
   });card.appendChild(save);root.appendChild(card);
  }
 }
 async function start(){
  const {data,error}=await db.auth.getSession();if(error)throw error;session=data.session;
- if(!session){status("Sign in to Velora first, then reload this page.",true);return;}
+ if(!session){syncExtensionSession(null);status("Sign in to Velora first, then reload this page.",true);return;}
+ syncExtensionSession(session);
  const {data:members,error:me}=await db.from("organization_members").select("organization_id,organizations(name)").eq("user_id",session.user.id).order("created_at",{ascending:true});
  if(me||!members?.length)throw me||new Error("No workspace membership found.");
  const org=members.find(x=>String(x.organizations?.name||"").trim()==="VELORA INTELLIGENCE")||members[0];orgId=org.organization_id;
@@ -73,6 +78,8 @@ $("clear").addEventListener("click",()=>{activeTask=null;activePackage=null;late
 window.addEventListener("message",e=>{
  if(e.source!==window||e.origin!==location.origin||e.data?.type!=="VELORA_AGENT_REPORT")return;
  latestReport=e.data.report||{};$("report").textContent=JSON.stringify(latestReport,null,2);
+ for(const id of ["filled","blocked","unknown","receipt-btn"])$(id).disabled=true;
+ $("active").textContent += "\\nThe extension reported this task to the authenticated queue automatically. No submission is implied.";
  if(latestReport.receiptCandidate?.url){$("receipt-url").value=latestReport.receiptCandidate.url;if(latestReport.receiptCandidate.reference)$("receipt").value=latestReport.receiptCandidate.reference;}
 });
 async function sendReport(outcome,report){

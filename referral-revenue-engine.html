@@ -48,15 +48,13 @@ button,.btn{display:inline-block;padding:10px 13px;border:0;border-radius:8px;ba
 <div><label>Acceptance / attribution evidence URL (required for Won)</label><input name="evidence_url" type="url" placeholder="https://…"></div>
 </div><label>Update notes</label><textarea name="notes" maxlength="1500"></textarea><button type="submit">Update prospect stage</button></form><p class="small warning">Marking a prospect “Won” requires a real external reference and evidence link. It does not itself prove payment.</p></div>
 <div class="panel"><h2>Record actual revenue or a forecast</h2><form id="revenueForm"><div class="grid">
-<div><label>Event type *</label><select name="entry_type"><option value="expected_commission">Expected commission / forecast</option><option value="commission_agreement">Agreed commission</option><option value="invoice">Invoice issued</option><option value="receipt">Payment received — requires evidence</option></select></div>
+<div><label>Event type *</label><select name="entry_type"><option value="expected_commission">Expected commission / forecast</option><option value="commission_agreement">Agreed commission</option><option value="invoice">Invoice issued</option></select></div>
 <div><label>Title *</label><input name="title" required maxlength="180" placeholder="e.g. Referral commission — client account"></div>
 <div><label>Amount *</label><input name="amount" type="number" min="0.0001" step="0.0001" required></div>
 <div><label>Currency *</label><select name="currency_code"><option>USD</option><option>NGN</option><option>EUR</option><option>GBP</option></select></div>
 <div><label>Counterparty</label><input name="counterparty_name" maxlength="180"></div>
 <div><label>Commission rate (%)</label><input name="commission_rate" type="number" min="0" max="100" step="0.0001"></div>
-<div><label>Payment reference (required for receipt)</label><input name="payment_reference" maxlength="180"></div>
-<div><label>Payment evidence URL (required for receipt)</label><input name="evidence_url" type="url" placeholder="https://…"></div>
-</div><label>Evidence notes</label><textarea name="evidence_notes" maxlength="2000"></textarea><button type="submit">Record revenue event</button></form><p class="small warning">Forecasts, agreements and invoices are not collected cash. Only a receipt with a payment reference and evidence URL is recorded as verified. Refund and operating-cost accounting still needs a separate signed-off ledger design.</p></div>
+</div><label>Evidence notes</label><textarea name="evidence_notes" maxlength="2000"></textarea><button type="submit">Record revenue event</button></form><p class="small warning">Forecasts, agreements and invoices are not collected cash. Payment receipts can only be created by the independently verified Paystack reconciliation flow; this form cannot mark payments as received.</p></div>
 </section>
 </main>
 <script type="module">
@@ -64,12 +62,12 @@ import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 const URL='https://gecptrxvdjwdtlktmmry.supabase.co';
 const KEY='sb_publishable_WrQjDmjWUQJBhOsvDK_jpg_gG_dIoJM';
 const db=createClient(URL,KEY);
-const $=id=>document.getElementById(id);let session=null,prospects=[];
+const $=id=>document.getElementById(id);let session=null,prospects=[],organizationId=null;
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function say(v,bad=false){$('status').textContent=v;$('status').style.borderColor=bad?'#ff9d9d':'#263b52';}
-async function api(action,payload={}){const r=await fetch(URL+'/functions/v1/velora-referral-revenue-engine',{method:'POST',headers:{'Content-Type':'application/json','apikey':KEY,'Authorization':'Bearer '+session.access_token},body:JSON.stringify({action,...payload})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Revenue engine request failed');return d;}
+async function api(action,payload={}){const r=await fetch(URL+'/functions/v1/velora-referral-revenue-engine',{method:'POST',headers:{'Content-Type':'application/json','apikey':KEY,'Authorization':'Bearer '+session.access_token},body:JSON.stringify({...payload,action,organization_id:organizationId})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Revenue engine request failed');return d;}
 async function load(){say('Refreshing referral and revenue records…');const d=await api('dashboard');const t=d.totals||{};$('partnerCount').textContent=t.partner_programmes??0;$('prospectCount').textContent=t.prospects??0;$('dealCount').textContent=t.deals??0;$('receiptCount').textContent=t.verified_receipts??0;
- const {data,error}=await db.from('global_sales_prospects').select('id,company_name,prospect_type,lead_status,verification_status,source_url,website,notes').eq('organization_id','fe577b61-ce5a-4a47-9663-32cf9a19b2d7').order('created_at',{ascending:false}).limit(250);if(error)throw error;prospects=data||[];
+ const {data,error}=await db.from('global_sales_prospects').select('id,company_name,prospect_type,lead_status,verification_status,source_url,website,notes').eq('organization_id',organizationId).order('created_at',{ascending:false}).limit(250);if(error)throw error;prospects=data||[];
  $('partners').innerHTML=(d.partner_programmes||[]).length?d.partner_programmes.map(p=>'<article class="entry"><div class="row"><strong>'+esc(p.company_name)+'</strong><span class="tag">'+esc(p.lead_status)+'</span></div><div class="small muted">'+esc(p.verification_status)+' · '+esc(p.website||'')+'</div><div class="small">'+esc(p.notes||'')+'</div><a href="'+esc(p.source_url)+'" target="_blank" rel="noopener noreferrer">Open official partner programme</a></article>').join(''):'<div class="empty">No partner programme prospects recorded yet.</div>';
  $('prospectSelect').innerHTML='<option value="">Select prospect</option>'+prospects.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.company_name||p.contact_name||p.id)+' · '+esc(p.lead_status)+'</option>').join('');
  say('Connected to VELORA INTELLIGENCE. '+prospects.length+' prospects loaded.');
@@ -79,6 +77,6 @@ $('stageForm').addEventListener('submit',async e=>{e.preventDefault();const b=e.
 $('revenueForm').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const p=Object.fromEntries(new FormData(e.currentTarget));const d=await api('record_revenue',p);e.currentTarget.reset();await load();say(d.counted_as_collected?'Payment receipt saved with evidence and marked verified.':'Revenue forecast / agreement / invoice saved; not counted as collected cash.');}catch(x){say(x.message,true);}finally{b.disabled=false;}});
 $('refresh').addEventListener('click',()=>load().catch(e=>say(e.message,true)));
 $('signout').addEventListener('click',async()=>{await db.auth.signOut();location.href='./auth.html';});
-async function start(){try{const {data,error}=await db.auth.getSession();if(error)throw error;session=data.session;if(!session)throw new Error('Sign in to Velora first.');const {data:m,error:me}=await db.from('organization_members').select('organization_id,role,organizations(name,owner_id)').eq('user_id',session.user.id);if(me)throw me;const member=(m||[]).find(x=>x.organizations?.name==='VELORA INTELLIGENCE');if(!member||member.organizations?.owner_id!==session.user.id)throw new Error('Verified Velora workspace owner access is required.');$('app').classList.remove('hidden');await load();}catch(e){say(e.message||'Could not connect.',true);}}
+async function start(){try{const {data,error}=await db.auth.getSession();if(error)throw error;session=data.session;if(!session)throw new Error('Sign in to Velora first.');const {data:m,error:me}=await db.from('organization_members').select('organization_id,role,organizations(name,owner_id)').eq('user_id',session.user.id);if(me)throw me;const member=(m||[]).find(x=>x.organizations?.name==='VELORA INTELLIGENCE'&&x.organizations?.owner_id===session.user.id);if(!member)throw new Error('Verified Velora workspace owner access is required.');organizationId=member.organization_id;$('app').classList.remove('hidden');await load();}catch(e){say(e.message||'Could not connect.',true);}}
 start();
 </script></body></html>

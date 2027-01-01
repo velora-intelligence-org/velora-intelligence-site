@@ -1,19 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://odorhenry002.github.io",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
-};
-function reply(status: number, body: Record<string, unknown>) {
-  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-}
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin") || "";
+  const corsHeaders = veloraCorsHeaders(origin, "POST, OPTIONS");
+  const reply = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  if (!isAllowedVeloraOrigin(origin)) return reply(403, { error: "Origin not allowed" });
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return reply(405, { error: "Method not allowed" });
-  if (req.headers.get("origin") !== "https://odorhenry002.github.io") return reply(403, { error: "Origin not allowed" });
 
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/, "");
   if (!token) return reply(401, { error: "Sign in is required." });

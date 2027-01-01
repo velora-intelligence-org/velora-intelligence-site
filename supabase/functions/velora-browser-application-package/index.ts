@@ -2,23 +2,22 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import fontkit from "npm:@pdf-lib/fontkit@1.1.1";
 import { extractApplicationMessage } from "./core.mjs";
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
-const allowedOrigins = new Set([
-  "https://odorhenry002.github.io",
-  "https://velora-intelligence-site.netlify.app"
-]);
 const cors = (origin: string) => ({
-  "Access-Control-Allow-Origin": allowedOrigins.has(origin) ? origin : "https://odorhenry002.github.io",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  ...veloraCorsHeaders(origin, "POST, OPTIONS"),
   "Content-Type": "application/json",
-  "Vary": "Origin"
 });
 const reply = (body: unknown, status = 200, origin = "") =>
   new Response(JSON.stringify(body), { status, headers: cors(origin) });
 const env = (key: string) => Deno.env.get(key) || "";
 const FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf";
 let fontPromise: Promise<Uint8Array> | null = null;
+
+async function sha256Text(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 async function loadFont(): Promise<Uint8Array> {
   if (!fontPromise) fontPromise = (async () => {
@@ -77,9 +76,9 @@ function toBase64(bytes: Uint8Array): string {
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin") || "";
+  if (!isAllowedVeloraOrigin(origin)) return reply({ error: "Origin not allowed" }, 403, origin);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return reply({ error: "POST required" }, 405, origin);
-  if (origin && !allowedOrigins.has(origin)) return reply({ error: "Origin not allowed" }, 403, origin);
 
   const url = env("SUPABASE_URL");
   const key = env("SUPABASE_ANON_KEY") || env("SUPABASE_PUBLISHABLE_KEY");
@@ -101,7 +100,7 @@ Deno.serve(async (req: Request) => {
   if (!uuid.test(organizationId) || !uuid.test(applicationId)) return reply({ error: "Valid workspace and application IDs are required." }, 400, origin);
 
   const { data: app, error: appError } = await db.from("job_applications")
-    .select("id,organization_id,created_by,role_title,organisation,country,source_url,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,supporting_document_ids,status,cv_document_id,tailored_cv_draft,cover_letter_draft,application_draft")
+    .select("id,organization_id,created_by,role_title,organisation,country,source_url,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,adapter_verified,supporting_document_ids,status,cv_document_id,tailored_cv_draft,cover_letter_draft,application_draft")
     .eq("id", applicationId).eq("organization_id", organizationId).maybeSingle();
   if (appError || !app) return reply({ error: "Application not found or access denied." }, 404, origin);
   if (app.created_by !== authData.user.id) return reply({ error: "Only the application owner can export this package." }, 403, origin);
@@ -111,8 +110,14 @@ Deno.serve(async (req: Request) => {
       !app.application_draft || String(app.application_draft).trim().length < 250) {
     return reply({ error: "The linked CV, tailored CV, cover letter and application answers must all be complete." }, 409, origin);
   }
+  // A discovery/listing URL is never an application destination. The persisted
+  // flag is a necessary gate, not proof of independent verification; the
+  // database authorization boundary must separately prevent self-certification.
+  if (app.submission_route_verified !== true || !String(app.verified_submission_url || "").trim()) {
+    return reply({ error: "An independently verified official application route is required. Discovery URLs cannot be used as a fallback." }, 409, origin);
+  }
   let target: URL;
-  try { target = new URL(String(app.verified_submission_url || app.source_url || "")); } catch { return reply({ error: "The official application URL is missing or invalid." }, 422, origin); }
+  try { target = new URL(String(app.verified_submission_url)); } catch { return reply({ error: "The verified official application URL is invalid." }, 422, origin); }
   if (target.protocol !== "https:" || target.username || target.password) return reply({ error: "Only credential-free HTTPS application URLs are accepted." }, 422, origin);
 
   const { data: doc, error: docError } = await db.from("application_documents")
@@ -128,12 +133,17 @@ Deno.serve(async (req: Request) => {
   let screeningAnswers: Array<{fieldKey:string;prompt:string;fieldType:string;answer:string;options:unknown[];evidenceRefs:unknown[];answerStatus:string}> = [];
   if (handoffIds.length) {
     const { data: questionRows } = await db.from("velora_application_portal_questions")
-      .select("field_key,prompt,field_type,draft_answer,options,evidence_refs,answer_status")
+      .select("field_key,prompt,field_type,draft_answer,options,evidence_refs,answer_status,confirmed_by,confirmed_at,confirmed_answer_hash")
       .in("handoff_id", handoffIds).eq("organization_id", organizationId).eq("answer_status", "user_confirmed");
-    screeningAnswers = (questionRows || [])
-      .filter((q:any) => String(q.draft_answer || "").trim() && Array.isArray(q.evidence_refs) && q.evidence_refs.length > 0)
-      .slice(0,40)
-      .map((q:any) => ({fieldKey:q.field_key,prompt:q.prompt,fieldType:q.field_type,answer:q.draft_answer,options:q.options||[],evidenceRefs:q.evidence_refs,answerStatus:q.answer_status}));
+    const verifiedRows: any[] = [];
+    for (const q of (questionRows || []).slice(0,40)) {
+      const answer = String(q.draft_answer || "").trim();
+      if (!answer || String(q.confirmed_by || "") !== authData.user.id || !q.confirmed_at ||
+          !q.confirmed_answer_hash || await sha256Text(answer) !== String(q.confirmed_answer_hash).toLowerCase()) continue;
+      if (!Array.isArray(q.evidence_refs) || q.evidence_refs.length === 0) continue;
+      verifiedRows.push({fieldKey:q.field_key,prompt:q.prompt,fieldType:q.field_type,answer,options:q.options||[],evidenceRefs:q.evidence_refs,answerStatus:q.answer_status});
+    }
+    screeningAnswers = verifiedRows;
   }
 
   const { data: profile } = await db.from("application_profiles")

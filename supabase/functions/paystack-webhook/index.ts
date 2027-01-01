@@ -57,10 +57,16 @@ async function validPaystackSignature(rawBody: Uint8Array, header: string, secre
   return signatures.some((candidate) => safeEqualHex(expected, candidate));
 }
 
-async function validLegacyPaystackSignature(rawBody: Uint8Array, header: string, secret: string): Promise<boolean> {
-  if (!/^[0-9a-f]{128}$/i.test(header)) return false;
-  const expected = await hmacSha512Hex(secret, rawBody);
-  return safeEqualHex(expected, header);
+async function sha256Hex(rawBody: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", rawBody);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function paystackEvidenceUrl(tx: Record<string, unknown>): string {
+  const receiptUrl = typeof tx.receipt_url === "string" ? tx.receipt_url : "";
+  if (/^https:\/\/(?:[^./]+\.)*paystack\.[a-z]{2,}(?:\/[^\\s]*)?$/i.test(receiptUrl)) return receiptUrl;
+  const transactionId = typeof tx.id === "number" ? tx.id : null;
+  return transactionId ? `https://paystack.com/transactions/${transactionId}` : "https://paystack.com";
 }
 
 Deno.serve(async (req: Request) => {
@@ -80,8 +86,8 @@ Deno.serve(async (req: Request) => {
     const rawBytes = new Uint8Array(await req.arrayBuffer());
     const rawBody = new TextDecoder().decode(rawBytes);
     const signature = req.headers.get("paystack-signature") || "";
-    const legacySignature = req.headers.get("x-paystack-signature") || "";
     let signatureValid = false;
+    let signatureTimestamp: string | null = null;
 
     if (signature) {
       if (!signingSecret) {
@@ -89,9 +95,8 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Webhook signing secret is not configured." }, 503);
       }
       signatureValid = await validPaystackSignature(rawBytes, signature, signingSecret);
-    } else if (legacySignature) {
-      // Backward-compatible verification for Paystack's deprecated X-Paystack-Signature.
-      signatureValid = await validLegacyPaystackSignature(rawBytes, legacySignature, paystackKey);
+      const timestampPart = signature.split(",").map((part) => part.trim()).find((part) => /^t=\d{10}$/.test(part));
+      signatureTimestamp = timestampPart ? new Date(Number(timestampPart.slice(2)) * 1000).toISOString() : null;
     }
 
     if (!signatureValid) return json({ error: "Invalid webhook signature." }, 401);
@@ -135,7 +140,12 @@ Deno.serve(async (req: Request) => {
       tx?.status !== "success" ||
       tx?.domain !== "live" ||
       tx?.reference !== order.paystack_reference ||
-      Number(tx?.amount) !== Number(order.amount_kobo) ||
+      !Number.isSafeInteger(Number(order.amount_kobo)) ||
+      !Number.isSafeInteger(Number(tx?.amount)) ||
+      Number(tx.amount) !== Number(order.amount_kobo) ||
+      !Number.isSafeInteger(Number(tx?.id)) || Number(tx.id) <= 0 ||
+      typeof tx?.paid_at !== "string" || !Number.isFinite(Date.parse(tx.paid_at)) ||
+      !signatureTimestamp ||
       tx?.currency !== order.currency_code
     ) {
       console.error("Paystack webhook did not match a successful verified order:", reference);
@@ -147,7 +157,7 @@ Deno.serve(async (req: Request) => {
         .from("store_orders")
         .update({
           status: "paid",
-          paid_at: tx.paid_at || new Date().toISOString(),
+          paid_at: tx.paid_at,
           updated_at: new Date().toISOString(),
         })
         .eq("id", order.id)
@@ -179,7 +189,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Payment is verified, but delivery queue creation is pending webhook retry." }, 500);
     }
 
-    const paidAt = tx.paid_at || new Date().toISOString();
+    const paidAt = tx.paid_at;
     const fractionDigits = new Intl.NumberFormat("en", {
       style: "currency",
       currency: order.currency_code,
@@ -190,33 +200,22 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Verified payment amount could not be reconciled." }, 409);
     }
 
-    // Idempotent: one revenue receipt per paid store order. Paystack's verified
-    // transaction is the evidence; browser redirects never create this record.
-    const { error: ledgerError } = await admin.from("global_revenue_ledger").upsert({
-      organization_id: "fe577b61-ce5a-4a47-9663-32cf9a19b2d7",
-      created_by: order.user_id,
-      store_order_id: order.id,
-      entry_type: "receipt",
-      title: "Velora Store order payment",
-      amount: majorAmount,
-      currency_code: order.currency_code,
-      status: tx.domain === "live" ? "verified" : "reported",
-      event_date: paidAt.slice(0, 10),
-      payment_reference: reference,
-      evidence_notes: JSON.stringify({
-        provider: "Paystack",
-        verification: "server_to_server_success",
-        paystack_domain: tx.domain ?? "unknown",
-        transaction_id: tx.id ?? null,
-        channel: tx.channel ?? null,
-        paid_at: paidAt,
-      }),
-      verified_at: tx.domain === "live" ? paidAt : null,
-      verified_by: null,
-      updated_at: new Date().toISOString(),
-    }, {
-      onConflict: "organization_id,store_order_id",
-      ignoreDuplicates: true,
+    const transactionId = Number(tx.id);
+    if (!Number.isSafeInteger(transactionId) || transactionId <= 0) {
+      return json({ error: "Verified payment has no exact transaction ID." }, 409);
+    }
+    const payloadSha256 = await sha256Hex(rawBytes);
+    const { error: ledgerError } = await admin.rpc("velora_record_verified_paystack_receipt", {
+      p_store_order_id: order.id,
+      p_payment_reference: reference,
+      p_transaction_id: transactionId,
+      p_amount_kobo: Number(order.amount_kobo),
+      p_currency: order.currency_code,
+      p_paid_at: paidAt,
+      p_verification: "paystack_webhook_signature",
+      p_evidence_url: paystackEvidenceUrl(tx),
+      p_payload_sha256: payloadSha256,
+      p_signature_timestamp: signatureTimestamp,
     });
 
     if (ledgerError) {

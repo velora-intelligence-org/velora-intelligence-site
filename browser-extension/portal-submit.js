@@ -14,6 +14,10 @@
       const response = await chrome.runtime.sendMessage({ type: "VELORA_GET_APPLICATION_PACKAGE" });
       const pkg = response?.package;
       if (!pkg) return reportStop("No active Velora application package is available.");
+      if (pkg.autoSubmitAllowed !== true || !pkg.autoSubmitPermission?.terms_url ||
+          !/^https:\/\//i.test(String(pkg.autoSubmitPermission.terms_url))) {
+        return reportStop("This portal has no verified explicit automation permission. Complete submission manually on the official portal.");
+      }
       const expected = String(pkg.targetHost || "").toLowerCase();
       const actual = location.hostname.toLowerCase();
       if (location.protocol !== "https:" || !(actual === expected || actual.endsWith("." + expected))) {

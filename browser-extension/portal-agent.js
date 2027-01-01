@@ -143,6 +143,11 @@
       reference: receiptReference?.[1] || "",
       phrase: receiptPhrase[0].slice(0, 120)
     } : null;
+    if (pkg.autoSubmitAllowed === true && pkg.autoSubmitPermission?.terms_url && blockers.length === 0) {
+      const dispatch = await chrome.runtime.sendMessage({ type: "VELORA_REQUEST_AUTO_SUBMIT" });
+      if (dispatch?.ok) return;
+      blockers.push(dispatch?.error || "Automatic submission permission gate failed; finish manually on the portal.");
+    }
     await chrome.runtime.sendMessage({ type: "VELORA_PORTAL_REPORT", host: location.hostname, filled: filled.length, skipped, blockers, receiptCandidate });
     document.getElementById("velora-portal-assistant-banner")?.remove();
     const banner = document.createElement("div");

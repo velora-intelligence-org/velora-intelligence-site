@@ -40,7 +40,8 @@ test("extension requires and attaches a tailored PDF resume", () => {
 test("application package accepts HTTPS targets only and expires locally", () => {
   assert.match(background, /sourceUrl\.protocol !== "https:"/);
   assert.match(background, /MAX_AGE_MS = 24 \* 60 \* 60 \* 1000/);
-  assert.match(background, /autoSubmitAllowed: false/);
+  assert.match(background, /autoSubmitAllowed: input\.autoSubmitAllowed === true/);
+  assert.match(background, /autoSubmitPermission/);
 });
 test("only Velora origins can export an application package", () => {
   assert.match(background, /VELORA_ORIGINS\.has\(origin\)/);
@@ -97,9 +98,11 @@ test("durable browser queue uses authenticated atomic claims and worker leases",
 test("browser execution requires a verified official HTTPS route and a prepared application", () => {
   assert.match(queueMigration, /submission_route_verified=true/);
   assert.match(queueMigration, /status='Ready for review'/);
-  assert.match(queueEndpoint, /autoSubmitAllowed=false/);
-  assert.match(consolePage, /Save and verify this official route/);
-  assert.match(consolePage, /https:/);
+  assert.match(queueEndpoint, /permissionIsExplicit/);
+  assert.match(queueEndpoint, /adapterPassed/);
+  assert.match(consolePage, /Save supporting documents \(route remains blocked\)/);
+  assert.match(consolePage, /submission_route_verified:false/);
+  assert.match(consolePage, /Human route verification required/);
 });
 test("application package includes private user-owned supporting documents", () => {
   assert.match(packageEndpoint, /supporting_document_ids/);
@@ -160,8 +163,9 @@ test("one-time submission lock is persistent per application and cannot be clear
   assert.ok(popup.includes("Boolean(locks[p.applicationId])"));
 });
 test("extension release includes the production Vercel origin", () => {
-  assert.ok(manifest.version.startsWith("0.4."));
+  assert.equal(manifest.version, "0.6.2");
   assert.ok(manifest.host_permissions.includes("https://velora-intelligence-site.vercel.app/*"));
+  assert.ok(manifest.host_permissions.includes("https://gecptrxvdjwdtlktmmry.supabase.co/*"));
   assert.ok(manifest.content_scripts[0].matches.includes("https://velora-intelligence-site.vercel.app/*"));
   assert.ok(bridge.includes("https://velora-intelligence-site.vercel.app"));
 });
@@ -178,4 +182,45 @@ test("final portal submission is separate, one-time, user-authorized and host-bo
   assert.match(submitter, /outcome uncertain/i);
   assert.match(submitter, /portal_confirmation_detected/);
   assert.doesNotMatch(agent, /\\.click\\(\\)/);
+});
+
+
+test("authenticated queue worker uses alarms, short-lived session sync, heartbeats and receipt-safe outcomes", () => {
+  assert.ok(manifest.permissions.includes("alarms"));
+  assert.match(background, /VELORA_SET_QUEUE_SESSION/);
+  assert.match(background, /velora-queue-poll/);
+  assert.match(background, /queueRequest\("heartbeat"/);
+  assert.match(background, /submission_unknown/);
+  assert.match(bridge, /VELORA_QUEUE_SESSION/);
+  assert.match(queueEndpoint, /register_worker/);
+  assert.match(queueEndpoint, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(queueEndpoint, /pause_requested/);
+  assert.match(consolePage, /syncExtensionSession/);
+});
+
+test("claimed application tabs inject the page agent only after the exact official host and optional permission are confirmed", () => {
+  assert.match(background, /chrome\.tabs\.onUpdated\.addListener/);
+  assert.match(background, /task\.tab_id !== tabId/);
+  assert.match(background, /chrome\.permissions\.contains/);
+  assert.match(background, /files: \["portal-adapters\.js", "portal-agent\.js"\]/);
+  assert.match(background, /waiting_for_site_permission/);
+});
+test("queue refuses to open an application without a verified official HTTPS submission route", () => {
+  assert.match(queueEndpoint, /submission_route_verified/);
+  assert.match(queueEndpoint, /verified official HTTPS submission route/);
+  assert.match(queueEndpoint, /lease_released:true/);
+});
+
+test("owner-facing browser console cannot self-certify a submission route", () => {
+  assert.match(consolePage, /submission_route_verified:false/);
+  assert.match(consolePage, /verified_submission_url:null/);
+  assert.doesNotMatch(consolePage, /submission_route_verified:true/);
+  assert.match(consolePage, /route remains blocked/i);
+});
+test("submission hub cannot self-certify a submission route", () => {
+  const hub = read("submission-hub.html");
+  assert.match(hub, /submission_route_verified:false/);
+  assert.match(hub, /verified_submission_url:null/);
+  assert.doesNotMatch(hub, /submission_route_verified:true/);
+  assert.match(hub, /route remains blocked/i);
 });

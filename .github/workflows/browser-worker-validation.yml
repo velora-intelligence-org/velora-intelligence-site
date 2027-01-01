@@ -1,0 +1,56 @@
+name: Browser worker validation
+
+on:
+  pull_request:
+    paths:
+      - "browser-extension/**"
+      - "supabase/functions/velora-browser-agent-queue/**"
+      - ".github/workflows/browser-worker-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "browser-extension/**"
+      - "supabase/functions/velora-browser-agent-queue/**"
+
+jobs:
+  extension-and-queue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check extension JavaScript syntax
+        run: |
+          for file in browser-extension/background.js browser-extension/popup.js browser-extension/portal-agent.js browser-extension/portal-submit.js browser-extension/portal-adapters.js browser-extension/bridge.js; do
+            node --check "$file"
+          done
+      - name: Check queue function types
+        run: deno check supabase/functions/velora-browser-agent-queue/index.ts
+      - name: Verify submission safety contracts
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const background = fs.readFileSync('browser-extension/background.js','utf8');
+          const agent = fs.readFileSync('browser-extension/portal-agent.js','utf8');
+          const submit = fs.readFileSync('browser-extension/portal-submit.js','utf8');
+          const queue = fs.readFileSync('supabase/functions/velora-browser-agent-queue/index.ts','utf8');
+          assert.match(background,/periodInMinutes:\s*1/);
+          assert.match(background,/chrome\.tabs\.onUpdated\.addListener/);
+          assert.match(background,/task\.tab_id !== tabId/);
+          assert.match(queue,/submission_route_verified/);
+          assert.match(background,/VELORA_REQUEST_AUTO_SUBMIT/);
+          assert.match(background,/VELORA_LOCK_SUBMISSION_ATTEMPT/);
+          assert.match(agent,/pkg\.autoSubmitAllowed\s*===\s*true/);
+          assert.match(submit,/pkg\.autoSubmitAllowed\s*!==\s*true/);
+          assert.match(submit,/VELORA_LOCK_SUBMISSION_ATTEMPT/);
+          assert.match(queue,/permissionIsExplicit/);
+          assert.match(queue,/adapterPassed/);
+          assert.match(queue,/confirmation_phrase/);
+          assert.match(queue,/receiptUrl\.protocol!==\"https:\"/);
+          console.log('Browser worker safety contracts passed.');
+          NODE

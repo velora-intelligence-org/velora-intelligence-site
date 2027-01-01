@@ -1,17 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Velora Application Assistant",
-  "version": "0.4.2",
-  "description": "Securely transfers prepared applications, fills supported fields and supports a guarded one-time user-authorized submission attempt.",
+  "version": "0.6.2",
+  "description": "Authenticated browser queue worker with heartbeats, guarded form filling and receipt-safe reporting.",
   "permissions": [
     "storage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "alarms"
   ],
   "host_permissions": [
     "https://odorhenry002.github.io/velora-intelligence-site/*",
     "https://velora-intelligence-site.netlify.app/*",
-    "https://velora-intelligence-site.vercel.app/*"
+    "https://velora-intelligence-site.vercel.app/*",
+    "https://gecptrxvdjwdtlktmmry.supabase.co/*"
   ],
   "optional_host_permissions": [
     "https://*/*"

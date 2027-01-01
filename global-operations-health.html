@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Authenticated Velora operations health dashboard with live source, opportunity, application, worker and revenue evidence.">
+<title>Global Operations Health | Velora</title>
+<style>
+:root{color-scheme:dark;--bg:#07111f;--panel:#101f32;--ink:#edf4ff;--muted:#a9b9cc;--accent:#63e6be;--line:#263b52;--warn:#ffd27a;--bad:#ff9d9d}
+*{box-sizing:border-box}body{margin:0;padding:22px 14px 48px;background:linear-gradient(145deg,#07111f,#10243a);color:var(--ink);font:15px/1.5 system-ui,Arial,sans-serif}main{width:min(1200px,100%);margin:auto}a{color:var(--accent)}h1{font-size:clamp(2rem,5vw,3rem);margin:10px 0 4px}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px;margin:15px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px}.metric{padding:14px;background:#172b40;border-radius:10px;min-height:92px}.metric strong{display:block;font-size:1.7rem;color:var(--accent);overflow-wrap:anywhere}.metric span{font-size:.88rem;color:var(--muted)}.row{display:flex;justify-content:space-between;gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap}.row:first-child{border-top:0}.pill{border:1px solid var(--line);border-radius:20px;padding:2px 9px;font-size:.82rem}.ok{color:var(--accent)}.warn{color:var(--warn)}.bad{color:var(--bad)}button,.btn{display:inline-block;padding:10px 14px;border:0;border-radius:8px;background:var(--accent);color:#062018;font:inherit;font-weight:750;cursor:pointer;text-decoration:none;margin:6px 6px 6px 0}button.alt,.btn.alt{background:transparent;border:1px solid var(--line);color:var(--ink)}button:disabled{opacity:.55;cursor:wait}.status{padding:12px;background:#07111f;border:1px solid var(--line);border-radius:8px;white-space:pre-wrap}.small{font-size:.86rem}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid var(--line)}th{color:var(--accent)}
+</style>
+</head>
+<body><main>
+<p><a href="./dashboard.html">← Command Centre</a> · <a href="./global-command-dashboard.html">Global Command Dashboard</a> · <a href="./submission-operations.html">Submission Operations</a> · <a href="./platform-connections.html">Connections</a></p>
+<p class="muted">VELORA INTELLIGENCE · AUTHENTICATED LIVE OPERATIONS</p><h1>Global Operations Health</h1>
+<p class="muted">Evidence-backed workspace metrics. A queued or prepared application is never counted as submitted; a payment is never counted as collected without verification evidence.</p>
+<div class="panel"><div class="row"><div id="status" class="status" role="status" aria-live="polite">Checking signed-in workspace…</div><div><button id="refresh">Refresh all metrics</button><button id="signout" class="alt">Sign out</button></div></div><p class="small muted" id="updated">Not yet refreshed.</p></div>
+<section class="panel"><h2>Global discovery</h2><div class="grid">
+<div class="metric"><strong id="opps">—</strong><span>Opportunity records</span></div>
+<div class="metric"><strong id="sourceVerified">—</strong><span>Source-verified records</span></div>
+<div class="metric"><strong id="sourceCount">—</strong><span>Registered sources</span></div>
+<div class="metric"><strong id="healthySources">—</strong><span>Enabled and healthy sources</span></div>
+<div class="metric"><strong id="sectorCount">—</strong><span>Distinct sector labels</span></div>
+<div class="metric"><strong id="countryCount">—</strong><span>Countries in global catalog (not coverage certification)</span></div>
+</div><div id="sourceBreakdown" class="small muted"></div></section>
+<section class="panel"><h2>Application lifecycle</h2><div class="grid">
+<div class="metric"><strong id="applications">—</strong><span>Application records</span></div>
+<div class="metric"><strong id="queued">—</strong><span>Queued</span></div>
+<div class="metric"><strong id="review">—</strong><span>Ready / review</span></div>
+<div class="metric"><strong id="preparing">—</strong><span>Preparation jobs queued</span></div>
+<div class="metric"><strong id="prepErrors">—</strong><span>Preparation jobs with errors</span></div>
+<div class="metric"><strong id="receipts">—</strong><span>Evidence-confirmed submissions</span></div>
+</div><p class="small muted">Receipt count requires a submission timestamp, destination reference and evidence URL. Prepared, clicked, queued or attempted records do not qualify.</p></section>
+<section class="panel"><h2>Browser worker</h2><div class="grid">
+<div class="metric"><strong id="workerState">—</strong><span>Reported worker state</span></div>
+<div class="metric"><strong id="workerVersion">—</strong><span>Extension version reported</span></div>
+<div class="metric"><strong id="heartbeat">—</strong><span>Last heartbeat</span></div>
+<div class="metric"><strong id="workerError">—</strong><span>Last worker error</span></div>
+</div><p class="small muted" id="workerNote">Worker status is based on the authenticated user's latest registration record. Online status alone does not prove a task completed.</p></section>
+<section class="panel"><h2>Revenue evidence</h2><div class="grid">
+<div class="metric"><strong id="ledgerRows">—</strong><span>Revenue ledger entries</span></div>
+<div class="metric"><strong id="verifiedPayments">—</strong><span>Evidence-backed received entries</span></div>
+<div class="metric"><strong id="collected">—</strong><span>Collected amount (by currency)</span></div>
+</div><p class="small muted">Only entries with a received/collected/paid status, verification timestamp and evidence URL are included in the collected amount.</p></section>
+<section class="panel"><h2>Measured throughput · rolling 60 minutes</h2><div class="grid">
+<div class="metric"><strong id="sourceRunsPerMin">—</strong><span>Completed source retrieval runs / minute</span></div>
+<div class="metric"><strong id="recordsFetchedPerMin">—</strong><span>Records fetched / minute</span></div>
+<div class="metric"><strong id="recordsInsertedPerMin">—</strong><span>Records inserted / minute</span></div>
+<div class="metric"><strong id="prepReadyPerMin">—</strong><span>Preparation jobs reaching ready / minute</span></div>
+<div class="metric"><strong id="verifiedSubmissionsPerMin">—</strong><span>Evidence-backed submissions / minute</span></div>
+<div class="metric"><strong id="searchOpsPerMin">Not instrumented</strong><span>Search requests / minute</span></div>
+</div><p class="small muted" id="throughputWindow">Rates are calculated from persisted completion timestamps over the last 60 minutes. Zero means no qualifying events were recorded in that interval; search-request telemetry is not yet persisted. These are observed rolling averages, not load-test capacity.</p></section>
+</main>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
+const db=createClient('https://gecptrxvdjwdtlktmmry.supabase.co','sb_publishable_WrQjDmjWUQJBhOsvDK_jpg_gG_dIoJM');
+const $=id=>document.getElementById(id),fmt=n=>Number(n||0).toLocaleString();
+let session=null,orgId=null,busy=false;
+function say(message,kind='ok'){$('status').textContent=message;$('status').className='status '+kind}
+async function count(table,orgColumn='organization_id',filters=[]){
+ let q=db.from(table).select('id',{count:'exact',head:true});if(orgColumn&&orgId)q=q.eq(orgColumn,orgId);for(const [method,args] of filters)q=q[method](...args);const {count,error}=await q;if(error)throw new Error(table+': '+error.message);return count||0;
+}
+async function refresh(){
+ if(busy)return;busy=true;$('refresh').disabled=true;say('Refreshing live workspace metrics…','warn');
+ try{
+  const {data:s,error:se}=await db.auth.getSession();if(se)throw se;session=s.session;if(!session){location.href='./auth.html?next='+encodeURIComponent('./global-operations-health.html');return;}
+  const {data:members,error:me}=await db.from('organization_members').select('organization_id,organizations(name)').eq('user_id',session.user.id).order('created_at',{ascending:true});if(me)throw me;if(!members?.length)throw new Error('No workspace membership found.');
+  const selected=members.find(x=>String(x.organizations?.name||'').trim().toUpperCase()==='VELORA INTELLIGENCE')||members[0];orgId=selected.organization_id;
+  const [opps,verified,sources,healthy,apps,queued,review,ledger]=await Promise.all([
+   count('sector_opportunities'),count('sector_opportunities','organization_id',[['eq',['source_verified',true]]]),count('sector_source_registry'),count('sector_source_registry','organization_id',[['eq',['health_status','healthy']],['eq',['enabled',true]]]),count('job_applications'),count('job_applications','organization_id',[['in',['status',['Queued','queued']]]]),count('job_applications','organization_id',[['in',['status',['Ready for review','ready_for_review','ready','review']]]]),count('global_revenue_ledger')
+  ]);
+  const {data:preparationMetrics,error:preparationMetricsError}=await db.rpc('velora_get_preparation_queue_metrics',{p_organization_id:orgId});
+   if(preparationMetricsError)throw new Error('Preparation metrics: '+preparationMetricsError.message);
+   const prepMetrics=preparationMetrics||{};
+   const prepReadyLast60m=Number(prepMetrics.ready_last_60m||0);
+   $('opps').textContent=fmt(opps);$('sourceVerified').textContent=fmt(verified);$('sourceCount').textContent=fmt(sources);$('healthySources').textContent=fmt(healthy);$('applications').textContent=fmt(apps);$('queued').textContent=fmt(queued);$('review').textContent=fmt(review);$('preparing').textContent=fmt(prepMetrics.queued);$('prepErrors').textContent=fmt(prepMetrics.errors);$('ledgerRows').textContent=fmt(ledger);
+  const windowStart=new Date(Date.now()-60*60*1000).toISOString();
+  const [sectorRows,countryRows,sourceRows,appRows,workerRows,revenueRows,sourceRuns,submissionRows]=await Promise.all([
+   db.from('sector_opportunities').select('sector').eq('organization_id',orgId).limit(5000),
+   db.from('velora_country_catalog').select('country_code,country_name').eq('active',true).limit(300),
+   db.from('sector_source_registry').select('enabled,health_status').eq('organization_id',orgId).limit(1000),
+   db.from('job_applications').select('submitted_at,submission_reference,submission_evidence_url,verified_submission_url').eq('organization_id',orgId).limit(5000),
+   db.from('velora_desktop_agent_status').select('state,agent_version,last_seen_at,last_error,updated_at').eq('user_id',session.user.id).order('last_seen_at',{ascending:false}).limit(1),
+   db.from('global_revenue_ledger').select('amount,currency_code,status,verified_at,evidence_url').eq('organization_id',orgId).limit(5000),
+   db.from('sector_source_runs').select('status,fetched_count,inserted_count,completed_at').eq('organization_id',orgId).gte('completed_at',windowStart).not('completed_at','is',null).limit(5000),
+
+   db.from('job_applications').select('submitted_at,submission_reference,submission_evidence_url,verified_submission_url').eq('organization_id',orgId).gte('submitted_at',windowStart).not('submitted_at','is',null).limit(5000)
+  ]);
+  for(const [label,result] of [['sector labels',sectorRows],['country labels',countryRows],['source health',sourceRows],['applications',appRows],['worker',workerRows],['revenue ledger',revenueRows],['source run telemetry',sourceRuns],['submission telemetry',submissionRows]])if(result.error)throw new Error(label+': '+result.error.message);
+  const perMinute=rows=>((rows||[]).length/60);
+  const completedRuns=(sourceRuns.data||[]).filter(x=>String(x.status||'').toLowerCase()==='succeeded');
+  const fetched=completedRuns.reduce((n,x)=>n+Number(x.fetched_count||0),0);
+  const inserted=completedRuns.reduce((n,x)=>n+Number(x.inserted_count||0),0);
+  const verifiedRecent=(submissionRows.data||[]).filter(x=>x.submitted_at&&x.submission_reference&&(x.submission_evidence_url||x.verified_submission_url));
+  $('sourceRunsPerMin').textContent=perMinute(completedRuns).toFixed(2);
+  $('recordsFetchedPerMin').textContent=(fetched/60).toFixed(2);
+  $('recordsInsertedPerMin').textContent=(inserted/60).toFixed(2);
+  $('prepReadyPerMin').textContent=(prepReadyLast60m/60).toFixed(2);
+  $('verifiedSubmissionsPerMin').textContent=perMinute(verifiedRecent).toFixed(2);
+  $('throughputWindow').textContent='Rolling 60-minute window ending '+new Date().toLocaleString()+'. Completed source runs: '+fmt(completedRuns.length)+'. Fetched: '+fmt(fetched)+'. Inserted: '+fmt(inserted)+'. Preparation jobs marked ready: '+fmt(prepReadyLast60m)+'. Receipt-evidenced submissions: '+fmt(verifiedRecent.length)+'. Search requests remain uninstrumented.';
+  $('sectorCount').textContent=fmt(new Set((sectorRows.data||[]).map(x=>x.sector).filter(Boolean)).size);$('countryCount').textContent=fmt(new Set((countryRows.data||[]).map(x=>x.country_code).filter(Boolean)).size);
+   const sourceList=sourceRows.data||[];const enabledSources=sourceList.filter(x=>x.enabled);const healthyEnabled=enabledSources.filter(x=>x.health_status==='healthy').length;const degradedEnabled=enabledSources.filter(x=>x.health_status==='degraded').length;const authRequired=sourceList.filter(x=>x.health_status==='auth_required').length;const notTested=sourceList.filter(x=>x.health_status==='not_tested').length;const disabledSources=sourceList.length-enabledSources.length;
+   $('sourceBreakdown').textContent='Enabled '+enabledSources.length+' ('+healthyEnabled+' healthy, '+degradedEnabled+' degraded) · Disabled '+disabledSources+' · Auth required '+authRequired+' · Not tested '+notTested;
+  const receiptRows=(appRows.data||[]).filter(x=>x.submitted_at&&x.submission_reference&&(x.submission_evidence_url||x.verified_submission_url));$('receipts').textContent=fmt(receiptRows.length);
+  const worker=workerRows.data?.[0];$('workerState').textContent=worker?.state||'Not registered';$('workerVersion').textContent=worker?.agent_version||'—';$('heartbeat').textContent=worker?.last_seen_at?new Date(worker.last_seen_at).toLocaleString():'—';$('workerError').textContent=worker?.last_error||'None reported';$('workerNote').textContent=worker?'Worker ID is not displayed. Reported state: '+worker.state+'. Check heartbeat age and task result before treating the worker as operational.':'No worker registration is visible for this signed-in user.';
+  const money={};let verifiedCount=0;for(const row of revenueRows.data||[]){if(['received','collected','paid'].includes(String(row.status||'').toLowerCase())&&row.verified_at&&row.evidence_url){verifiedCount++;const cur=String(row.currency_code||'UNKNOWN').toUpperCase();money[cur]=(money[cur]||0)+Number(row.amount||0);}}
+  $('verifiedPayments').textContent=fmt(verifiedCount);$('collected').textContent=Object.entries(money).length?Object.entries(money).map(([c,n])=>c+' '+n.toLocaleString(undefined,{maximumFractionDigits:2})).join(' · '):'0 verified';
+  say('Connected to '+(selected.organizations?.name||'your workspace')+'. All counts refreshed from live workspace records.','ok');$('updated').textContent='Last refreshed: '+new Date().toLocaleString();
+ }catch(e){say(e.message||String(e),'bad');}finally{busy=false;$('refresh').disabled=false;}
+}
+$('refresh').addEventListener('click',refresh);$('signout').addEventListener('click',async()=>{await db.auth.signOut();location.href='./auth.html';});
+db.auth.onAuthStateChange(()=>refresh());refresh();
+</script></body></html>

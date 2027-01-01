@@ -1,6 +1,6 @@
-# Velora AI Agent — Google Gemini setup
+# Velora AI Agent — Groq primary, Gemini fallback
 
-This version calls the Gemini Developer API from the Supabase Edge Function. The browser never receives the provider secret.
+The agent calls Groq first for text-only tasks and falls back to Google Gemini when Groq is unavailable, rate-limited, or returns an error. Provider keys remain server-side in Supabase Edge Function Secrets; they are never sent to the browser or committed to GitHub.
 
 ## What it does
 - Drafts proposals, service descriptions and business plans.
@@ -8,42 +8,31 @@ This version calls the Gemini Developer API from the Supabase Edge Function. The
 - Produces supplier research plans, qualification questions and RFQ checklists.
 - Identifies missing evidence, risks and approval checkpoints.
 - Saves completed runs to the signed-in organisation workspace.
+- Returns the provider/model used and whether fallback was needed.
 
-## Important limitations
-- This configuration does not include live web search or external browsing. The UI disables that option so the agent does not imply it checked current listings.
+## Important limits
+- This is a text-only agent route. It does not yet increase PDF-based application-preparation throughput.
+- It has no live web search or external browsing.
 - It does not submit applications or bids, contact third parties, sign contracts or process payments.
-- Gemini API free-tier access, model availability and quotas depend on Google's eligibility rules and can change. A working AI Studio page or key does not guarantee API generation access.
+- Groq quotas depend on the account plan and model. Free access is not production capacity: verify current RPM, RPD and TPM in the Groq Console.
+- Gemini fallback shares the existing Gemini account quota; it is a resilience fallback, not additional quota.
 - Do not use it for sensitive personal, financial, medical or government data.
 
-## 1. Create a Gemini API key
-1. Open https://aistudio.google.com/
-2. Choose **Get API key**, then create a key.
-3. Copy it privately. Never put it in GitHub, website code or chat.
+## Supabase secrets
+Required:
+- `GROQ_API_KEY` — Groq API key (server-side only).
+- `GEMINI_API_KEY` — fallback provider key.
 
-## 2. Add the key to Supabase
-1. Open https://supabase.com/dashboard/project/gecptrxvdjwdtlktmmry/functions/secrets
-2. Add a custom secret:
-   - Name: `GEMINI_API_KEY`
-   - Value: your Gemini API key
-3. Save.
-4. Optional: add `GEMINI_MODEL` with value `gemini-3.5-flash-lite`. This is the default, so the extra secret is not required.
-5. Supabase automatically provides `SUPABASE_URL` and `SUPABASE_ANON_KEY` to Edge Functions.
+Optional:
+- `GROQ_MODEL` — defaults to `openai/gpt-oss-20b`.
+- `GEMINI_MODEL` — defaults to `gemini-3.5-flash-lite`.
 
-## 3. Deployment status
-The `velora-agent` Supabase Edge Function is already deployed and active. The website calls it directly with the signed-in user's session. Do not redeploy it just to change a provider secret.
-
-If you intentionally update the function source, deploy the complete `supabase/functions/velora-agent/index.ts` file through Supabase Edge Functions. Keep `GEMINI_API_KEY` in Supabase server-side secrets only; never add it to this repository or browser code.
-
-## 4. Test
+## Test
 1. Sign in at https://odorhenry002.github.io/velora-intelligence-site/auth.html
 2. Open https://odorhenry002.github.io/velora-intelligence-site/agent.html
-3. Ensure live search is off and run a proposal-drafting task.
-4. Confirm output appears and a history record is saved. The deployed endpoint has returned successful responses in recent logs, but each workspace should still be tested with its own signed-in session.
+3. Keep live search off and run a text-only proposal-drafting task.
+4. Confirm the response shows `provider: Groq` or `provider: Google Gemini` with `fallback_used`, and that history is saved.
+5. Check Supabase Edge Function logs and Groq Console usage/limits. Never expose provider keys in browser code or logs.
 
-## Provider and cost notes
-Google's free tier is not guaranteed for every account or project and is subject to model-specific limits. Check the project's status and current rate limits in AI Studio before relying on it. If the API returns a free-tier eligibility or billing error, do not enable billing unless you explicitly choose to pay. A free tier is not unlimited.
-
-Official documentation:
-- https://ai.google.dev/gemini-api/docs
-- https://ai.google.dev/gemini-api/docs/rate-limits
-- https://ai.google.dev/gemini-api/docs/models
+## Deployment
+Deploy `supabase/functions/velora-agent/index.ts` as the `velora-agent` Edge Function with JWT verification enabled. Do not turn off JWT verification.

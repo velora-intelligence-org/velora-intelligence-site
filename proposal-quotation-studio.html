@@ -25,18 +25,24 @@
 <label>Client responsibilities / assumptions</label><textarea id="assumptions" placeholder="Client supplies approved text, images, domain access and feedback within agreed timeframes."></textarea>
 <label>Exclusions / items priced separately</label><textarea id="exclusions" placeholder="Domain registration, hosting, paid plugins, third-party subscriptions, major scope changes."></textarea>
 <label>Support, revisions and acceptance terms</label><textarea id="terms" placeholder="Includes two reasonable revision rounds within the agreed scope. Client reviews deliverables within five business days. Additional work requires written approval and a separate quotation."></textarea>
-<div class="actions"><button id="generate" type="button">Generate proposal</button><button id="copy" class="secondary" type="button">Copy proposal text</button><button id="print" class="secondary" type="button">Print / Save PDF</button></div>
+<div class="actions"><button id="generate" type="button">Generate proposal</button><button id="saveDraft" class="secondary" type="button">Save draft to Velora CRM</button><button id="copy" class="secondary" type="button">Copy proposal text</button><button id="print" class="secondary" type="button">Print / Save PDF</button></div>
 <p id="status" class="small muted" aria-live="polite">Fill in the actual client brief and pricing before generating.</p>
 </section>
 <section class="paper" id="preview"><h2>Service Proposal & Quotation</h2><p class="muted">Your generated proposal will appear here.</p></section>
 <footer class="small muted">Velora Intelligence · Review currency, tax, local law, scope, intellectual-property ownership and payment terms before sending. A proposal is not a signed contract.</footer>
 </main>
-<script>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
+const db=createClient('https://gecptrxvdjwdtlktmmry.supabase.co','sb_publishable_WrQjDmjWUQJBhOsvDK_jpg_gG_dIoJM');
 const $=id=>document.getElementById(id);
 const val=id=>$(id).value.trim();
 const params=new URLSearchParams(location.search);
+const prospectId=params.get('prospect_id')||'';
+const sourceUrl=params.get('source_url')||'';
+const dealId=params.get('deal_id')||'';
 ['client','contact','reference','project','objective'].forEach(key=>{const el=$(key);const value=params.get(key);if(el&&value&&!el.value)el.value=value.slice(0,2000);});
 let proposal='';
+let savedProposalId=null;
 function lines(id){return val(id).split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function money(){const n=Number(val('amount'));return val('amount')!==''&&Number.isFinite(n)?new Intl.NumberFormat(undefined,{style:'currency',currency:val('currency'),maximumFractionDigits:2}).format(n):'To be agreed'}
@@ -46,8 +52,50 @@ const list=(items)=>items.length?'<ul>'+items.map(x=>'<li>'+esc(x)+'</li>').join
 const fields=[['Prepared by',val('seller')||'Not specified'],['Prepared for',val('client')||'Client name required'],['Attention',val('contact')||'—'],['Reference',val('reference')||'Not assigned'],['Date',today],['Valid until',end]];
 proposal='SERVICE PROPOSAL & QUOTATION\n\n'+fields.map(x=>x[0]+': '+x[1]).join('\n')+'\n\nPROJECT: '+(val('project')||'Project title required')+'\nOBJECTIVE: '+(val('objective')||'Not specified')+'\n\nSCOPE & DELIVERABLES\n'+lines('scope').map(x=>'• '+x).join('\n')+'\n\nPRICE: '+money()+'\nDELIVERY: '+(val('timeline')||'To be agreed')+'\nSTART CONDITION: '+(val('start')||'To be agreed')+'\n\nMILESTONES & PAYMENT SCHEDULE\n'+lines('milestones').map(x=>'• '+x).join('\n')+'\n\nCLIENT RESPONSIBILITIES & ASSUMPTIONS\n'+lines('assumptions').map(x=>'• '+x).join('\n')+'\n\nEXCLUSIONS\n'+lines('exclusions').map(x=>'• '+x).join('\n')+'\n\nSUPPORT, REVISIONS & ACCEPTANCE\n'+(val('terms')||'To be agreed')+'\n\nACCEPTANCE\nIf these terms are acceptable, the parties should confirm acceptance in writing and execute any required agreement before work begins. This proposal is not a signed contract.\n\nPrepared by '+(val('seller')||'Velora Intelligence');
 $('preview').innerHTML='<h2>Service Proposal & Quotation</h2><p><strong>'+esc(val('project')||'Project title required')+'</strong></p><div class="grid">'+fields.map(x=>'<div><strong>'+esc(x[0])+'</strong><br>'+esc(x[1])+'</div>').join('')+'</div><h3>1. Client objective</h3><p>'+esc(val('objective')||'Not specified')+'</p><h3>2. Scope and deliverables</h3>'+list(lines('scope'))+'<h3>3. Price and delivery</h3><p><strong>'+esc(money())+'</strong> · '+esc(val('timeline')||'Delivery period to be agreed')+'</p><p>Start condition: '+esc(val('start')||'To be agreed')+'</p><h3>4. Milestones and payment schedule</h3>'+list(lines('milestones'))+'<h3>5. Client responsibilities and assumptions</h3>'+list(lines('assumptions'))+'<h3>6. Exclusions</h3>'+list(lines('exclusions'))+'<h3>7. Support, revisions and acceptance</h3><p>'+esc(val('terms')||'To be agreed')+'</p><h3>8. Acceptance</h3><p>If these terms are acceptable, the parties should confirm acceptance in writing and execute any required agreement before work begins. This proposal is not a signed contract.</p><p class="muted">Prepared by '+esc(val('seller')||'Velora Intelligence')+'. This draft must be reviewed before issue.</p>';
-$('status').textContent='Proposal generated locally. Review every field and confirm the commercial terms before sending.';
+$('status').textContent='Proposal generated. Review every field and confirm the commercial terms before sending or saving.';
 }
+async function saveDraft(){
+ if(!proposal)generate();
+ if(!val('client')||!val('project')){$('status').textContent='Enter the client and project title before saving a draft.';return;}
+ const button=$('saveDraft');button.disabled=true;
+ try{
+  const {data:{session},error:sessionError}=await db.auth.getSession();
+  if(sessionError)throw sessionError;
+  if(!session)throw new Error('Sign in to Velora first, then reopen this proposal from the CRM.');
+  const {data:members,error:memberError}=await db.from('organization_members').select('organization_id,organizations(name)').eq('user_id',session.user.id);
+  if(memberError)throw memberError;
+  const member=(members||[]).find(x=>String(x.organizations?.name||'').trim()==='VELORA INTELLIGENCE')||(members||[])[0];
+  if(!member?.organization_id)throw new Error('No workspace membership found.');
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if(prospectId&&!uuid.test(prospectId))throw new Error('The linked prospect reference is invalid.');
+  if(dealId&&!uuid.test(dealId))throw new Error('The linked deal reference is invalid.');
+  const amount=val('amount')!==''?Number(val('amount')):null;
+  if(amount!==null&&(!Number.isFinite(amount)||amount<0))throw new Error('Enter a valid non-negative quotation amount.');
+  const validityDays=Math.max(1,Math.min(90,Number(val('validity'))||14));
+  const validUntil=new Date(Date.now()+validityDays*86400000).toISOString().slice(0,10);
+  const payload={
+   organization_id:member.organization_id,created_by:session.user.id,prospect_id:prospectId||null,deal_id:dealId||null,
+   proposal_reference:val('reference')||null,seller_name:val('seller')||null,client_name:val('client'),contact_name:val('contact')||null,
+   project_title:val('project'),currency_code:val('currency'),quoted_amount:amount,valid_until:validUntil,
+   delivery_period:val('timeline')||null,start_condition:val('start')||null,objective:val('objective')||null,
+   scope:val('scope')||null,milestones:val('milestones')||null,assumptions:val('assumptions')||null,
+   exclusions:val('exclusions')||null,acceptance_terms:val('terms')||null,proposal_text:proposal,source_url:sourceUrl||null,
+   status:'draft',updated_at:new Date().toISOString()
+  };
+  if(savedProposalId){
+   const {data,error}=await db.from('commercial_proposals').update(payload).eq('id',savedProposalId).eq('organization_id',member.organization_id).eq('status','draft').select('id').single();
+   if(error)throw error;
+  }else{
+   const {data,error}=await db.from('commercial_proposals').insert(payload).select('id').single();
+   if(error)throw error;
+   savedProposalId=data.id;
+  }
+  $('status').textContent='Draft saved in your Velora CRM. Proposal ID: '+savedProposalId+'. It has not been sent.';
+ }catch(error){$('status').textContent='Could not save draft: '+(error.message||'Unknown error');}
+ finally{button.disabled=false;}
+}
+
+$('saveDraft').addEventListener('click',saveDraft);
 $('generate').addEventListener('click',generate);
 $('copy').addEventListener('click',async()=>{if(!proposal)generate();try{await navigator.clipboard.writeText(proposal);$('status').textContent='Proposal text copied.'}catch(e){$('status').textContent='Copy unavailable in this browser. Use Print / Save PDF instead.'}});
 $('print').addEventListener('click',()=>{if(!proposal)generate();window.print()});

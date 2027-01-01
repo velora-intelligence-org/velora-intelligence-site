@@ -8,9 +8,9 @@ The existing \`velora_worker_claim_jobs\` RPC uses the private worker claim impl
 
 ## Email uncertainty reconciliation
 
-The deployed \`velora-email-reply-monitor\` is extended to inspect Gmail Sent for actions already marked \`send_uncertain\`. A match is accepted only when recipient and subject match exactly, Gmail's internal timestamp is within ten minutes of the action's last update, and exactly one candidate exists.
+The deployed velora-email-reply-monitor may inspect Gmail Sent for actions already marked send_uncertain. A candidate is surfaced only when recipient and subject match exactly, Gmail's internal timestamp is within ten minutes of the action's last update, and exactly one candidate exists.
 
-A unique match changes the action to provider-accepted/executed, updates the existing portal attempt to \`awaiting_human\`, and records an audit event. It does not mark the job application as Submitted. Zero or multiple candidates remain uncertain and require manual reconciliation. No resend is performed.
+A unique match is **review evidence only**. The monitor does not change the uncertain action, portal attempt, application status, or audit history on that basis. Zero or multiple candidates remain unresolved. No automatic retry or resend is performed. A human must review the evidence and decide the next permitted action; Gmail Sent presence does not prove recipient delivery or employer submission.
 
 The existing reply monitor continues tracking replies and bounces on known Gmail threads. Gmail Sent evidence establishes only provider acceptance, not delivery or employer acknowledgement.
 

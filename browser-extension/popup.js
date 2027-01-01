@@ -1,6 +1,10 @@
 const $ = (id) => document.getElementById(id);
 
 async function refresh() {
+  const worker = await chrome.runtime.sendMessage({ type: "VELORA_GET_WORKER_STATUS" });
+  const presence = worker?.presence || {};
+  $("worker-status").textContent = "Queue worker: " + (presence.state || "not registered") + (presence.last_seen_at ? "\\nLast heartbeat: " + presence.last_seen_at : "") + (presence.last_error ? "\\nError: " + presence.last_error : "") + (worker?.active_task?.job_id ? "\\nActive task: " + worker.active_task.job_id : "");
+  $("open-task").disabled = !worker?.active_task?.job_id;
   const data = await chrome.runtime.sendMessage({ type: "VELORA_GET_APPLICATION_PACKAGE" });
   const p = data?.package;
   $("package").textContent = p
@@ -81,3 +85,4 @@ $("clear").addEventListener("click", async () => {
 });
 
 refresh();
+$("open-task").addEventListener("click", async () => { const result = await chrome.runtime.sendMessage({ type: "VELORA_OPEN_ACTIVE_TASK" }); $("status").textContent = result?.ok ? "Opened queued application. Enable this website and review the form." : (result?.error || "Could not open queued application."); });

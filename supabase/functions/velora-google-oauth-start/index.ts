@@ -28,7 +28,7 @@ async function sha(value: string) {
   return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-const b64url = (bytes: Uint8Array) => b64(bytes).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+const b64url = (bytes: Uint8Array) => b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsFor(req) });
@@ -66,6 +66,9 @@ Deno.serve(async (req: Request) => {
 
   const stateBytes = crypto.getRandomValues(new Uint8Array(32));
   const state = b64(stateBytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const codeVerifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challengeDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codeVerifier));
+  const codeChallenge = b64url(new Uint8Array(challengeDigest));
   const { error: insertError } = await db.from("velora_google_oauth_states").insert({
     state_hash: await sha(state),
     user_id: userData.user.id,

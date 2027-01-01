@@ -1,11 +1,149 @@
 import { withSupabase } from "npm:@supabase/server@1";
-import { chooseUniqueSentMatch, headerValue } from "./core.mjs";
+import { chooseUniqueSentMatch, headerValue, classifySuppression, classifyDeliveryNotification, extractDeliveryRecipient, uniqueActionIdForThread, pendingDeliveryLinkCandidates } from "./core.mjs";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SENDER = "odorhenry56@gmail.com";
 const env = (k: string) => Deno.env.get(k) || "";
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 function decode64(v: string) { return Uint8Array.from(atob(v), (c) => c.charCodeAt(0)); }
+function decodeMimeText(value: string) {
+  const normalized = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return new TextDecoder().decode(decode64(padded));
+}
+function extractMimeText(payload: any): string {
+  const chunks: string[] = [];
+  const mime = String(payload?.mimeType || "").toLowerCase();
+  if (mime === "text/plain" && payload?.body?.data) chunks.push(decodeMimeText(payload.body.data));
+  for (const part of payload?.parts || []) chunks.push(extractMimeText(part));
+  return chunks.join("\n");
+}
+function payloadHeader(payload: any, name: string) {
+  return (payload?.headers || []).find((h: any) => String(h.name || "").toLowerCase() === name.toLowerCase())?.value || "";
+}
+async function scanDeliveryNotifications(db: any, token: string, actions: any[]) {
+  const result = { listed: 0, fetched: 0, inserted: 0, already_seen: 0, errors: 0, unlinked: 0, more_available: false, pages: 0 };
+  const q = "from:(mailer-daemon OR postmaster) newer_than:30d";
+  const { data: scanState, error: stateError } = await db.from("velora_email_delivery_scan_state")
+    .select("next_page_token").eq("organization_id", ORG_ID).eq("mailbox_email", SENDER).maybeSingle();
+  if (stateError) throw new Error("Could not load delivery-notification scan cursor.");
+  let pageToken = scanState?.next_page_token || null;
+  const pageBudget = 5;
+
+  // Revisit pending notices on every run; conditional updates preserve human decisions.
+  const { data: pendingRows, error: pendingError } = await db.from("velora_email_delivery_review")
+    .select("id,gmail_thread_id,action_request_id,review_status")
+    .eq("organization_id", ORG_ID).eq("mailbox_email", SENDER).eq("review_status", "pending")
+    .limit(500);
+  if (pendingError) throw new Error("Could not revisit pending delivery notifications.");
+  for (const candidate of pendingDeliveryLinkCandidates(pendingRows || [], actions)) {
+    const { error: linkError } = await db.from("velora_email_delivery_review")
+      .update({ action_request_id: candidate.actionRequestId, review_status: "linked" })
+      .eq("id", candidate.id).eq("review_status", "pending").is("action_request_id", null);
+    if (linkError) result.errors++;
+  }
+
+  for (let page = 0; page < pageBudget; page++) {
+    const pageUrl = "https://gmail.googleapis.com/gmail/v1/users/me/messages?q=" + encodeURIComponent(q) +
+      "&maxResults=500" + (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
+    const list = await fetch(pageUrl, {
+      headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20000)
+    });
+    if (!list.ok) {
+      // Gmail page tokens can expire. Restart from page one; the unique message
+      // key makes the replay safe. Do not silently discard a persisted cursor.
+      if (pageToken && list.status === 400) {
+        const { error: resetError } = await db.from("velora_email_delivery_scan_state")
+          .upsert({ organization_id: ORG_ID, mailbox_email: SENDER, next_page_token: null, updated_at: new Date().toISOString() },
+            { onConflict: "organization_id,mailbox_email" });
+        if (resetError) throw new Error("Expired delivery cursor could not be reset.");
+        pageToken = null;
+        page--;
+        continue;
+      }
+      throw new Error("Gmail delivery-notification search failed with HTTP " + list.status);
+    }
+    const listing = await list.json();
+    const refs = (listing.messages || []).filter((m: any) => m.id);
+    result.pages++;
+    result.listed += refs.length;
+    if (!refs.length) {
+      pageToken = listing.nextPageToken || null;
+      const { error: cursorError } = await db.from("velora_email_delivery_scan_state")
+        .upsert({ organization_id: ORG_ID, mailbox_email: SENDER, next_page_token: pageToken, updated_at: new Date().toISOString() },
+          { onConflict: "organization_id,mailbox_email" });
+      if (cursorError) result.errors++;
+      if (!pageToken) break;
+      continue;
+    }
+
+    const ids = refs.map((m: any) => String(m.id));
+    const existingResult = await db.from("velora_email_delivery_review").select("gmail_message_id")
+      .eq("organization_id", ORG_ID).eq("mailbox_email", SENDER).in("gmail_message_id", ids);
+    if (existingResult.error) throw new Error("Could not check previously reviewed delivery notifications.");
+    const seen = new Set((existingResult.data || []).map((x: any) => x.gmail_message_id));
+    result.already_seen += seen.size;
+    const pending = refs.filter((m: any) => !seen.has(String(m.id)));
+    const batch = await Promise.all(pending.map(async (ref: any) => {
+      try {
+        const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(ref.id) + "?format=full", {
+          headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(15000)
+        });
+        if (!response.ok) throw new Error("Gmail message read failed with HTTP " + response.status);
+        const message = await response.json();
+        const payload = message.payload || {};
+        const body = extractMimeText(payload);
+        const subject = payloadHeader(payload, "Subject").slice(0, 300);
+        const sender = payloadHeader(payload, "From").slice(0, 300);
+        const diagnosticText = body.slice(0, 12000);
+        const recipient = extractDeliveryRecipient(diagnosticText);
+        const notificationKind = classifyDeliveryNotification(subject + "\n" + diagnosticText);
+        const actionId = uniqueActionIdForThread(actions, String(message.threadId || ref.threadId || ""));
+        return {
+          organization_id: ORG_ID, mailbox_email: SENDER, gmail_message_id: String(message.id || ref.id),
+          gmail_thread_id: String(message.threadId || ref.threadId || "") || null,
+          action_request_id: actionId || null, recipient_email: recipient, notification_kind: notificationKind,
+          diagnostic_code: (diagnosticText.match(/(?:Status|Diagnostic-Code):[^\n]{0,180}/i) || [])[0] || null,
+          source_sender: sender, subject, evidence_excerpt: diagnosticText.slice(0, 1200),
+          received_at: message.internalDate ? new Date(Number(message.internalDate)).toISOString() : null,
+          review_status: actionId ? "linked" : "pending",
+          evidence: { source: "gmail_delivery_notification_scan", automatic_suppression: false, recipient_extracted: !!recipient }
+        };
+      } catch (_e) { return null; }
+    }));
+    const rows = batch.filter(Boolean);
+    result.fetched += rows.length;
+    result.errors += batch.length - rows.length;
+    if (rows.length) {
+      const { data: insertedRows, error: insertError } = await db.from("velora_email_delivery_review").upsert(rows, {
+        onConflict: "organization_id,mailbox_email,gmail_message_id", ignoreDuplicates: true
+      }).select("gmail_message_id");
+      if (insertError) result.errors += rows.length;
+      else {
+        result.inserted += (insertedRows || []).length;
+        result.already_seen += rows.length - (insertedRows || []).length;
+        result.unlinked += (insertedRows || []).filter((x: any) => {
+          const row = rows.find((candidate: any) => candidate.gmail_message_id === x.gmail_message_id);
+          return row && !row.action_request_id;
+        }).length;
+      }
+    }
+
+    // Persist continuation only after every detail read and database write on
+    // this page succeeded. A retry replays the page and relies on the unique key.
+    const nextToken = listing.nextPageToken || null;
+    if (result.errors === 0) {
+      const { error: cursorError } = await db.from("velora_email_delivery_scan_state")
+        .upsert({ organization_id: ORG_ID, mailbox_email: SENDER, next_page_token: nextToken, updated_at: new Date().toISOString() },
+          { onConflict: "organization_id,mailbox_email" });
+      if (cursorError) result.errors++;
+    }
+    pageToken = nextToken;
+    if (result.errors > 0 || !pageToken) break;
+  }
+  result.more_available = Boolean(pageToken);
+  return result;
+}
 
 async function accessToken(db: any) {
   const clientId = env("GOOGLE_CLIENT_ID"), clientSecret = env("GOOGLE_CLIENT_SECRET"), keyText = env("GMAIL_TOKEN_ENCRYPTION_KEY");
@@ -49,6 +187,7 @@ function classify(text: string) {
   return "other_reply";
 }
 
+
 export default {
   fetch: withSupabase({ auth: "secret:velora_scheduler" }, async (req, ctx) => {
     if (req.method !== "POST") return json({ error: "POST required" }, 405);
@@ -64,18 +203,19 @@ export default {
       .eq("organization_id", ORG_ID).eq("action_type", "email").eq("status", "executed").gte("executed_at", since)
       .order("executed_at", { ascending: false }).limit(40);
     if (actionError) return json({ ok: false, error: "Could not load sent email threads." }, 500);
-    if (!actions?.length && !uncertainActions?.length) return json({ ok: true, checked: 0, reconciled: 0, note: "No sent or uncertain emails to monitor." });
 
-    const { data: watch } = actions?.length
+
+    const { data: watch, error: watchError } = actions?.length
       ? await db.from("velora_email_watch").select("action_request_id,last_checked_at").in("action_request_id", actions.map((a: any) => a.id))
-      : { data: [] };
+      : { data: [], error: null };
+    if (watchError) return json({ ok: false, error: "Could not load email-watch checkpoints." }, 500);
     const last = new Map((watch || []).map((w: any) => [w.action_request_id, new Date(w.last_checked_at).getTime()]));
     const batch = [...(actions || [])].sort((a: any, b: any) => (last.get(a.id) || 0) - (last.get(b.id) || 0)).slice(0, 6);
 
     let token: string;
     try { token = await accessToken(db); } catch (e) { return json({ ok: false, error: String((e as Error).message) }, 200); }
 
-    const reconciliation = { checked: 0, matched: 0, not_found: 0, ambiguous: 0, errors: 0 };
+    const reconciliation = { checked: 0, review_candidates: 0, not_found: 0, ambiguous: 0, errors: 0 };
     for (const action of uncertainActions || []) {
       try {
         const recipient = String(action.recipient || "").trim();
@@ -104,81 +244,113 @@ export default {
         if (match.status !== "matched") { reconciliation.not_found++; continue; }
 
         const sentMessage = match.message;
-        const providerResult = {
-          ...(action.result || {}), provider: "gmail", provider_message_id: sentMessage.id,
-          thread_id: sentMessage.threadId || null, provider_status: "accepted",
-          provider_acceptance_reconciled: true, provider_acceptance_reconciled_at: new Date().toISOString(),
-          note: "A unique matching Gmail Sent item was found. This proves provider acceptance only, not recipient delivery or employer application submission."
-        };
-        const { data: updated, error: updateError } = await db.from("velora_action_requests")
-          .update({ status: "executed", executed_at: new Date(Number(sentMessage.internalDate)).toISOString(), result: providerResult, updated_at: new Date().toISOString() })
-          .eq("id", action.id).eq("status", "send_uncertain").select("id").maybeSingle();
-        if (updateError) throw new Error("Could not persist reconciled provider evidence.");
-        if (!updated) continue;
-
-        await db.from("velora_portal_submission_attempts")
-          .update({ status: "awaiting_human", external_reference: sentMessage.id, error_summary: null,
-            evidence: { channel: "gmail_official_email", provider_message_id: sentMessage.id, thread_id: sentMessage.threadId || null,
-              provider_status: "accepted", provider_acceptance_reconciled: true,
-              confirmation: "Gmail Sent contains one exact recipient/subject/time match. Delivery and employer submission remain unconfirmed." },
-            updated_at: new Date().toISOString() })
-          .eq("action_request_id", action.id).eq("status", "unknown");
-        await db.from("velora_action_audit").insert({
-          organization_id: ORG_ID, action_request_id: action.id, actor_id: OWNER_ID,
-          event_type: "email_provider_acceptance_reconciled",
-          details: { provider_message_id: sentMessage.id, thread_id: sentMessage.threadId || null, method: "unique_gmail_sent_match", delivery_confirmed: false, employer_submission_confirmed: false }
-        });
-        if (action.application_id) {
-          await db.from("job_applications").update({
-            next_action: "Gmail provider acceptance reconciled. Await recipient delivery evidence or employer acknowledgement; application is not confirmed submitted.",
-            notes: "Gmail Sent contains a unique matching message ID " + sentMessage.id + ". Provider acceptance only; no employer submission confirmation."
-          }).eq("id", action.application_id).eq("organization_id", ORG_ID).neq("status", "Submitted");
-        }
-        reconciliation.matched++;
+        // Human-review only: a unique Sent match is evidence, not permission to
+        // promote send_uncertain to executed or alter an application/action row.
+        // The candidate is returned in aggregate counts; no status is changed.
+        reconciliation.review_candidates++;
       } catch (_e) { reconciliation.errors++; }
     }
 
     const summary = { checked: 0, new_replies: 0, new_bounces: 0, new_acknowledgements: 0, opt_outs: 0, errors: 0 };
     for (const a of batch) {
       const threadId = a.result?.thread_id, ourId = a.result?.provider_message_id;
-      const markChecked = () => db.from("velora_email_watch").upsert({ action_request_id: a.id, last_checked_at: new Date().toISOString() });
+      let actionHadErrors = false;
+      const markChecked = async () => {
+        const { error } = await db.from("velora_email_watch").upsert({ action_request_id: a.id, last_checked_at: new Date().toISOString() });
+        if (error) { summary.errors++; actionHadErrors = true; }
+      };
       if (!threadId) { await markChecked(); continue; }
       try {
         const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/threads/" + encodeURIComponent(threadId) + "?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Auto-Submitted", { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(15000) });
-        if (!r.ok) { summary.errors++; await markChecked(); continue; }
+        if (!r.ok) { summary.errors++; actionHadErrors = true; continue; }
         const thread = await r.json();
         summary.checked++;
         const inbound = (thread.messages || []).filter((m: any) => m.id !== ourId && !header(m, "From").toLowerCase().includes(SENDER));
         if (inbound.length) {
-          const { data: known } = await db.from("velora_email_events").select("gmail_message_id").in("gmail_message_id", inbound.map((m: any) => m.id));
-          const knownIds = new Set((known || []).map((k: any) => k.gmail_message_id));
-          for (const m of inbound.filter((m: any) => !knownIds.has(m.id))) {
+          const rows = inbound.map((m: any) => {
             const from = header(m, "From"), subject = header(m, "Subject"), snippet = String(m.snippet || "").slice(0, 240);
             const kind = kindOf(from, subject, header(m, "Auto-Submitted"));
             const classification = kind === "reply" ? classify(subject + " " + snippet) : kind;
-            const { error: insErr } = await db.from("velora_email_events").insert({
-              organization_id: ORG_ID, action_request_id: a.id, thread_id: threadId, gmail_message_id: m.id, kind, classification,
-              from_address: from.slice(0, 200), subject: subject.slice(0, 300), snippet, received_at: new Date(Number(m.internalDate)).toISOString()
-            });
-            if (insErr) continue;
+            const internalDate = Number(m.internalDate);
+            return {
+              organization_id: ORG_ID, action_request_id: a.id, thread_id: threadId,
+              gmail_message_id: String(m.id), kind, classification,
+              from_address: from.slice(0, 200), subject: subject.slice(0, 300), snippet,
+              received_at: Number.isFinite(internalDate) ? new Date(internalDate).toISOString() : null,
+              processing_status: "pending"
+            };
+          });
+          // The database unique index on gmail_message_id is the concurrency
+          // boundary. Repeated Gmail scans become harmless no-op upserts.
+          const { error: intakeError } = await db.from("velora_email_events").upsert(rows, {
+            onConflict: "gmail_message_id", ignoreDuplicates: true
+          });
+          if (intakeError) throw new Error("Could not durably enqueue inbound email events.");
+
+          // SKIP LOCKED claim is atomic across overlapping cron invocations.
+          const { data: claimed, error: claimError } = await db.rpc("velora_claim_email_events", {
+            p_action_request_id: a.id, p_limit: 50
+          });
+          if (claimError) throw new Error("Could not claim pending inbound email events.");
+          for (const event of claimed || []) {
+            let eventError: string | null = null;
             const prospectId = a.payload?.prospect_id;
-            if (kind === "bounce") {
+            if (event.kind === "bounce") {
               summary.new_bounces++;
-              await db.from("velora_action_requests").update({ result: { ...(a.result || {}), delivery_status: "bounced", bounce_detected_at: new Date().toISOString() }, updated_at: new Date().toISOString() }).eq("id", a.id);
-            } else if (kind === "acknowledgement") summary.new_acknowledgements++;
-            else {
+              const { error } = await db.from("velora_action_requests").update({
+                result: { ...(a.result || {}), delivery_status: "bounced", bounce_detected_at: new Date().toISOString() },
+                updated_at: new Date().toISOString()
+              }).eq("id", a.id);
+              if (error) eventError = "bounce_action_update_failed";
+            } else if (event.kind === "acknowledgement") {
+              summary.new_acknowledgements++;
+            } else {
               summary.new_replies++;
               if (prospectId) {
-                const optOut = classification === "not_interested";
+                const optOut = /(unsubscribe|remove me|stop (emailing|contacting)|do not contact|don'?t contact)/i.test(String(event.subject || "") + " " + String(event.snippet || ""));
+                const { error } = await db.rpc("velora_mark_prospect_from_reply", {
+                  p_prospect: prospectId,
+                  p_status: optOut ? "do_not_contact" : "replied",
+                  p_note: optOut ? "Explicit opt-out received. Do not email again." : "Reply received (" + event.classification + "). Owner to review."
+                });
+                if (error) eventError = optOut ? "prospect_opt_out_update_failed" : "prospect_reply_update_failed";
                 if (optOut) summary.opt_outs++;
-                await db.rpc("velora_mark_prospect_from_reply", { p_prospect: prospectId, p_status: optOut ? "do_not_contact" : "replied", p_note: optOut ? "Contact asked not to be contacted. Do not email again." : "Reply received (" + classification + "). Owner to review." });
               }
+            }
+
+            const reason = classifySuppression(event.kind, event.subject || "", event.snippet || "");
+            const suppressionEmail = String(a.recipient || "").trim().toLowerCase();
+            if (!eventError && reason && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppressionEmail)) {
+              const { error } = await db.rpc("velora_record_email_suppression", {
+                p_organization_id: ORG_ID, p_email: suppressionEmail, p_reason: reason,
+                p_source: "gmail_reply_monitor", p_source_message_id: event.gmail_message_id,
+                p_source_thread_id: threadId,
+                p_evidence: { subject: String(event.subject || "").slice(0,300), snippet: String(event.snippet || "").slice(0,240), action_request_id: a.id, classification: event.classification }
+              });
+              if (error) eventError = "suppression_record_failed";
+            }
+
+            const terminalStatus = eventError ? "review_required" : "completed";
+            const { data: finished, error: finishError } = await db.rpc("velora_finish_email_event", {
+              p_event_id: event.id, p_status: terminalStatus, p_error: eventError
+            });
+            if (finishError || finished !== true) {
+              summary.errors++; actionHadErrors = true;
+            }
+            if (eventError) {
+              summary.errors++; actionHadErrors = true;
             }
           }
         }
-      } catch (_e) { summary.errors++; }
-      await markChecked();
+      } catch (_e) { summary.errors++; actionHadErrors = true; }
+      // Do not advance the checkpoint after a partial/failed persistence pass.
+      if (!actionHadErrors) await markChecked();
     }
-    return json({ ok: true, ...summary, reconciliation, note: "Read-only Gmail reconciliation and reply check. Nothing was sent." });
+    let deliveryReview: any = { listed: 0, fetched: 0, inserted: 0, already_seen: 0, errors: 0, unlinked: 0 };
+    try { deliveryReview = await scanDeliveryNotifications(db, token, [...(actions || []), ...(uncertainActions || [])]); }
+    catch (_e) { deliveryReview.errors++; }
+    const allErrors = summary.errors + reconciliation.errors + deliveryReview.errors;
+    return json({ ok: allErrors === 0, ...summary, reconciliation, delivery_review: deliveryReview,
+      note: "No outbound messages are sent. Inbound reply events and delivery notifications are persisted for review; partial persistence failures are reported and their watch checkpoints are not advanced." }, allErrors === 0 ? 200 : 207);
   })
 };
