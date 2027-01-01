@@ -101,11 +101,11 @@ Deno.serve(async(req:Request)=>{
     return json({ok:true,data},200,origin);
   }
   if(action==="report"){
-    const allowed=["filled","blocked","submission_unknown","receipt_detected"];
+    const allowed=["filled","blocked","submission_unknown","receipt_candidate"];
     const outcome=String(body.outcome||"");
     if(!allowed.includes(outcome)) return json({error:"Unsupported report outcome."},400,origin);
     const report=body.report&&typeof body.report==="object"?body.report:{};
-    if(outcome==="receipt_detected"){
+    if(outcome==="receipt_candidate"){
       const phrase=String(report.confirmation_phrase||"");
       const confirmed=/application (?:was )?submitted successfully|thank you for applying|your application has been received|submission (?:was )?received|successfully submitted|we have received your application/i.test(phrase);
       let receiptUrl;
