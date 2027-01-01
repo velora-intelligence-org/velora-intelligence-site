@@ -536,6 +536,7 @@ const corsProtectedFunctions = [
   "supabase/functions/freelance-discovery/index.ts",
   "supabase/functions/velora-submission-agent-queue/index.ts",
   "supabase/functions/velora-browser-agent-queue/index.ts",
+  "supabase/functions/velora-browser-application-package/index.ts",
   "supabase/functions/store-digital-delivery/index.ts",
   "supabase/functions/velora-task-queue-control/index.ts",
   "supabase/functions/velora-supplier-candidate-promote/index.ts",
