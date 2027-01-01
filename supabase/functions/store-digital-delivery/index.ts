@@ -86,17 +86,51 @@ Deno.serve(async (req: Request) => {
     }
 
     const { data: orders, error: orderError } = await admin.from("store_orders")
-      .select("id,product_id,paid_at,created_at,store_products!inner(slug,name,product_type)")
+      .select("id,product_id,paid_at,created_at,amount_kobo,currency_code,paystack_reference,store_products!inner(slug,name,product_type)")
       .eq("user_id", user.id).eq("status", "paid")
       .eq("store_products.product_type", "digital")
       .order("paid_at", { ascending: false });
     if (orderError) throw orderError;
 
     const downloads: any[] = [];
+    let blockedOrders = 0;
     for (const order of (orders || [])) {
       const product = Array.isArray(order.store_products) ? order.store_products[0] : order.store_products;
       const slug = String(product?.slug || "");
       if (!/^[a-z0-9-]+$/.test(slug)) continue;
+
+      // A paid flag alone is not sufficient for fulfilment. Require the exact
+      // immutable, provider-signed receipt produced atomically by the DB verifier.
+      const { data: receipt, error: receiptError } = await admin.from("global_revenue_ledger")
+        .select("id,amount,currency_code,payment_reference,verified_by,evidence_notes")
+        .eq("organization_id", "fe577b61-ce5a-4a47-9663-32cf9a19b2d7")
+        .eq("store_order_id", order.id)
+        .eq("entry_type", "receipt")
+        .eq("status", "verified")
+        .maybeSingle();
+      if (receiptError) throw receiptError;
+      let evidence: Record<string, unknown> = {};
+      try {
+        evidence = typeof receipt?.evidence_notes === "string"
+          ? JSON.parse(receipt.evidence_notes)
+          : (receipt?.evidence_notes && typeof receipt.evidence_notes === "object"
+            ? receipt.evidence_notes as Record<string, unknown>
+            : {});
+      } catch { evidence = {}; }
+      const receiptMatches = !!receipt &&
+        receipt.verified_by === null &&
+        receipt.payment_reference === order.paystack_reference &&
+        receipt.currency_code === order.currency_code &&
+        Number(receipt.amount) === Number(order.amount_kobo) / 100 &&
+        evidence.provider === "Paystack" &&
+        evidence.verification === "paystack_webhook_signature" &&
+        evidence.paystack_domain === "live" &&
+        typeof evidence.transaction_id === "string" &&
+        /^[1-9][0-9]*$/.test(evidence.transaction_id);
+      if (!receiptMatches) {
+        blockedOrders++;
+        continue;
+      }
       const { data: files, error: listError } = await admin.storage.from(BUCKET)
         .list(slug, { limit: 100, sortBy: { column: "name", order: "asc" } });
       if (listError) throw listError;
@@ -117,7 +151,8 @@ Deno.serve(async (req: Request) => {
     }
     return json({
       downloads,
-      note: "Only digital orders marked paid after server-side Paystack verification are eligible. Links expire after 10 minutes."
+      blocked_orders: blockedOrders,
+      note: "Only digital orders with an exact database-verified signed Paystack receipt are eligible. Links expire after 10 minutes."
     });
   } catch (error) {
     console.error("Velora digital delivery error:", error);
