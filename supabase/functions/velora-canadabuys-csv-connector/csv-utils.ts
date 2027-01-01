@@ -138,7 +138,9 @@ export function evaluateCanadaBuysSourceRights(
   const missingActions = CANADABUYS_REQUIRED_ACTIONS.filter((action) => !actions.has(action));
   const missingFields = CANADABUYS_REQUIRED_FIELDS.filter((field) => !fields.has(field));
   let registryHost = "";
+  let licenceHost = "";
   try { registryHost = new URL(String(registry.source_url || "")).hostname.toLowerCase(); } catch { /* invalid registry URL */ }
+  try { licenceHost = new URL(String(registry.terms_url || "")).hostname.toLowerCase(); } catch { /* invalid licence URL */ }
   const validIntake =
     intake.source_kind === "dataset" &&
     intake.access_mode === "public_feed" &&
@@ -153,7 +155,7 @@ export function evaluateCanadaBuysSourceRights(
     registry.enabled === true &&
     registry.health_status === "healthy" &&
     registry.rights_status === "open_data" &&
-    new URL(String(registry.terms_url || "")).hostname.toLowerCase() === "open.canada.ca" &&
+    licenceHost === "open.canada.ca" &&
     String(registry.rate_limit_policy || "").toLowerCase().includes("24 hours") &&
     registry.access_mode === "public_no_key" &&
     registry.source_url === expectedUrl &&
