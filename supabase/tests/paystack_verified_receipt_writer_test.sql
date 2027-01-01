@@ -47,7 +47,7 @@ create table public.global_revenue_ledger(
 );
 revoke all on public.global_revenue_ledger from public,anon,authenticated,service_role;
 
-insert into public.organizations(id,owner_id)
+insert into public.organizations(id,owner_id,name)
 values('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','VELORA INTELLIGENCE');
 insert into public.store_orders(id,user_id,status,paystack_reference,amount_kobo,currency_code,paid_at)
 values(
@@ -66,7 +66,7 @@ begin
   v_result := public.velora_record_verified_paystack_receipt(
     '22222222-2222-4222-8222-222222222222',
     'VELORA-'||repeat('A',32),
-    900001,25000,'NGN',now(),
+    900001,25000,'NGN',timestamptz '2027-01-01 00:00:00+00',
     'paystack_webhook_signature',
     'https://paystack.com/transactions/900001',
     repeat('a',64),
