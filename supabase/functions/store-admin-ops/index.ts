@@ -21,8 +21,8 @@ Deno.serve(async (req: Request) => {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (!["GET","POST"].includes(req.method)) return json({error:"Method not allowed"},405,origin);
-  if (!allowedOrigins.has(origin)) return json({error:"Origin not allowed"},403,origin);
+  if (!["GET","POST"].includes(req.method)) return json({error:"Method not allowed"},405);
+  if (!allowedOrigins.has(origin)) return json({error:"Origin not allowed"},403);
   const auth = req.headers.get("Authorization") || "";
   const url = Deno.env.get("SUPABASE_URL");
   const anon = _publishable;
