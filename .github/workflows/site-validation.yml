@@ -185,6 +185,8 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/grantsgov-status-verifier.test.ts supabase/functions/_shared/grantsgov-readonly-api-adapter.test.ts supabase/functions/_shared/grantsgov-current-status-persistence.test.ts
       - name: Test Grants.gov verifier and writer safety contracts
         run: node --test tools/test-grantsgov-verifier-contract.mjs tools/test-grantsgov-current-status-worker-contract.mjs
+      - name: Test truthful submission operations metrics
+        run: node --test tools/test-submission-operations-metrics-contract.mjs
       - name: Test Velora production CORS origin allowlist
         run: deno test --no-check supabase/functions/_shared/velora-cors.test.ts
       - name: Test fail-closed Shopify authorization audit writes
