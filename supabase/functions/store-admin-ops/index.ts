@@ -15,12 +15,11 @@ const corsFor = (origin: string) => ({
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Vary": "Origin",
 });
-const json = (body: unknown, status = 200, origin = "") =>
-  new Response(JSON.stringify(body), { status, headers: { ...corsFor(origin), "Content-Type": "application/json" } });
-
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin") || "";
   const cors = corsFor(origin);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (!["GET","POST"].includes(req.method)) return json({error:"Method not allowed"},405,origin);
   if (!allowedOrigins.has(origin)) return json({error:"Origin not allowed"},403,origin);
