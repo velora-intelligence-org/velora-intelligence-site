@@ -345,7 +345,8 @@ export default {
 
     const now = Date.now();
     const pending: any[] = [];
-    const selectedSourceNames = new Set<string>();
+    const selectedSourceCounts = new Map<string, number>();
+    const perSourceRunLimit = 2;
     let offset = 0;
     const pageSize = 250;
     while (pending.length < limit) {
@@ -372,9 +373,10 @@ export default {
           currentStatusMethod: sourceVerification?.current_status_method
         }, now);
         const sourceKey = String(row.source_name || "").trim().toLowerCase();
-        if (shouldRefresh && sourceKey && !selectedSourceNames.has(sourceKey)) {
+        const selectedForSource = selectedSourceCounts.get(sourceKey) || 0;
+        if (shouldRefresh && sourceKey && selectedForSource < perSourceRunLimit) {
           pending.push(row);
-          selectedSourceNames.add(sourceKey);
+          selectedSourceCounts.set(sourceKey, selectedForSource + 1);
           if (pending.length >= limit) break;
         }
       }
