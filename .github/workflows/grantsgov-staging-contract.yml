@@ -1,0 +1,22 @@
+name: Grants.gov official staging contract
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - feat/grantsgov-current-status-persistence
+    paths:
+      - "tools/test-grantsgov-staging-contract.mjs"
+      - ".github/workflows/grantsgov-staging-contract.yml"
+permissions:
+  contents: read
+jobs:
+  grantsgov-staging-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v1
+        with:
+          deno-version: v2.x
+      - name: Verify against official Grants.gov staging only
+        run: deno run --allow-net=api.staging.grants.gov tools/test-grantsgov-staging-contract.mjs
