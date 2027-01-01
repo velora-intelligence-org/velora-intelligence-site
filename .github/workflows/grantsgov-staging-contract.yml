@@ -17,4 +17,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Verify against official Grants.gov staging only
-        run: deno run --allow-net=api.staging.grants.gov tools/test-grantsgov-staging-contract.mjs
+        run: deno run --allow-net=api.staging.grants.gov tools/grantsgov-staging-contract.mjs
