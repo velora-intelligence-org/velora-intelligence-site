@@ -11,7 +11,7 @@ begin
   if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin; end if;
 end $$;
 
-create table public.organizations(id uuid primary key, owner_id uuid not null);
+create table public.organizations(id uuid primary key, owner_id uuid not null, name text not null);
 create table public.store_orders(
   id uuid primary key,
   user_id uuid not null,
@@ -48,11 +48,11 @@ create table public.global_revenue_ledger(
 revoke all on public.global_revenue_ledger from public,anon,authenticated,service_role;
 
 insert into public.organizations(id,owner_id)
-values('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+values('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','VELORA INTELLIGENCE');
 insert into public.store_orders(id,user_id,status,paystack_reference,amount_kobo,currency_code,paid_at)
 values(
  '22222222-2222-4222-8222-222222222222',
- 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
  'paid','VELORA-'||repeat('A',32),25000,'NGN',timestamptz '2027-01-01 00:00:00+00'
 );
 
@@ -75,6 +75,14 @@ begin
   if v_result->>'status' <> 'verified' then
     raise exception 'FAIL: signed Paystack receipt was not verified';
   end if;
+  if not exists (
+    select 1 from public.global_revenue_ledger
+    where store_order_id='22222222-2222-4222-8222-222222222222'
+      and organization_id='11111111-1111-4111-8111-111111111111'
+      and created_by='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  ) then
+    raise exception 'FAIL: receipt was not attributed to the Velora seller workspace owner';
+  end if;
   v_result := public.velora_record_verified_paystack_receipt(
     '22222222-2222-4222-8222-222222222222',
     'VELORA-'||repeat('A',32),
@@ -88,8 +96,8 @@ begin
     raise exception 'FAIL: duplicate Paystack receipt was not idempotent';
   end if;
 
-  insert into public.organizations(id,owner_id)
-  values('33333333-3333-4333-8333-333333333333','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  insert into public.organizations(id,owner_id,name)
+  values('33333333-3333-4333-8333-333333333333','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','VELORA INTELLIGENCE');
   begin
     perform public.velora_record_verified_paystack_receipt(
       '22222222-2222-4222-8222-222222222222',
@@ -100,10 +108,10 @@ begin
       repeat('a',64),
       timestamptz '2027-01-01 00:00:00+00'
     );
-    raise exception 'FAIL: ambiguous owner organization was accepted';
+    raise exception 'FAIL: ambiguous seller workspace was accepted';
   exception
     when sqlstate '22023' then
-      if sqlerrm not like 'Verified payment does not resolve to exactly one workspace owner%' then raise; end if;
+      if sqlerrm not like 'Paystack receipt seller workspace must resolve to exactly one VELORA INTELLIGENCE organization%' then raise; end if;
   end;
 
   begin
