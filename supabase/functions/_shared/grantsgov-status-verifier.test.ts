@@ -28,6 +28,20 @@ Deno.test("posted is verified_open only after both exact identity matches", () =
   assertEquals(verify().verification, "verified_open");
 });
 
+Deno.test("posted opportunities with future or malformed open dates remain unverified", () => {
+  const future = payloads();
+  future.searchPayload.data.oppHits[0].openDate = "12/27/2026";
+  assertEquals(verify({ searchPayload: future.searchPayload }).verification, "unverified");
+
+  const malformed = payloads();
+  malformed.searchPayload.data.oppHits[0].openDate = "02/31/2027";
+  assertEquals(verify({ searchPayload: malformed.searchPayload }).verification, "unverified");
+
+  const alreadyOpen = payloads();
+  alreadyOpen.searchPayload.data.oppHits[0].openDate = "12/26/2026";
+  assertEquals(verify({ searchPayload: alreadyOpen.searchPayload }).verification, "verified_open");
+});
+
 Deno.test("forecasted, closed, and archived are verified_not_open", () => {
   for (const status of ["forecasted", "closed", "archived"]) {
     const result = verifyGrantsGovPayloads({
