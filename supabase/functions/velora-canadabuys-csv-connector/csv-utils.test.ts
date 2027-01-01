@@ -107,7 +107,8 @@ Deno.test("expanded source rights must explicitly authorize every action, field 
     permitted_actions:CANADABUYS_REQUIRED_ACTIONS,refresh_interval_minutes:1440
   };
   const registry={
-    enabled:true,rights_status:"open_data",access_mode:"public_no_key",source_url:url,
+    enabled:true,health_status:"healthy",rights_status:"open_data",access_mode:"public_no_key",source_url:url,
+    terms_url:"https://open.canada.ca/en/open-government-licence-canada",rate_limit_policy:"one sequential fetch per 24 hours",
     permitted_fields:CANADABUYS_REQUIRED_FIELDS,refresh_interval_minutes:1440
   };
   if(!evaluateCanadaBuysSourceRights(intake,registry,url).allowed)
