@@ -4,7 +4,6 @@ export type RemoteSourceRegistryEntry = {
   enabled: boolean;
   health_status: string;
   rights_status: string;
-  access_mode: string;
 };
 
 const APPROVED_REMOTE_FEEDS = new Map<string, string>([
@@ -48,7 +47,6 @@ export function selectApprovedRemoteFeeds(rows: unknown): RemoteSourceRegistryEn
       row.source_url === expectedUrl &&
       row.enabled === true &&
       row.health_status === "healthy" &&
-      row.rights_status === "open_data" &&
-      row.access_mode === "public_no_key";
+      row.rights_status === "open_data";
   });
 }
