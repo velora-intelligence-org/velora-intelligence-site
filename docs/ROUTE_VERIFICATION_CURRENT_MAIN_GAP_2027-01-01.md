@@ -88,3 +88,25 @@ This materially strengthens the concern beyond the UI source review: the live au
 - PR #239: integrated candidate-route UX and database boundary.
 
 Those PRs require a current-main rebuild and fresh CI/security review. Their prior approvals and CI do not transfer to a rebuilt implementation.
+
+
+### Exact column-privilege detail and trigger scope
+
+A follow-up single-statement catalog query confirmed the effective column-privilege rows returned by `information_schema.column_privileges`:
+
+| Role | INSERT | UPDATE | SELECT | REFERENCES |
+|---|---:|---:|---:|---:|
+| `authenticated` | Yes, all three fields | Yes, all three fields | Yes, all three fields | Yes, all three fields |
+| `service_role` | No column-level INSERT row returned | Yes, all three fields | Yes, all three fields | Yes, all three fields |
+| `anon` | No | No | No | Yes, all three fields |
+| `postgres` | Yes, all three fields | Yes, all three fields | Yes, all three fields | Yes, all three fields |
+
+This is a column-privilege view, not a complete effective-privilege proof: table-level privileges, PUBLIC grants, role membership, default privileges, and SECURITY DEFINER execution paths must also be included in a full authorization matrix. The observed `authenticated` column-level INSERT/UPDATE grants are nevertheless sufficient to show that the current design does not reserve these writes for an independent verifier.
+
+The trigger catalog returned exactly one non-internal trigger on `public.job_applications`:
+
+`trg_job_applications_submission_evidence BEFORE INSERT OR UPDATE OF status, submitted_at, submission_reference, submission_evidence_url`.
+
+Its function body checks only the `Submitted` transition: timestamp, a reference or HTTPS evidence URL, and a completed handoff whose evidence matches the authenticated human confirmer. It does not fire specifically for updates to the route-verification columns and contains no checks of those columns. The trigger therefore cannot be relied upon as a route-verification guard.
+
+**Scope correction:** the above production catalog facts apply to `public.job_applications`. The owner-facing `submission-hub.html` flow also writes the separate `public.velora_submission_cases` data model; its own table grants, policies, triggers, RPCs and deployed submission-agent behavior require a separate authorization audit before the two workflows can be considered equivalent.
