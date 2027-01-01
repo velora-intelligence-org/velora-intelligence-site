@@ -128,9 +128,9 @@ Deno.serve(async (req: Request) => {
         status: "paid",
         paid: true,
         provider_verified: true,
-        reconciliation: "webhook_owned",
+        reconciliation: "status_only",
         reference,
-        message: "Paystack confirms this transaction and the order is marked paid. Receipt and fulfilment reconciliation are handled by the verified webhook processor.",
+        message: "Paystack confirms this transaction and the order is already marked paid. This status check does not create or verify a receipt or fulfilment record; check My Downloads or contact support if delivery is unavailable.",
       });
     }
 
