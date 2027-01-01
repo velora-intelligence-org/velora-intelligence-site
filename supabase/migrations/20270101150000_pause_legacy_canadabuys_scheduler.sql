@@ -23,5 +23,3 @@ BEGIN
 END
 $pause_legacy_canadabuys$;
 
-COMMENT ON EXTENSION pg_cron IS
-  'CanadaBuys legacy importer is paused until the rights-gated connector has passed staged validation and source permissions are separately approved.';
