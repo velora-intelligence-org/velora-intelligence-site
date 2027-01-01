@@ -48,7 +48,7 @@ export function parseGrantsGovOpenDate(value: unknown): number | null {
   if (match) {
     const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
     return validCalendarDate(year, month, day)
-      ? Date.UTC(year, month - 1, day, 0, 0, 0, 0)
+      ? Date.UTC(year, month - 1, day, 5, 0, 0, 0)
       : null;
   }
   match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
