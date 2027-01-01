@@ -1,6 +1,7 @@
 export const VELORA_ALLOWED_ORIGINS = new Set([
   "https://velora-intelligence-site.vercel.app",
   "https://odorhenry002.github.io",
+  "https://velora-intelligence-org.github.io",
   "https://velora-intelligence-site.netlify.app",
 ]);
 
