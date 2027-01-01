@@ -576,5 +576,21 @@ check("AfDB procurement links enforce an exact hostname or true subdomain bounda
   assert.match(afdb, /u\.protocol\s*===\s*"https:"/);
 });
 
+const platformConnection = read("supabase/functions/velora-platform-connection/index.ts");
+check("platform connection source restored with canonical Vercel CORS and server-side workspace authorization", () => {
+  assert.match(platformConnection, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(platformConnection, /https:\/\/velora-intelligence-site-org\.vercel\.app/);
+  assert.match(platformConnection, /https:\/\/velora-intelligence-org\.github\.io/);
+  assert.match(platformConnection, /VELORA_ACCOUNT_CENTRE_URL.*platform-connections\.html/);
+  assert.doesNotMatch(platformConnection, /account-centre\.html/);
+  assert.match(platformConnection, /async function authenticated\(req:Request,db:any\)/);
+  assert.match(platformConnection, /await assertWorkspace\(db,org,user\.id\)/);
+  assert.match(platformConnection, /state_hash/);
+  assert.match(platformConnection, /code_verifier/);
+  assert.match(platformConnection, /consumed_at/);
+  assert.match(platformConnection, /velora_read_platform_oauth_tokens/);
+  assert.match(platformConnection, /velora_revoke_platform_oauth_tokens/);
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
