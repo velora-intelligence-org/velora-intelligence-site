@@ -24,6 +24,7 @@ CREATE TABLE public.sector_opportunities (
 );
 
 \i supabase/migrations/20261225130000_preserve_unknown_canadabuys_status.sql
+\i supabase/migrations/20270101130000_canadabuys_notice_url_evidence.sql
 
 INSERT INTO public.sector_opportunities
   (id, organization_id, source_name, source_record_id, title, current_status_verification, current_status_checked_at, deadline_at)
@@ -40,8 +41,8 @@ SELECT public.velora_reconcile_canadabuys_records(
     {"opportunity_id":"00000000-0000-4000-8000-000000000001","matched_reference":"REF-NULL","title":"Missing date","deadline_at":null,"is_open":null},
     {"opportunity_id":"00000000-0000-4000-8000-000000000002","matched_reference":"REF-BAD","title":"Malformed date","deadline_at":null,"is_open":null},
     {"opportunity_id":"00000000-0000-4000-8000-000000000003","matched_reference":"REF-EXP","title":"Expired date","deadline_at":"2026-12-01T18:00:00Z","is_open":false},
-    {"opportunity_id":"00000000-0000-4000-8000-000000000004","matched_reference":"REF-OPEN","title":"Explicit open","deadline_at":"2027-01-04T18:00:00Z","is_open":true},
-    {"opportunity_id":"00000000-0000-4000-8000-000000000005","matched_reference":"REF-CLOSED","title":"Explicit closed","deadline_at":null,"is_open":false},
+    {"opportunity_id":"00000000-0000-4000-8000-000000000004","matched_reference":"REF-OPEN","title":"Explicit open","deadline_at":"2027-01-04T18:00:00Z","is_open":true,"notice_url":"https://canadabuys.canada.ca/en/tender-opportunities/tender-notice/REF-OPEN"},
+    {"opportunity_id":"00000000-0000-4000-8000-000000000005","matched_reference":"REF-CLOSED","title":"Explicit closed","deadline_at":null,"is_open":false,"notice_url":"https://canadabuys.canada.ca.evil.example/notice"},
     {"opportunity_id":"00000000-0000-4000-8000-000000000006","matched_reference":"REF SPACE","title":"Spacing test","deadline_at":"2027-03-01T18:00:00Z","is_open":true}
   ]'::jsonb,
   200,
@@ -85,6 +86,12 @@ BEGIN
   FROM public.sector_opportunities WHERE source_record_id = 'REF-CLOSED';
   IF r.deadline_at IS DISTINCT FROM '2027-02-05T18:00:00Z'::timestamptz OR r.current_status_verification <> 'verified_not_open' THEN
     RAISE EXCEPTION 'FAIL: explicitly closed tender did not preserve its prior valid deadline';
+  END IF;
+  IF (SELECT canada_buys_notice_url FROM public.sector_opportunities WHERE source_record_id='REF-OPEN') IS DISTINCT FROM 'https://canadabuys.canada.ca/en/tender-opportunities/tender-notice/REF-OPEN' THEN
+    RAISE EXCEPTION 'FAIL: exact official tender notice URL was not stored for the matched record';
+  END IF;
+  IF (SELECT canada_buys_notice_url FROM public.sector_opportunities WHERE source_record_id='REF-CLOSED') IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL: deceptive CanadaBuys hostname was stored as tender notice evidence';
   END IF;
 END;
 $cb$;

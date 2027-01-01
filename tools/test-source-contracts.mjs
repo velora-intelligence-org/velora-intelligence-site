@@ -594,3 +594,17 @@ check("platform connection source restored with canonical Vercel CORS and server
 
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
+
+const canadaBuysCsvUtils = read("supabase/functions/velora-canadabuys-official-reconcile/csv-utils.ts");
+const canadaBuysNoticeMigration = read("supabase/migrations/20270101130000_canadabuys_notice_url_evidence.sql");
+check("CanadaBuys tender notice URLs require exact HTTPS authority and follow reference/title matching", () => {
+  assert.match(canadaBuysCsvUtils, /url\.hostname\.toLowerCase\(\)!=="canadabuys\.canada\.ca"/);
+  assert.match(canadaBuysCsvUtils, /url\.username\|\|url\.password/);
+  assert.match(canadaBuysCsvUtils, /notice_url:match\.url/);
+  assert.match(canadaBuysNoticeMigration, /canada_buys_notice_url/);
+  assert.match(canadaBuysNoticeMigration, /incoming\.notice_url ~\* '\^https:\/\/canadabuys\[\.\]canada\[\.\]ca\/\[\^\?#\]\+'/);
+  assert.match(canadaBuysNoticeMigration, /ELSE so\.current_status_verification/);
+  assert.match(canadaBuysNoticeMigration, /WHEN incoming\.is_open IS NULL THEN so\.current_status_checked_at/);
+  assert.match(canadaBuysNoticeMigration, /REVOKE ALL ON FUNCTION/);
+  assert.match(canadaBuysNoticeMigration, /GRANT EXECUTE ON FUNCTION[\s\S]*TO service_role/);
+});
