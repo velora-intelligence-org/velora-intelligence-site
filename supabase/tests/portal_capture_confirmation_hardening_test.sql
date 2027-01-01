@@ -62,8 +62,10 @@ declare
   v_hash text := encode(extensions.digest(convert_to(v_questions::text,'UTF8'),'sha256'),'hex');
   v_key text := 'capture-key-1';
   v_result jsonb;
+  v_many_options jsonb;
 begin
   perform set_config('request.jwt.claim.sub', v_user::text, false);
+  select jsonb_agg(to_jsonb('option-' || n)) into v_many_options from generate_series(1,31) n;
   insert into public.organization_members(organization_id,user_id) values(v_org,v_user);
   insert into public.velora_application_portal_handoffs(id,organization_id,initiated_by,state,expires_at)
   values(v_handoff,v_org,v_user,'awaiting_user',now()+interval '1 hour');
@@ -86,6 +88,33 @@ begin
     raise exception 'FAIL: distinct replay payload was accepted';
   exception
     when data_exception then null;
+  end;
+
+  begin
+    perform public.velora_capture_portal_questions(
+      v_handoff,
+      'too-many-options',
+      repeat('b',64),
+      jsonb_build_array(jsonb_build_object(
+        'prompt','Choose one',
+        'field_type','select',
+        'options',v_many_options
+      ))
+    );
+    raise exception 'FAIL: portal capture accepted more than 30 options';
+  exception
+    when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.velora_capture_portal_questions(
+      v_handoff,
+      'non-array-options',
+      repeat('c',64),
+      '[{"prompt":"Choose one","field_type":"select","options":{"one":"One"}}]'::jsonb
+    );
+    raise exception 'FAIL: portal capture accepted a non-array options value';
+  exception
+    when invalid_parameter_value then null;
   end;
 
   v_result := public.velora_confirm_portal_answer(
