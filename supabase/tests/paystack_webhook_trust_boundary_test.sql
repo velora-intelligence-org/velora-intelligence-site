@@ -186,7 +186,7 @@ RESET ROLE;
 
 -- Modern Paystack-Signature: timestamp + dot + exact raw body, HMAC-SHA512.
 INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
-VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
         'buyer@example.com',250000,'NGN','VELORA-11111111111111111111111111111111','pending')
 RETURNING id AS modern_order_id \gset
 
@@ -218,7 +218,7 @@ RESET ROLE;
 RESET request.jwt.claim.role;
 
 SELECT 1 / ((SELECT status='paid' FROM public.store_orders WHERE id=:'modern_order_id')::int);
-SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE store_order_id=:'modern_order_id' AND status='verified' AND verified_by IS NULL)::int);
+SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE store_order_id=:'modern_order_id' AND status='verified' AND verified_by IS NULL AND created_by='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')::int);
 SELECT 1 / ((SELECT count(*)=1 FROM public.store_order_fulfilments WHERE order_id=:'modern_order_id')::int);
 
 -- Workspace owner fulfilment updates continue through the isolated authenticated RPC.
