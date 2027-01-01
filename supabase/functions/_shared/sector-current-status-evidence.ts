@@ -102,7 +102,9 @@ export function shouldRefreshSectorOpportunityStatus(input: {
   const statusOwned = isUnverified || input.currentStatusMethod === SECTOR_CURRENT_STATUS_METHOD;
   const statusChecked = timestamp(input.currentStatusCheckedAt);
   const statusFreshness = isUnverified ? SECTOR_STATUS_RETRY_BACKOFF_MS : SECTOR_STATUS_FRESHNESS_MS;
+  const noStatusCheckBackoff = !Number.isFinite(statusChecked) && Number.isFinite(sourceChecked) &&
+    sourceChecked <= nowMs && nowMs - sourceChecked < SECTOR_STATUS_RETRY_BACKOFF_MS;
   const statusStale = statusOwned && (!Number.isFinite(statusChecked) || statusChecked > nowMs ||
-    nowMs - statusChecked > statusFreshness);
+    nowMs - statusChecked > statusFreshness) && !noStatusCheckBackoff;
   return sourceStale || statusStale;
 }
