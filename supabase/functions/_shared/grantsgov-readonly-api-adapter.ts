@@ -5,8 +5,8 @@ import {
   type GrantsGovVerification,
 } from "./grantsgov-status-verifier.ts";
 
-const SEARCH_URL = "https://api.grants.gov/v1/api/search2";
-const DETAIL_URL = "https://api.grants.gov/v1/api/fetchOpportunity";
+const DEFAULT_BASE_URL = "https://api.grants.gov";
+const ALLOWED_BASE_URLS = new Set(["https://api.grants.gov", "https://api.staging.grants.gov"]);
 const OPPORTUNITY_STATUSES = "posted|forecasted|closed|archived";
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -112,17 +112,21 @@ async function boundedJson(
  */
 export async function verifyOneGrantsGovSourceRecord(
   stored: GrantsGovSourceRecord,
-  options: { fetcher?: Fetcher; now?: () => Date } = {},
+  options: { fetcher?: Fetcher; now?: () => Date; baseUrl?: string } = {},
 ): Promise<GrantsGovAdapterResult> {
   const fetcher = options.fetcher ?? fetch;
   const now = options.now ?? (() => new Date());
+  const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
+  if (!ALLOWED_BASE_URLS.has(baseUrl)) return failure("Unsupported Grants.gov API environment.", now);
+  const searchUrl = baseUrl + "/v1/api/search2";
+  const detailUrl = baseUrl + "/v1/api/fetchOpportunity";
   const id = String(stored.id ?? "").trim();
   const title = String(stored.title ?? "").trim();
   if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || !title) {
     return failure("Stored Grants.gov numeric ID or title is invalid.", now);
   }
 
-  const detail = await boundedJson(fetcher, DETAIL_URL, { opportunityId: Number(id) }, now);
+  const detail = await boundedJson(fetcher, detailUrl, { opportunityId: Number(id) }, now);
   if ("error" in detail) return failure(detail.error, now);
   if (!isRecord(detail.payload) || Number(detail.payload.errorcode) !== 0 || !isRecord(detail.payload.data)) {
     return failure("fetchOpportunity response envelope is malformed or reports an API error.", now);
@@ -136,7 +140,7 @@ export async function verifyOneGrantsGovSourceRecord(
     return failure("fetchOpportunity identity does not exactly match the stored source record.", now);
   }
 
-  const search = await boundedJson(fetcher, SEARCH_URL, {
+  const search = await boundedJson(fetcher, searchUrl, {
     rows: "10",
     keyword: "",
     oppNum: opportunityNumber,
@@ -168,8 +172,8 @@ export async function verifyOneGrantsGovSourceRecord(
     evidence: {
       detailCapturedAt: detail.capturedAt,
       searchCapturedAt: search.capturedAt,
-      detailEndpoint: DETAIL_URL,
-      searchEndpoint: SEARCH_URL,
+      detailEndpoint: detailUrl,
+      searchEndpoint: searchUrl,
     },
   };
 }
