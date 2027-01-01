@@ -477,6 +477,12 @@ BEGIN
     ON CONFLICT DO NOTHING;
     RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','provider_paid_at_missing');
   END IF;
+  IF (v_data->>'paid_at') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$' THEN
+    INSERT INTO private.paystack_webhook_events(payload_sha256,transaction_id,reference,amount_minor,currency_code,signature_timestamp,outcome,reason,processed_at)
+    VALUES(v_payload_hash,v_transaction_id,v_reference,v_amount_minor,v_currency,to_timestamp(v_timestamp),'manual_review','provider_paid_at_invalid',now())
+    ON CONFLICT DO NOTHING;
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','provider_paid_at_invalid');
+  END IF;
   BEGIN
     v_paid_at:=(v_data->>'paid_at')::timestamptz;
   EXCEPTION WHEN OTHERS THEN
