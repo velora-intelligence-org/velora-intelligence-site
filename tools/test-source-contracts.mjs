@@ -87,6 +87,8 @@ check("Gmail OAuth callback consumes state once and encrypts refresh tokens", ()
 
 check("Gmail OAuth supports the Vercel production origin and returns to the production Action Centre", () => {
   assert.match(oauthStart, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(oauthStart, /https:\/\/velora-intelligence-org\.github\.io/);
+  assert.match(gmailDisconnect, /https:\/\/velora-intelligence-org\.github\.io/);
   assert.match(oauthCallback, /VELORA_ACTION_CENTRE_URL/);
   assert.match(oauthCallback, /https:\/\/velora-intelligence-site\.vercel\.app\/action-control-centre\.html/);
   assert.match(supabaseConfig, /\[functions\.velora-google-oauth-start\]\s+verify_jwt = true/);
@@ -148,6 +150,7 @@ const legacyOpportunityVerifier = read("supabase/functions/velora-opportunity-so
 check("legacy Opportunity Desk verifier allows only exact production and legacy origins", () => {
   assert.ok(legacyOpportunityVerifier.includes('"https://velora-intelligence-site.vercel.app"'));
   assert.ok(legacyOpportunityVerifier.includes('"https://odorhenry002.github.io"'));
+  assert.ok(legacyOpportunityVerifier.includes('"https://velora-intelligence-org.github.io"'));
   assert.ok(legacyOpportunityVerifier.includes("ALLOWED_ORIGINS.has(req.headers.get"));
   assert.ok(legacyOpportunityVerifier.includes("corsHeaders(req)"));
   assert.ok(!legacyOpportunityVerifier.includes('"Access-Control-Allow-Origin": "*"'));
@@ -158,10 +161,11 @@ check("Paystack initialization and verification allow the deployed origins", () 
     assert.match(source, /allowedOrigins = new Set/);
     assert.match(source, /https:\/\/velora-intelligence-site\.vercel\.app/);
     assert.match(source, /https:\/\/velora-intelligence-site\.netlify\.app/);
+    assert.match(source, /https:\/\/velora-intelligence-org\.github\.io/);
     assert.match(source, /corsHeadersFor\(req\)/);
     assert.match(source, /Origin not allowed/);
   }
-  assert.match(paystackInit, /requestOrigin === "https:\/\/odorhenry002\.github\.io" \? "\/velora-intelligence-site" : ""/);
+  assert.match(paystackInit, /requestOrigin === "https:\/\/odorhenry002\.github\.io" \|\| requestOrigin === "https:\/\/velora-intelligence-org\.github\.io" \? "\/velora-intelligence-site" : ""/);
   assert.match(paystackInit, /callback_url:\s*origin\s*\+\s*"\/payment-return\.html"/);
 });
 
@@ -415,6 +419,7 @@ check("authenticated global discovery endpoints allow only Velora production, Gi
   for (const source of [worldBankSearchFunction, tedSearchFunction]) {
     assert.match(source, /https:\/\/velora-intelligence-site\.vercel\.app/);
     assert.match(source, /https:\/\/velora-intelligence-site\.netlify\.app/);
+    assert.match(source, /https:\/\/velora-intelligence-org\.github\.io/);
     assert.match(source, /isAllowedOrigin\(origin\)/);
     assert.doesNotMatch(source, /Access-Control-Allow-Origin": "\*"/);
   }
@@ -511,6 +516,7 @@ const corsProtectedFunctions = [
 check("shared CORS helper allows only exact canonical origins and uses no wildcard", () => {
   assert.match(corsHelper, /https:\/\/velora-intelligence-site\.vercel\.app/);
   assert.match(corsHelper, /https:\/\/odorhenry002\.github\.io/);
+  assert.match(corsHelper, /https:\/\/velora-intelligence-org\.github\.io/);
   assert.match(corsHelper, /https:\/\/velora-intelligence-site\.netlify\.app/);
   assert.match(corsHelper, /isAllowedVeloraOrigin/);
   assert.match(corsHelper, /: "null"/);
@@ -530,7 +536,7 @@ check("all production browser Edge Functions reject missing and untrusted origin
 });
 check("customer invitation redirects follow the exact approved request origin", () => {
   const invite = read("supabase/functions/velora-send-client-invite/index.ts");
-  assert.match(invite, /const pagesBasePath = origin === "https:\/\/odorhenry002\.github\.io" \? "\/velora-intelligence-site" : ""/);
+  assert.match(invite, /const pagesBasePath = origin === "https:\/\/odorhenry002\.github\.io" \|\| origin === "https:\/\/velora-intelligence-org\.github\.io" \? "\/velora-intelligence-site" : ""/);
   assert.match(invite, /new URL\(pagesBasePath \+ "\/customer-portal\.html", origin\)\.href/);
 });
 
