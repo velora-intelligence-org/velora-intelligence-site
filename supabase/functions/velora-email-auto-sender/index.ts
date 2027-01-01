@@ -61,11 +61,17 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json"
 };
-const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
-const OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
+export const EMAIL_AUTO_SENDER_ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
+export const EMAIL_AUTO_SENDER_OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
+const ORG_ID = EMAIL_AUTO_SENDER_ORG_ID;
+const OWNER_ID = EMAIL_AUTO_SENDER_OWNER_ID;
 const SENDER = "odorhenry56@gmail.com";
 const allowedCategories = new Set(["business_outreach"]);
-const env = (k:string) => Deno.env.get(k) || "";
+type EmailSenderRuntime = { env: (key:string)=>string; fetch: typeof fetch };
+const defaultEmailSenderRuntime: EmailSenderRuntime = {
+  env: (key)=>Deno.env.get(key)||"",
+  fetch: (input,init)=>fetch(input,init)
+};
 const reply = (status:number, body:Record<string,unknown>) =>
   new Response(JSON.stringify(body), {status, headers:cors});
 const b64url = (v:string) => btoa(v).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
@@ -79,8 +85,8 @@ function decode64(v:string) {
   const bin = atob(v);
   return Uint8Array.from(bin, c => c.charCodeAt(0));
 }
-async function accessToken(db:any, orgId:string) {
-  const clientId=env("GOOGLE_CLIENT_ID"), clientSecret=env("GOOGLE_CLIENT_SECRET"), keyText=env("GMAIL_TOKEN_ENCRYPTION_KEY");
+async function accessToken(db:any, orgId:string, runtime:EmailSenderRuntime) {
+  const clientId=runtime.env("GOOGLE_CLIENT_ID"), clientSecret=runtime.env("GOOGLE_CLIENT_SECRET"), keyText=runtime.env("GMAIL_TOKEN_ENCRYPTION_KEY");
   if(!clientId||!clientSecret||!keyText) throw new Error("Google OAuth server configuration is incomplete.");
   const {data:c,error}=await db.from("velora_gmail_connections").select("*").eq("organization_id",orgId).eq("email",SENDER).eq("connection_status","connected").maybeSingle();
   if(error||!c) throw new Error("The authorised Gmail connection is unavailable.");
@@ -89,7 +95,7 @@ async function accessToken(db:any, orgId:string) {
   const cryptoKey=await crypto.subtle.importKey("raw",keyBytes,{name:"AES-GCM"},false,["decrypt"]);
   const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:decode64(c.refresh_token_iv)},cryptoKey,decode64(c.refresh_token_ciphertext));
   const refreshToken=new TextDecoder().decode(clear);
-  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken,grant_type:"refresh_token"})});
+  const response=await runtime.fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken,grant_type:"refresh_token"})});
   const data=await response.json();
   if(!response.ok||!data.access_token) throw new Error("Google token refresh failed.");
   if (data.refresh_token) {
@@ -143,7 +149,9 @@ function buildRaw(to:string,subject:string,body:string,attachment?:{name:string,
   }
   return b64url(unescape(encodeURIComponent(mime)));
 }
-export default { fetch: withSupabase({auth:"secret:velora_scheduler"}, async(req,ctx)=>{
+export async function handleEmailAutoSenderRequest(req:any,ctx:any,runtime:EmailSenderRuntime=defaultEmailSenderRuntime) {
+  const env=runtime.env;
+  const fetcher=runtime.fetch;
   if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
   if(req.method!=="POST") return reply(405,{error:"POST required"});
   // Server-side kill switch: fail closed unless an operator explicitly releases it.
@@ -196,10 +204,10 @@ export default { fetch: withSupabase({auth:"secret:velora_scheduler"}, async(req
     let sendStarted=false;
     try {
       const guardedSend=await sendWithOutboundSafety(db,{organizationId:ORG_ID,recipient:action.recipient,businessOutreach:category==="business_outreach",prospectId:action.payload?.prospect_id||null},async()=>{
-        const access=await accessToken(db,ORG_ID);
+        const access=await accessToken(db,ORG_ID,runtime);
         const raw=buildRaw(action.recipient,cleanHeader(action.subject),String(action.message_body));
         sendStarted=true;
-        const response=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({raw})});
+        const response=await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({raw})});
         return {response,data:await response.json()};
       });
       if(!guardedSend.ok) {
@@ -235,4 +243,8 @@ export default { fetch: withSupabase({auth:"secret:velora_scheduler"}, async(req
     }
   }
   return reply(200,{ok:true,sent,held:skipped,results,daily_limit:cap,sent_today_before:sentToday||0});
-})};
+}
+
+export default { fetch: withSupabase({auth:"secret:velora_scheduler"}, (req,ctx)=>
+  handleEmailAutoSenderRequest(req,ctx)
+)};
