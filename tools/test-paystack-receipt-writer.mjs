@@ -53,3 +53,13 @@ test("Paystack receipt writer fails closed for ambiguous owner organizations and
   assert.match(writer, /global_revenue_ledger\.currency_code=excluded\.currency_code/);
   assert.match(writer, /global_revenue_ledger\.evidence_notes::jsonb->>'transaction_id'/);
 });
+
+
+test("owner-operated store reconciliation uses the same live-transaction receipt writer", async () => {
+  const adminOps = await readFile("supabase/functions/store-admin-ops/index.ts", "utf8");
+  assert.match(adminOps, /tx\.domain!==["']live["']/);
+  assert.match(adminOps, /velora_record_verified_paystack_receipt/);
+  assert.match(adminOps, /p_verification:["']server_to_server_success["']/);
+  assert.match(adminOps, /p_transaction_id:transactionId/);
+  assert.doesNotMatch(adminOps, /tx\.paid_at\s*\|\|\s*new Date\(\)/);
+});
