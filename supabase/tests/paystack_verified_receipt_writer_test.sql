@@ -15,7 +15,7 @@ create table public.organizations(id uuid primary key, owner_id uuid not null, n
 create schema if not exists private;
 create or replace function private.is_org_member(p_org_id uuid,p_roles text[])
 returns boolean language sql stable security definer set search_path=''
-as $ select exists(select 1 from public.organizations o where o.id=p_org_id and o.owner_id=auth.uid() and 'owner'=any(p_roles)) $;
+as $$ SELECT EXISTS (SELECT 1 FROM public.organizations o WHERE o.id=p_org_id AND o.owner_id=auth.uid() AND 'owner'=ANY(p_roles)) $$;
 
 create table public.store_orders(
   id uuid primary key,
