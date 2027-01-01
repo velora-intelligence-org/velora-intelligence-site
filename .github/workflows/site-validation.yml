@@ -230,6 +230,8 @@ jobs:
         run: node --test tools/test-application-package.mjs
       - name: Test referral revenue receipt trust boundary
         run: node --test tools/test-referral-revenue-engine.mjs
+      - name: Test isolated Paystack webhook database trust boundary
+        run: node --test tools/test-paystack-webhook-database-boundary.mjs tools/test-paystack-no-direct-paid-writers.mjs
       - name: Test global country-sector coverage seed
         run: node --test tools/test-global-coverage-migration.mjs
       - name: Test email automation pause guard
@@ -269,6 +271,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/shopify_vault_runtime_test.sql
+      - name: Test Paystack database verifier isolation against Supabase Postgres 17 and Vault
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/paystack_webhook_trust_boundary_test.sql
 
   validate-shopify-migration:
     runs-on: ubuntu-latest
