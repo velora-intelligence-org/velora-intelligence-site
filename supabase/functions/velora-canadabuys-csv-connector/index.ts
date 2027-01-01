@@ -46,6 +46,10 @@ async function assertSourceRightsAndClaim(db:any) {
     .select("id,organization_id,source_name,source_url,source_kind,access_mode,auth_required,rights_status,automation_allowed,permitted_actions,refresh_interval_minutes,status,connector_state,consecutive_failures,last_checked_at,next_check_at")
     .eq("organization_id",ORG_ID).eq("source_name",SOURCE_NAME).eq("source_url",CSV_URL).maybeSingle();
   if(intakeError||!intake)throw new Error("CanadaBuys source-intake authorization record is unavailable.");
+  const {data:registry,error:registryError}=await db.from("sector_source_registry")
+    .select("id,organization_id,source_name,source_url,access_mode,rights_status,enabled,permitted_fields,refresh_interval_minutes,terms_url,rate_limit_policy,updated_at")
+    .eq("organization_id",ORG_ID).eq("source_name",REGISTRY_NAME).eq("source_url",CSV_URL).maybeSingle();
+  if(registryError||!registry)throw new Error("CanadaBuys source-registry authorization record is unavailable.");
   const rights=evaluateCanadaBuysSourceRights(intake,registry,CSV_URL);
   if(!rights.allowed)throw new Error(rights.reason||"CanadaBuys source rights preflight denied access.");
   const refreshMinutes=Number(intake.refresh_interval_minutes||0);
@@ -59,7 +63,10 @@ async function assertSourceRightsAndClaim(db:any) {
   const scheduledNextCheckAt=new Date(now+refreshMinutes*60_000).toISOString();
   let claim=db.from("velora_global_source_intake").update({
     connector_state:"running",last_checked_at:startedAt,next_check_at:leaseExpiresAt,last_error:null,updated_at:startedAt
-  }).eq("id",intake.id).eq("organization_id",ORG_ID);
+  }).eq("id",intake.id).eq("organization_id",ORG_ID)
+    .eq("status","connected").eq("rights_status","permitted").eq("automation_allowed",true)
+    .eq("auth_required",false).eq("source_kind","dataset").eq("access_mode","public_feed")
+    .contains("permitted_actions",["discover","ingest","read_public_records","verify_current_status"]);
   claim=claim.or("next_check_at.is.null,next_check_at.lte."+startedAt);
   const {data:claimed,error:claimError}=await claim.select("id").maybeSingle();
   if(claimError||!claimed)return {due:false,intake,registry,refreshMinutes};
