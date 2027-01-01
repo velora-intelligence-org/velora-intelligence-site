@@ -1,5 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
-import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords, isCanadaBuysClaimDue, evaluateCanadaBuysSourceRights } from "./csv-utils.ts";
+import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords, isCanadaBuysClaimDue, evaluateCanadaBuysSourceRights, CANADABUYS_REQUIRED_ACTIONS } from "./csv-utils.ts";
 
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
@@ -66,7 +66,7 @@ async function assertSourceRightsAndClaim(db:any) {
   }).eq("id",intake.id).eq("organization_id",ORG_ID)
     .eq("status","connected").eq("rights_status","permitted").eq("automation_allowed",true)
     .eq("auth_required",false).eq("source_kind","dataset").eq("access_mode","public_feed")
-    .contains("permitted_actions",["discover","ingest","read_public_records","verify_current_status"]);
+    .contains("permitted_actions",CANADABUYS_REQUIRED_ACTIONS);
   claim=claim.or("next_check_at.is.null,next_check_at.lte."+startedAt);
   const {data:claimed,error:claimError}=await claim.select("id").maybeSingle();
   if(claimError||!claimed)return {due:false,intake,registry,refreshMinutes};
