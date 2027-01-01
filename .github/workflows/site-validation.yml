@@ -1,7 +1,7 @@
 name: Velora source validation
 on:
   push:
-    branches: [main, reconcile/outbound-safety-from-main]
+    branches: [main, reconcile/outbound-safety-from-main, feat/iana-registry-drift-monitor]
   pull_request:
     branches: [main, fix/scheduled-source-rights-preflight, fix/canadabuys-production-registry-alignment]
   workflow_dispatch:
@@ -82,6 +82,8 @@ jobs:
           deno-version: v2.x
       - name: Check validator syntax
         run: node --check tools/validate-site.mjs
+      - name: Test IANA registry drift parser and validators
+        run: node --test tools/test-iana-registry-drift.mjs
       - name: Type-check scheduled source-rights gated importers
         run: deno check --no-lock supabase/functions/velora-scheduled-grantsgov-discovery/index.ts supabase/functions/velora-scheduled-ted-discovery/index.ts supabase/functions/velora-scheduled-ustda-discovery/index.ts supabase/functions/velora-afdb-procurement-import/index.ts supabase/functions/velora-afdb-corporate-solicitations-import/index.ts supabase/functions/velora-grantsgov-detail-enrichment/index.ts
       - name: Type-check restored scheduled source importers
