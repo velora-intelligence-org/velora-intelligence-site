@@ -120,12 +120,15 @@ test("signed events are bound to a real pending or failed order and idempotent t
   assert.match(migration, /coalesce\(v_data->>'domain',''\)<>'live'/);
   assert.match(migration, /provider_paid_at_missing/);
   assert.match(migration, /provider_paid_at_invalid/);
+  assert.match(migration, /provider_paid_at_out_of_range/);
+  assert.ok(migration.includes("v_transaction_id::numeric<=0"));
+  assert.ok(migration.includes("T[0-9]{2}:[0-9]{2}:[0-9]{2}"));
   assert.match(sqlTest, /missing_paid_at_reason/);
   assert.match(sqlTest, /invalid_paid_at_reason/);
   assert.match(sqlTest, /usd_processed/);
   assert.match(sqlTest, /currency_code='USD'/);
   assert.doesNotMatch(migration, /coalesce\(nullif\(v_data->>'paid_at',''\)::timestamptz,now\(\)/);
-  assert.match(migration, /coalesce\(v_data->>'currency',''\) !~ '\^\[A-Z\]\{3\}\
+  assert.ok(migration.includes("coalesce(v_data->>'currency','') !~ '^[A-Z]{3}$'"));
   assert.match(migration, /ON CONFLICT \(organization_id,store_order_id\) DO NOTHING/);
 });
 
