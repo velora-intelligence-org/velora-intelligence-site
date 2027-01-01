@@ -459,7 +459,18 @@ BEGIN
     RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','signed_event_not_eligible_for_live_revenue');
   END IF;
 
-  v_amount_minor:=(v_data->>'amount')::bigint;
+  IF v_transaction_id::numeric<=0 OR v_transaction_id::numeric>9223372036854775807::numeric THEN
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','invalid_transaction_id');
+  END IF;
+
+  BEGIN
+    v_amount_minor:=(v_data->>'amount')::bigint;
+    IF v_amount_minor<=0 THEN
+      RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','invalid_minor_unit_amount');
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RETURN jsonb_build_object('ok',true,'http_status',200,'received',true,'processed',false,'reason','invalid_minor_unit_amount');
+  END;
   v_currency:=v_data->>'currency';
   BEGIN
     v_order_id:=(v_data#>>'{metadata,order_id}')::uuid;
