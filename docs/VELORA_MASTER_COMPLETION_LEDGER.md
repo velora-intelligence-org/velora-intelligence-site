@@ -47,3 +47,30 @@ This ledger is intentionally conservative. “Implemented on main” means sourc
 ## Safe disposition
 
 Keep incomplete issues open. Do not apply production SQL, deploy functions, activate workers/email, submit applications, create receipts, or change the canonical Vercel domain until the dependencies and authorizations in this ledger are met.
+
+
+## Continuation update — 1 January 2027 (live GitHub/Vercel refresh)
+
+This section supersedes earlier statements above where live API evidence differs. It is an additive refresh, not a claim that production rollout is complete.
+
+| Area | Refreshed evidence | Status |
+|---|---|---|
+| Main / PR #286 | PR #286 remains open, head `a7cf19c339afe7510064b28fefeccdba3e2fb47a`, base `2a8a196f050d570c2845a12c1d1d15308c0ab566`; 17 files changed. | Current against main. No merge. |
+| PR #286 Actions | Runs `53100642442` (Velora source validation) and `53100642474` (public schema permission boundaries) both concluded `action_required` at run level. Each has zero jobs; pending-deployment and approvals endpoints returned empty arrays. Workflow definitions are active. | Approval/policy cause is not exposed by the available API. An authorized maintainer must inspect the Actions run UI and repository/organization Actions policy. No bypass. No test pass may be inferred. |
+| PR #286 independent review | `velora-security-reviewers` is listed as a requested team; the PR review collection is empty. | Requested, not completed. |
+| Paystack writer security | Migration `20270101023500_paystack_verified_receipt_writer.sql` grants the writer RPC to shared `service_role`, while the RPC accepts transaction ID, verification mode, paid timestamp and evidence parameters from the caller. The SQL function does not itself authenticate a Paystack proof. A caller with service-role credentials can invoke the RPC directly with fabricated arguments. | Critical unresolved design issue. Add an unforgeable proof / narrower caller identity and test against Supabase Postgres 17 before merge or deployment. Validate custom role creation/ownership and reader-owner role against the actual migration executor. |
+| PR #284 / #285 | Full file patches match across the same three files (workflow, `submission-operations.html`, and its contract test). #285 is three commits ahead of current main and has passing source validation and public-schema permission checks. #284 was eight commits behind/diverged. | #284 closed as duplicate with an explanatory comment; #285 retained as canonical, still draft. |
+| PR #281 | Four commits ahead, 16 behind/diverged from current main; its earlier checks passed on its old head. | Preserve; requires safe rebase/reconstruction and current-head CI. Prior ledger's “approved” label is not supported by the currently returned PR review collection. |
+| PR #283 | Three commits ahead, eight behind/diverged from current main; documentation/provenance/readiness material. | Preserve; requires safe rebase/reconstruction and current-head CI. |
+| PR #282 | Confirmed merged into main; its 24-hour freshness-gate work remains preserved in main. | Merged. |
+| Vercel project connection | Canonical project `velora-intelligence-site` (`prj_I3GYOlLZ50ktUQ78BgRI6NOBCCdV`) is linked to `velora-intelligence-org/velora-intelligence-site`. A second project `velora-intelligence-site-org` is also linked to the same repository. Team plan reports Hobby. | Canonical repository connection verified; duplicate project remains untouched. |
+| Vercel PR preview behavior | Canonical PR #286 deployment `dpl_5j6asLbbnLTw6g4EarCJWi7oW3yG` cloned the correct PR branch/SHA, then ran the Ignored Build Step `if [ "$VERCEL_ENV" = "production" ]; then exit 1; else exit 0; fi`; it was canceled because the command returned 0. | Intentional preview skip, not a successful preview build and not proof of quota exhaustion. |
+| Vercel production | Last READY canonical production deployment is `dpl_7Ci6nY9WDGuzqitF8GZoDRPq4fGT`, main SHA `b57ae4abf0f287dba918da8f1273fef320277d45`. Build logs show a successful `vercel build` and deployment. | Latest main `2a8a196f...` is not confirmed deployed; production remains behind. No new production deployment initiated. |
+| PR inventory | Many additional open PRs remain, including stacked/stale source-run, route authorization, Paystack, source-rights, provenance, and application-lifecycle branches. Their bases include older SHAs and must not be bulk-merged. | Continue dependency-aware reconciliation; do not discard potentially unique security work. |
+
+### Execution limitations in this refresh
+
+- Repository source files were inspected through GitHub's read APIs. No local repository checkout was available in this execution context, so no new local Node/Deno/PostgreSQL test run or source patch is claimed.
+- No production SQL, Edge Function deployment, worker activation, live email, payment, application submission, billing change, Vercel project deletion, or domain/routing change was performed.
+- Current production migration/schema parity, Paystack sandbox, provider-authorized submission receipts, and exact deployed Edge Function versions remain unverified.
+- The exact action needed to release the two GitHub Actions runs must be determined by an authorized repository/organization maintainer; the API data available here does not identify the gate.
