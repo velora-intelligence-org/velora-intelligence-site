@@ -276,3 +276,17 @@ test("creator-scoped migration recreates every source-sync upsert against the ne
   assert.ok(syncFunction.toLowerCase().includes("revoke all on function public.velora_sync_submission_cases() from public,anon;"));
   assert.ok(syncFunction.toLowerCase().includes("grant execute on function public.velora_sync_submission_cases() to authenticated;"));
 });
+
+
+test("owner-facing browser console cannot self-certify a submission route", () => {
+  assert.match(consolePage, /submission_route_verified:false/);
+  assert.match(consolePage, /verified_submission_url:null/);
+  assert.doesNotMatch(consolePage, /submission_route_verified:true/);
+  assert.match(consolePage, /route remains blocked/i);
+});
+test("submission hub cannot self-certify a submission route", () => {
+  assert.match(submissionHub, /submission_route_verified:false/);
+  assert.match(submissionHub, /verified_submission_url:null/);
+  assert.doesNotMatch(submissionHub, /submission_route_verified:true/);
+  assert.match(submissionHub, /route remains blocked/i);
+});
