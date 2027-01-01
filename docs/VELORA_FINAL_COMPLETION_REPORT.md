@@ -172,6 +172,28 @@ No stale branch was wholesale merged, no branch protection rule was bypassed, an
   payment, application submission, receipt creation, billing change, or domain
   change was performed.
 
+### Continued verification — 1 January 2027
+
+- Docker is available and disposable PostgreSQL 17.12 containers were started
+  successfully.
+- PostgreSQL 17 fixtures passed for opportunity verification write guards,
+  Paystack receipt writing, portal capture and confirmation, action approval
+  audit hardening, SECURITY DEFINER heartbeat ownership, manual revenue owner
+  RPC, receipt candidate integrity, source-ingestion reservations, submission
+  synchronization, source-run recorder ACL, Paystack webhook trust boundaries,
+  and public-schema permission boundaries.
+- The complete current Node contract suite passed again: 165 tests passed,
+  0 failed, 0 cancelled, and 0 skipped.
+- Static validation passed again: 512 source/document files and 134 HTML pages.
+- Deno test execution was blocked by unavailable DNS resolution for JSR/npm
+  dependencies in this environment. Those tests are not reported as passed.
+- PR #318 exact head `6129c0f4a4141248e9c387bc8db9a5720fc9f478` remains outside
+  the independent security-review submission. Its local security review found
+  no critical or high vulnerabilities. Requested team
+  `velora-security-reviewers` remains unsubmitted.
+- The same PR remains at exact-head workflow conclusions of `action_required`.
+  No workflow approval or security requirement was bypassed.
+
 **Final live decision: NOT PRODUCTION READY.**
 
 ## Consolidated final report — 1 January 2027
