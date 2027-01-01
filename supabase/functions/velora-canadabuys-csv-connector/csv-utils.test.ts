@@ -87,7 +87,8 @@ Deno.test("current production CanadaBuys rights scope fails closed before extern
     permitted_actions:["discover","ingest","read_public_records"],refresh_interval_minutes:360
   };
   const registry={
-    enabled:true,rights_status:"open_data",access_mode:"public_no_key",source_url:url,
+    enabled:true,health_status:"healthy",rights_status:"open_data",access_mode:"public_no_key",source_url:url,
+    terms_url:"https://open.canada.ca/en/open-government-licence-canada",rate_limit_policy:"one sequential fetch per 24 hours",
     permitted_fields:["notice_title","buyer","publication_date","closing_date","notice_url"],
     refresh_interval_minutes:1440
   };
