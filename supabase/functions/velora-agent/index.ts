@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) return json({ error: "Your session is invalid or expired. Sign in again." }, 401, origin);
 
-  let body: { task?: string; organization_id?: string; web_search?: boolean; stage?: string; opportunity_id?: string; include_capability_evidence?: boolean; artifact_path?: string; save_proposal_draft?: boolean; project_id?: string };
+  let body: { task?: string; organization_id?: string; web_search?: boolean; stage?: string; opportunity_id?: string; include_capability_evidence?: boolean; artifact_path?: string; save_proposal_draft?: boolean; project_id?: string; include_financial_records?: boolean };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON request." }, 400, origin); }
   const task = String(body.task || "").trim();
   const organizationId = String(body.organization_id || "");
@@ -190,6 +190,32 @@ Deno.serve(async (req) => {
       description: typeof record.description === "string" ? record.description.slice(0, 300) : record.description,
       acceptance_evidence: typeof record.acceptance_evidence === "string" ? record.acceptance_evidence.slice(0, 300) : record.acceptance_evidence,
     }));
+  }
+
+  if (body.include_financial_records === true) {
+    const [contractsResult, paymentRecordsResult, ledgerResult] = await Promise.all([
+      supabase.from("commercial_contracts")
+        .select("counterparty_name,contract_title,contract_reference,currency_code,contract_value,expected_cost,payment_terms,scope_summary,starts_at,ends_at,status,signed_at,owner_approved_at,buyer_acceptance_evidence_url,payment_evidence_url,amount_received,received_at,created_at")
+        .eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(10),
+      supabase.from("project_payment_records")
+        .select("project_id,amount,currency_code,status,reference_note,received_at,created_at")
+        .eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(15),
+      supabase.from("global_revenue_ledger")
+        .select("entry_type,title,counterparty_name,amount,currency_code,status,due_date,event_date,invoice_reference,payment_reference,evidence_url,evidence_notes,verified_at,verified_by,store_order_id,created_at")
+        .eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(20),
+    ]);
+    if (contractsResult.error || paymentRecordsResult.error || ledgerResult.error) {
+      return json({ error: "Could not read financial records under your workspace permissions." }, 403, origin);
+    }
+    context.reported_financial_records = {
+      commercial_contracts: contractsResult.data || [],
+      project_payment_records: paymentRecordsResult.data || [],
+      revenue_ledger_entries: (ledgerResult.data || []).map((record) => ({
+        ...record,
+        evidence_notes: typeof record.evidence_notes === "string" ? record.evidence_notes.slice(0, 1200) : record.evidence_notes,
+      })),
+      trust_boundary: "All contracts, project payment entries and revenue-ledger rows are reported workspace records only. Their status fields, null verified_by values, store-order links and evidence text are not proof of provider verification. Do not classify any item as independently verified cash. No live Paystack or bank re-query occurs in this request.",
+    };
   }
 
   const artifactPath = String(body.artifact_path || "").trim();

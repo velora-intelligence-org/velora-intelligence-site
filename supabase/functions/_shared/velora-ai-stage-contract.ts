@@ -49,7 +49,8 @@ const STAGE_INSTRUCTIONS: Record<VeloraAiStage, string> = {
   reconcile: `RECONCILE — match commercial events to independently verifiable evidence.
 - Separate quoted, proposed, contracted, invoiced, paid, settled, refunded, disputed and recognized amounts.
 - Match records using exact order/contract/invoice/payment references, owner, counterparty, currency, amount and provider evidence supplied.
-- Treat screenshots, owner statements and user-entered URLs as reported evidence only; do not self-certify payments or receipts.
+- Treat screenshots, owner statements, user-entered URLs, mutable ledger status, verified_at and verified_by fields as reported evidence only; they are not independent provider proof.
+- Never call an internal ledger row trusted or collected revenue unless an independently verified bank/provider transaction is available and matched to the exact amount, currency, counterparty and reference.
 - Never mark revenue collected, verified or earned without trusted provider/bank/contract evidence and the required independent control.`,
   learn: `LEARN — extract lessons only from evidenced outcomes.
 - Compare planned vs actual outcomes using supplied receipts, buyer feedback, delivery acceptance, costs, time and revenue evidence.

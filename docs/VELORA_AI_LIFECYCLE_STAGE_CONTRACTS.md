@@ -16,7 +16,8 @@ Send an authenticated POST to `/functions/v1/velora-agent`:
   "include_capability_evidence": false,
   "artifact_path": "<optional active-workspace text artifact path>",
   "save_proposal_draft": false,
-  "project_id": "<optional delivery project UUID>"
+  "project_id": "<optional delivery project UUID>",
+  "include_financial_records": false
 }
 ```
 
@@ -26,11 +27,17 @@ The `stage` field is optional for backward compatibility. If omitted, the existi
 
 ## Optional workspace context integration
 
-When `opportunity_id` is supplied, the Edge Function reads that opportunity using the caller's authenticated Supabase client and RLS. It does not use a service-role key or bypass workspace policies. When `include_capability_evidence` is true, it reads at most five recent `commercial_experience_portfolio` records for the same workspace. When `artifact_path` is supplied, it downloads exactly one selected Markdown, text or CSV object from the private `velora-task-artifacts` bucket, only when the path is inside the active workspace folder and the caller passes Storage RLS. The artifact is limited to 1 MB and 8,000 characters in the AI context. PDF/image supplier evidence and private application/CV documents are deliberately excluded pending a dedicated extraction and privacy review. The UI explicitly tells the user that selected records and text content are sent to the configured AI provider. The provider receives the recorded source, open-status, eligibility and deadline fields as separate facts; it must not change their states. The existing `agent_runs.task` field stores the task together with the selected context for audit/history. The optional `save_proposal_draft` flag is accepted only for the `prepare` stage with a selected opportunity. When explicitly checked, the authenticated user client inserts a `commercial_proposals` row with status `draft`, the AI output, the selected buyer/title/source URL and an owner-input warning when the buyer name is missing. The draft is non-binding; no proposal is sent or externally submitted. The feature does not mutate opportunities, Storage or delivery records, or reconcile financial records.
+When `opportunity_id` is supplied, the Edge Function reads that opportunity using the caller's authenticated Supabase client and RLS. It does not use a service-role key or bypass workspace policies. When `include_capability_evidence` is true, it reads at most five recent `commercial_experience_portfolio` records for the same workspace. When `artifact_path` is supplied, it downloads exactly one selected Markdown, text or CSV object from the private `velora-task-artifacts` bucket, only when the path is inside the active workspace folder and the caller passes Storage RLS. The artifact is limited to 1 MB and 8,000 characters in the AI context. PDF/image supplier evidence and private application/CV documents are deliberately excluded pending a dedicated extraction and privacy review. The UI explicitly tells the user that selected records and text content are sent to the configured AI provider. The provider receives the recorded source, open-status, eligibility and deadline fields as separate facts; it must not change their states. The existing `agent_runs.task` field stores the task together with the selected context for audit/history. The optional `save_proposal_draft` flag is accepted only for the `prepare` stage with a selected opportunity. When explicitly checked, the authenticated user client inserts a `commercial_proposals` row with status `draft`, the AI output, the selected buyer/title/source URL and an owner-input warning when the buyer name is missing. The draft is non-binding; no proposal is sent or externally submitted. The feature does not mutate opportunities, Storage or delivery records, or verify/reconcile real payments.
 
 ## Optional delivery context integration
 
 When `project_id` is supplied, the Edge Function reads the selected project, up to two recent scope versions, eight tasks and eight delivery milestones using the caller's authenticated Supabase client and existing workspace RLS. Text fields are bounded before being sent to the configured AI provider. The Execute specialist treats draft/proposed scope as unapproved, treats task status as an internal record, and requires recorded `accepted_at` plus acceptance evidence before describing a milestone as accepted. The AI cannot write project, scope, task or milestone records. This context is included only when the user selects a project in the agent UI.
+
+## Optional financial context integration
+
+When `include_financial_records` is true, the Edge Function reads up to ten commercial contracts, fifteen project payment records and twenty revenue-ledger entries using the caller's authenticated client and existing workspace RLS. The user explicitly opts in from the UI. These records are mutable internal records: `status`, `verified_at`, `verified_by`, screenshots, references and evidence URLs are not independent proof of payment. The AI receives an explicit trust-boundary warning and must classify amounts as REPORTED unless an independent bank/provider transaction is available and matched.
+
+**Trusted-payment gap:** the current AI request does not re-query Paystack or a bank. The existing Paystack verification function uses server-side credentials and updates customer-owned order/payment state, but the current workspace-scoped AI client has no safe owner-level read path to independently cross-check those underlying transactions. A dedicated private, owner-authorized, read-only verification RPC plus security review and isolated database tests is required before any financial record can be treated as trusted by the AI. No such privileged function or production migration is introduced here.
 
 ## Stage responsibilities and required evidence
 
@@ -59,7 +66,7 @@ Every stage uses a shared system contract requiring the model to:
 - The existing authenticated user and workspace membership checks are retained.
 - Stage selection is available in `agent.html`.
 - AI output remains an advisory/draft response saved to the existing `agent_runs` history. It is not a verified database state transition.
-- The optional opportunity, capability, selected text-artifact and delivery-project context is read-only and RLS-scoped. No new database table, migration, scheduler, external connector, automatic submission or payment verification path is introduced by this change.
+- The optional opportunity, capability, selected text-artifact, delivery-project and reported-financial context is read-only and RLS-scoped. No new database table, migration, scheduler, external connector, automatic submission or payment verification path is introduced by this change.
 - Existing opportunity ingestion, verification, application preparation and revenue systems must continue to enforce their own independent evidence and authorization rules. An AI answer cannot override those controls.
 
 ## Acceptance checks
@@ -71,4 +78,20 @@ Every stage uses a shared system contract requiring the model to:
 5. Qualification is based on company capability evidence, not founder CV matching.
 6. Execution planning cannot claim or perform external actions.
 7. Reconciliation requires trusted provider/bank/contract evidence before revenue is treated as verified.
-8. Existing auth, workspace membership, provider fallback and run-history behavior remain intact.\n9. A selected opportunity must belong to the active workspace and be readable through RLS.\n10. Capability records are included only after explicit opt-in and remain labelled as recorded evidence, not independently verified capability.\n11. Only one selected text artifact inside the active workspace path can be read; path traversal, cross-workspace paths, PDFs and images are rejected.\n12. Delivery context is selected by project ID, RLS-scoped and read-only; draft scope and incomplete milestone evidence cannot be upgraded by AI.
+8. Existing auth, workspace membership, provider fallback and run-history behavior remain intact.\n9. A selected opportunity must belong to the active workspace and be readable through RLS.\n10. Capability records are included only after explicit opt-in and remain labelled as recorded evidence, not independently verified capability.\n11. Only one selected text artifact inside the active workspace path can be read; path traversal, cross-workspace paths, PDFs and images are rejected.\n12. Delivery context is selected by project ID, RLS-scoped and read-only; draft scope and incomplete milestone evidence cannot be upgraded by AI.\n13. Financial context is opt-in and reported-only; internal ledger flags never become independent payment proof.
+
+
+## Referral revenue receipt verification hardening
+
+The referral revenue engine's owner-entered `record_revenue` action previously accepted a payment reference and HTTPS evidence URL and inserted a receipt with `status=verified`, `verified_at` and `verified_by` set by the caller. This was not independent payment verification.
+
+The corrected source is tracked at `supabase/functions/velora-referral-revenue-engine/index.ts`:
+
+- Owner-entered receipts are saved with `status=reported`, `verified_at=null` and `verified_by=null`.
+- The response explicitly classifies them as `reported_pending_independent_verification` and `counted_as_collected=false`.
+- The dashboard counts only verified receipt rows with a linked store order, null `verified_by`, and the server-side `server_to_server_success` marker emitted by the existing Paystack verification path.
+- The UI says manual references and URLs are reported evidence, not verified cash.
+- A Deno unit test guards the reported-only classification.
+
+This is a source-code correction only. The Edge Function has **not** been deployed. Previously created manual receipts with `status=verified` are not automatically downgraded by this change; they need a separate read-only audit, owner reconciliation and reviewed remediation migration before they can be trusted. Do not bulk-update historical ledger records based solely on this code change.
+

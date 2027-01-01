@@ -95,3 +95,9 @@ Deno.test("execution specialist respects accepted-scope and milestone evidence",
   if (!execute.includes("milestone acceptance requires recorded acceptance evidence and accepted_at")) throw new Error("Milestone acceptance must require evidence");
   if (!execute.includes("Never update project, task, scope or milestone records")) throw new Error("AI must not mutate delivery records");
 });
+
+Deno.test("reconciliation does not treat mutable ledger flags as trusted payment proof", () => {
+  const reconcile = buildVeloraAiSystemPrompt("reconcile");
+  if (!reconcile.includes("mutable ledger status, verified_at and verified_by fields as reported evidence only")) throw new Error("Internal ledger flags must remain reported evidence");
+  if (!reconcile.includes("independently verified bank/provider transaction")) throw new Error("Revenue needs independent provider/bank proof");
+});
