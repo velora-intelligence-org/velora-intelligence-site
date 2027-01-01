@@ -102,3 +102,25 @@ PR #288 materially reduces risk by removing writes from the customer-facing veri
 - PR #220 is draft, stale, and has the independent security review request renewed. Its existing CI success is not evidence that a current-main reconstruction is safe.
 - No production migration, Vault registration, Edge Function deployment, payment, or live configuration change was made in this continuation.
 - The production Vercel daily deployment quota remains a separate blocker; no paid upgrade or workaround is authorized.
+
+
+## 1 January 2027 follow-up — consolidated remediation
+
+Current-main remediation is in [PR #293](https://github.com/velora-intelligence-org/velora-intelligence-site/pull/293). Its exact-head GitHub checks passed, including:
+- PostgreSQL 17 and actual Supabase Vault migration/runtime tests;
+- private verifier role isolation and revocation of the old shared-service-role receipt writer;
+- signed callback exercised through isolated PostgREST;
+- Paystack source contracts, exact-origin CORS, digital-delivery receipt checks and origin-bound Google OAuth return-target tests;
+- public-schema permission boundary and action approval/audit tests.
+
+The PR is ready for independent `velora-security-reviewers` review, but it is not merged. No production migration, Vault secret registration or Edge Function deployment has occurred. Production schema parity remains unverified because the read-only Supabase connector timed out during the last checks. The migration is deliberately fail-closed if legacy paid orders or verified receipts are present.
+
+The owner-facing manual revenue action's receipt anti-fabrication regression is included in PR #293's source-contract suite. Its separate test-only PR #292 was closed as superseded to avoid duplicate edits.
+
+## Related current-status release gate
+
+[PR #295](https://github.com/velora-intelligence-org/velora-intelligence-site/pull/295) separately adds conservative publisher-page current-status evidence. It requires exact title identity, an explicit open signal, and a future deadline or recent publication date; it preserves Grants.gov/CanadaBuys source-specific decisions. Its Deno/source-contract tests passed, and its bounded official Grants.gov staging workflow passed against an archived-only fixture. This does not validate posted, forecasted or closed staging states and is not a production deployment.
+
+## Frontend deployment status
+
+The current `main` static site was published successfully to [GitHub Pages](https://velora-intelligence-org.github.io/velora-intelligence-site/). The canonical Vercel production project remains on an older revision. Vercel rejected a new production deployment with the account-wide `api-deployments-free-per-day` limit (more than 100 deployments; retry after 24 hours). No paid upgrade or quota bypass was attempted. The GitHub Pages frontend still requires the PR #293 backend-origin changes to be merged and deployed to Supabase before all browser-to-backend workflows are confirmed.
