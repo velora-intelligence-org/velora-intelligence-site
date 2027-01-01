@@ -5,6 +5,7 @@ CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS private;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+GRANT USAGE ON SCHEMA extensions TO anon, authenticated, service_role;
 
 DO $roles$
 BEGIN
@@ -106,6 +107,8 @@ VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','velora-starter','digital');
 -- migration removes real bypasses rather than passing on an unprivileged fixture.
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.store_orders TO service_role;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.global_revenue_ledger TO service_role;
+GRANT SELECT ON public.store_orders TO authenticated;
+GRANT SELECT ON public.global_revenue_ledger TO authenticated;
 GRANT DELETE,TRUNCATE,TRIGGER ON public.store_orders TO PUBLIC,anon,authenticated,service_role;
 GRANT INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER ON public.store_order_fulfilments
   TO PUBLIC,anon,authenticated,service_role;
@@ -349,16 +352,17 @@ SET ROLE authenticated;
 SET request.jwt.claim.role='authenticated';
 SET request.jwt.claim.sub='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 SELECT set_config('test.modern_order_id',:'modern_order_id',false);
-SELECT 1 / has_table_privilege('authenticated','public.global_revenue_ledger','DELETE')::int;
+SELECT 1 / (NOT has_table_privilege('authenticated','public.global_revenue_ledger','DELETE'))::int;
 SELECT 1 / ((SELECT count(*)=1 FROM public.global_revenue_ledger WHERE store_order_id=current_setting('test.modern_order_id')::uuid AND entry_type='receipt' AND status='verified')::int);
 DO $delete_guard$
 BEGIN
   BEGIN
-    DELETE FROM public.global_revenue_ledger
-    WHERE store_order_id=current_setting('test.modern_order_id')::uuid
-      AND entry_type='receipt' AND status='verified';
-  EXCEPTION WHEN raise_exception THEN
-    NULL;
+    EXECUTE 'DELETE FROM public.global_revenue_ledger
+      WHERE store_order_id='||quote_literal(current_setting('test.modern_order_id')::uuid::text)||'
+      AND entry_type=''receipt'' AND status=''verified''';
+  EXCEPTION
+    WHEN raise_exception THEN NULL;
+    WHEN insufficient_privilege THEN NULL;
   END;
 END
 $delete_guard$;
