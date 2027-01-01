@@ -26,9 +26,13 @@ test("worker routes to Groq first and Gemini only as fallback",()=>{
  assert.ok(groq>=0&&gemini>groq);
  assert.match(source,/if \(!output && geminiKey && shouldUseGeminiCvFallback\(Deno\.env\.get\("VELORA_ALLOW_GEMINI_CV_FALLBACK"\)\)\)/);
 });
-test("worker uses bounded text extraction, fixed batch cap and records provider telemetry",()=>{
+test("worker uses bounded text extraction, capped batch/concurrency and records provider telemetry",()=>{
  assert.match(source,/extractCvText\(blob\)/);
- assert.match(source,/Math\.min\(1,/);
+ assert.match(source,/const requestedBatch = body && typeof body === "object"/);
+ assert.match(source,/clampPreparationBatchSize\(requestedBatch \?\? Deno\.env\.get\("VELORA_APPLICATION_PREPARATION_BATCH_SIZE"\)\)/);
+ assert.match(source,/clampPreparationConcurrency\(Deno\.env\.get\("VELORA_APPLICATION_PREPARATION_CONCURRENCY"\)\)/);
+ assert.match(source,/mapWithConcurrency\(claimed, concurrency, processJob\)/);
+ assert.match(source,/batch_size: batch, concurrency/);
  assert.match(source,/fallback_used/);
  assert.match(source,/latency_ms/);
  assert.match(source,/usage/);

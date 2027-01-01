@@ -1,6 +1,8 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { extractCvText } from "./pdf-extraction.ts";
 import { shouldUseGeminiCvFallback } from "./provider-routing.ts";
+import { clampPreparationBatchSize, clampPreparationConcurrency, mapWithConcurrency } from "../_shared/velora-preparation-concurrency.ts";
+import { isCvApplicationWorkflow } from "../_shared/velora-application-workflow.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
@@ -33,7 +35,9 @@ export default {
     const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
     if (!groqKey && !geminiKey) return json({ error: "No AI provider is configured." }, 503);
     const body = await req.json().catch(() => ({}));
-    const batch = Math.max(1, Math.min(1, Number(body.batch_size) || 1));
+    const requestedBatch = body && typeof body === "object" ? (body as Record<string, unknown>).batch_size : undefined;
+    const batch = clampPreparationBatchSize(requestedBatch ?? Deno.env.get("VELORA_APPLICATION_PREPARATION_BATCH_SIZE"));
+    const concurrency = clampPreparationConcurrency(Deno.env.get("VELORA_APPLICATION_PREPARATION_CONCURRENCY"));
     const worker = "scheduled-" + crypto.randomUUID();
     const { data: jobs, error: claimErr } = await db.rpc("velora_claim_application_preparation_jobs", {
       p_limit: batch, p_worker: worker
@@ -56,9 +60,12 @@ export default {
         if ((doc.mime_type || "application/pdf") !== "application/pdf") throw new Error("Only PDF CVs are supported.");
         if (doc.file_size_bytes && doc.file_size_bytes > 8 * 1024 * 1024) throw new Error("CV exceeds 8 MB.");
         const { data: opp, error: oppErr } = await db.from("sector_opportunities")
-          .select("id,title,buyer_or_counterparty,country,region,city,description,eligibility_summary,deadline_at,published_at,source_name,source_url,evidence_excerpt,source_verified,eligibility_status,submission_route,submission_url,current_status_verification,current_status_checked_at,eligible_countries")
+          .select("id,title,buyer_or_counterparty,country,region,city,description,eligibility_summary,deadline_at,published_at,source_name,source_url,evidence_excerpt,source_verified,eligibility_status,submission_route,submission_url,current_status_verification,current_status_checked_at,eligible_countries,opportunity_category,opportunity_type,engagement_type")
           .eq("id", sourceId).eq("organization_id", ORG_ID).maybeSingle();
         if (oppErr || !opp) throw new Error("Linked source listing is unavailable.");
+        if (!isCvApplicationWorkflow(opp)) {
+          throw new Error("WORKFLOW_MISMATCH: this listing is not explicitly classified as employment, remote work, freelance work, or AI evaluation. Route it to the commercial proposal or partner workflow instead of CV application preparation.");
+        }
         const checkedAt = opp.current_status_checked_at ? Date.parse(opp.current_status_checked_at) : NaN;
         const listingIsCurrentAndOpen = opp.source_verified === true
           && opp.current_status_verification === "verified_open"
@@ -172,10 +179,10 @@ EVIDENCE: ${String(opp.evidence_excerpt || "").slice(0,1200)}`;
           retry_at: retryAt, attempt, queue_update_error: failErr?.message || null };
       }
     };
-    const results = await Promise.all(claimed.map(processJob));
+    const results = await mapWithConcurrency(claimed, concurrency, processJob);
     const preparedCount = results.filter(x => x.status === "prepared").length;
     const retryScheduled = results.filter(x => x.status === "retry_scheduled").length;
-    return json({ ok: true, worker, claimed: claimed.length, prepared: preparedCount, retry_scheduled: retryScheduled,
+    return json({ ok: true, worker, claimed: claimed.length, batch_size: batch, concurrency, prepared: preparedCount, retry_scheduled: retryScheduled,
       failed: results.filter(x => x.status === "failed").length, waiting_for_source_verification: results.filter(x => x.status === "waiting_for_source_verification").length, results,
       note: "Draft preparation only. Provider errors are monitored and retried with capped backoff. No external forms, emails, or applications were submitted." });
   })
