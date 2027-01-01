@@ -7,6 +7,8 @@ export type GrantsGovStoredIdentity = {
 export type GrantsGovVerification = {
   verification: "verified_open" | "verified_not_open" | "unverified";
   sourceStatus: "posted" | "forecasted" | "closed" | "archived" | null;
+  sourceOpenDate: string | null;
+  sourceCloseDate: string | null;
   reason: string;
   checkedAt: string;
   sourceRevision: string | null;
@@ -36,6 +38,32 @@ function validCalendarDate(year: number, month: number, day: number): boolean {
       year < 1 || month < 1 || month > 12 || day < 1) return false;
   const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return day <= days;
+}
+
+/** Parse only unambiguous Grants.gov open-date formats; date-only values begin at UTC day start. */
+export function parseGrantsGovOpenDate(value: unknown): number | null {
+  const raw = scalar(value);
+  if (!raw) return null;
+  let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (match) {
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    return validCalendarDate(year, month, day)
+      ? Date.UTC(year, month - 1, day, 0, 0, 0, 0)
+      : null;
+  }
+  match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
+  if (match) {
+    const month = Number(match[1]), day = Number(match[2]), year = Number(match[3]);
+    return validCalendarDate(year, month, day)
+      ? Date.UTC(year, month - 1, day, 0, 0, 0, 0)
+      : null;
+  }
+  match = /^(\d{4})-(\d{2})-(\d{2})T(.+)(Z|[+-]\d{2}:\d{2})$/i.exec(raw);
+  if (!match) return null;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  if (!validCalendarDate(year, month, day)) return null;
+  const timestamp = Date.parse(raw);
+  return Number.isFinite(timestamp) ? timestamp : null;
 }
 
 /** Parse only unambiguous Grants.gov close-date formats; date-only values expire at UTC day end. */
@@ -75,6 +103,8 @@ function unverified(
   return {
     verification: "unverified",
     sourceStatus: null,
+    sourceOpenDate: null,
+    sourceCloseDate: null,
     reason,
     checkedAt,
     sourceRevision: null,
@@ -154,6 +184,13 @@ export function verifyGrantsGovPayloads(input: {
     return invalid("fetchOpportunity identity does not exactly match the stored record.");
   }
 
+  const searchOpenDate = scalar(hit.openDate);
+  if (status === "posted" && searchOpenDate) {
+    const openMs = parseGrantsGovOpenDate(searchOpenDate);
+    if (openMs === null) return invalid("Posted opportunity has a malformed open date.");
+    if (openMs > checkedMs) return invalid("Posted opportunity open date is in the future.");
+  }
+
   const searchCloseDate = scalar(hit.closeDate);
   const detailCloseDate = scalar(detailData.closeDate);
   if (searchCloseDate && detailCloseDate) {
@@ -174,6 +211,8 @@ export function verifyGrantsGovPayloads(input: {
   return {
     verification: status === "posted" ? "verified_open" : "verified_not_open",
     sourceStatus: status as GrantsGovVerification["sourceStatus"],
+    sourceOpenDate: searchOpenDate || null,
+    sourceCloseDate: closeDate || null,
     reason: status === "posted"
       ? "Both official endpoints match the stored identity; Grants.gov reports posted and any published close date is current."
       : "Both official endpoints match the stored identity; Grants.gov does not report posted.",
