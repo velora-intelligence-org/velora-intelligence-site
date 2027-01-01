@@ -1,4 +1,5 @@
 \set ON_ERROR_STOP on
+\i supabase/migrations/20261226220000_harden_public_schema_privileges_and_funding_authorizations.sql
 begin;
 
 -- Existing objects: remove dangerous grants without removing authenticated CRUD.

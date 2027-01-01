@@ -26,10 +26,10 @@ The [Velora Master Platform Blueprint](docs/VELORA_MASTER_PLATFORM_BLUEPRINT.md)
 
 ## Personal Job Copilot
 
-- [Open Velora Job Copilot](https://odorhenry002.github.io/velora-intelligence-site/job-copilot.html) — responsive, installable PWA shell for global opportunity tracking, application limits and automation preferences.
-- [Open Application Command Centre](https://odorhenry002.github.io/velora-intelligence-site/application-command-centre.html) — evidence-based queues for confirmed submissions, prepared one-tap portal handoffs, and blocked/pending applications.
+- [Open Velora Job Copilot](https://velora-intelligence-org.github.io/velora-intelligence-site/job-copilot.html) — responsive, installable PWA shell for global opportunity tracking, application limits and automation preferences.
+- [Open Application Command Centre](https://velora-intelligence-org.github.io/velora-intelligence-site/application-command-centre.html) — evidence-based queues for confirmed submissions, prepared one-tap portal handoffs, and blocked/pending applications.
 - Uses the existing Supabase application profile, opportunity and application records.
-- [Velora Application Assistant browser extension](https://github.com/odorhenry002/velora-intelligence-site/tree/main/browser-extension) — transfers a prepared application and tailored CV PDF to Chrome, fills supported fields, and attaches the CV on clearly labelled upload fields. It includes starter selectors for Greenhouse, Lever, Workday, SAP SuccessFactors and Ashby; these still require live validation against employer-specific forms.
+- [Velora Application Assistant browser extension](https://github.com/velora-intelligence-org/velora-intelligence-site/tree/main/browser-extension) — transfers a prepared application and tailored CV PDF to Chrome, fills supported fields, and attaches the CV on clearly labelled upload fields. It includes starter selectors for Greenhouse, Lever, Workday, SAP SuccessFactors and Ashby; these still require live validation against employer-specific forms.
 - The authenticated `velora-browser-application-package` Edge Function is deployed. It checks the signed-in user, application ownership, review status, HTTPS target and private CV link before creating the tailored PDF.
 - The browser assistant is currently fill-and-review: it does not click the final Submit button or run while the browser is closed. CAPTCHA, MFA, declarations, signatures, fees and binding terms remain human checkpoints. A portal is not marked submitted until receipt evidence is recorded.
 - Routine application emails are a separate channel and are used only when the opportunity specifies email as its application route.
@@ -38,25 +38,25 @@ The [Velora Master Platform Blueprint](docs/VELORA_MASTER_PLATFORM_BLUEPRINT.md)
 
 The existing Vercel production deployment and GitHub Pages site expose the same operational workspaces:
 
-- [Global Operations Health — Vercel](https://velora-intelligence-site.vercel.app/global-operations-health.html) · [GitHub Pages](https://odorhenry002.github.io/velora-intelligence-site/global-operations-health.html)
-- [Global Opportunity Sweep — Vercel](https://velora-intelligence-site.vercel.app/global-opportunity-sweep.html) · [GitHub Pages](https://odorhenry002.github.io/velora-intelligence-site/global-opportunity-sweep.html)
-- [Global Sales Prospecting — Vercel](https://velora-intelligence-site.vercel.app/global-sales-prospecting.html) · [GitHub Pages](https://odorhenry002.github.io/velora-intelligence-site/global-sales-prospecting.html)
-- [Commercial Sales Pipeline — Vercel](https://velora-intelligence-site.vercel.app/commercial-sales-pipeline.html) · [GitHub Pages](https://odorhenry002.github.io/velora-intelligence-site/commercial-sales-pipeline.html)
-- [Proposal & Quotation Studio — Vercel](https://velora-intelligence-site.vercel.app/proposal-quotation-studio.html) · [GitHub Pages](https://odorhenry002.github.io/velora-intelligence-site/proposal-quotation-studio.html)
+- [Global Operations Health — Vercel](https://velora-intelligence-site.vercel.app/global-operations-health.html) · [GitHub Pages](https://velora-intelligence-org.github.io/velora-intelligence-site/global-operations-health.html)
+- [Global Opportunity Sweep — Vercel](https://velora-intelligence-site.vercel.app/global-opportunity-sweep.html) · [GitHub Pages](https://velora-intelligence-org.github.io/velora-intelligence-site/global-opportunity-sweep.html)
+- [Global Sales Prospecting — Vercel](https://velora-intelligence-site.vercel.app/global-sales-prospecting.html) · [GitHub Pages](https://velora-intelligence-org.github.io/velora-intelligence-site/global-sales-prospecting.html)
+- [Commercial Sales Pipeline — Vercel](https://velora-intelligence-site.vercel.app/commercial-sales-pipeline.html) · [GitHub Pages](https://velora-intelligence-org.github.io/velora-intelligence-site/commercial-sales-pipeline.html)
+- [Proposal & Quotation Studio — Vercel](https://velora-intelligence-site.vercel.app/proposal-quotation-studio.html) · [GitHub Pages](https://velora-intelligence-org.github.io/velora-intelligence-site/proposal-quotation-studio.html)
 
 Proposal drafts are saved only when a signed-in workspace member explicitly chooses **Save draft to Velora CRM**. Saving a draft does not send it, approve a contract, or record revenue.
 
 ## Live workspaces
 
-- [Platform Execution Log — verified history, metrics and outstanding work](https://odorhenry002.github.io/velora-intelligence-site/platform-execution-log.html)
+- [Platform Execution Log — verified history, metrics and outstanding work](https://velora-intelligence-org.github.io/velora-intelligence-site/platform-execution-log.html)
 
-- [Public website](https://odorhenry002.github.io/velora-intelligence-site/)
-- [Global Command Dashboard — 17-sector Command Centre](https://odorhenry002.github.io/velora-intelligence-site/global-command-dashboard.html)
-- [Global Sector & Revenue Engine](https://odorhenry002.github.io/velora-intelligence-site/global-sector-revenue-engine.html)
-- [Referral & AI Contract Revenue Engine](https://odorhenry002.github.io/velora-intelligence-site/referral-revenue-engine.html)
-- [Supplier Sourcing Workspace](https://odorhenry002.github.io/velora-intelligence-site/sector-sourcing-workspace.html)
-- [Operations Control Centre](https://odorhenry002.github.io/velora-intelligence-site/operations-control-centre.html)
-- [Store and service catalogue](https://odorhenry002.github.io/velora-intelligence-site/store.html)
+- [Public website](https://velora-intelligence-org.github.io/velora-intelligence-site/)
+- [Global Command Dashboard — 17-sector Command Centre](https://velora-intelligence-org.github.io/velora-intelligence-site/global-command-dashboard.html)
+- [Global Sector & Revenue Engine](https://velora-intelligence-org.github.io/velora-intelligence-site/global-sector-revenue-engine.html)
+- [Referral & AI Contract Revenue Engine](https://velora-intelligence-org.github.io/velora-intelligence-site/referral-revenue-engine.html)
+- [Supplier Sourcing Workspace](https://velora-intelligence-org.github.io/velora-intelligence-site/sector-sourcing-workspace.html)
+- [Operations Control Centre](https://velora-intelligence-org.github.io/velora-intelligence-site/operations-control-centre.html)
+- [Store and service catalogue](https://velora-intelligence-org.github.io/velora-intelligence-site/store.html)
 
 All workspace links above use the repository's current GitHub Pages base path.
 
