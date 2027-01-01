@@ -26,25 +26,34 @@ INSERT INTO cron.job(jobid,jobname,command,active) VALUES
   (35,'velora-canadabuys-csv-import-daily',
    $$select net.http_post(url := 'https://example.supabase.co/functions/v1/velora-canadabuys-csv-connector', body := '{"commit":true}'::jsonb);$$,
    true),
-  (36,'velora-other-source-daily',
-   $$select net.http_post(url := 'https://example.supabase.co/functions/v1/other-source', body := '{"commit":true}'::jsonb);$$,
+  (12,'velora-freetender-discovery-30m',
+   $$select net.http_post(url := 'https://example.supabase.co/functions/v1/velora-scheduled-freetender-discovery', body := '{}'::jsonb);$$,
+   true),
+  (13,'velora-nigeria-open-contracting-30m',
+   $$select net.http_post(url := 'https://example.supabase.co/functions/v1/velora-nigeria-open-contracting-discovery', body := '{}'::jsonb);$$,
+   true),
+  (36,'velora-south-africa-etenders-daily',
+   $$select net.http_post(url := 'https://example.supabase.co/functions/v1/velora-south-africa-etenders-discovery', body := '{}'::jsonb);$$,
    true),
   (37,'velora-canadabuys-dry-run',
    $$select net.http_post(url := 'https://example.supabase.co/functions/v1/velora-canadabuys-csv-connector', body := '{"commit":false}'::jsonb);$$,
+   true),
+  (38,'velora-other-source-daily',
+   $$select net.http_post(url := 'https://example.supabase.co/functions/v1/other-source', body := '{"commit":true}'::jsonb);$$,
    true);
 
 \ir ../migrations/20270101150000_pause_legacy_canadabuys_scheduler.sql
 
 DO $assert$
 BEGIN
-  IF (SELECT active FROM cron.job WHERE jobid=35) IS DISTINCT FROM false THEN
-    RAISE EXCEPTION 'Legacy CanadaBuys commit schedule was not paused';
-  END IF;
-  IF (SELECT active FROM cron.job WHERE jobid=36) IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'Unrelated source schedule was changed';
+  IF (SELECT count(*) FROM cron.job WHERE jobid IN (35,12,13,36) AND active=false) <> 4 THEN
+    RAISE EXCEPTION 'All four legacy scheduled importers should be paused';
   END IF;
   IF (SELECT active FROM cron.job WHERE jobid=37) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Non-committing CanadaBuys dry-run schedule was changed';
+  END IF;
+  IF (SELECT active FROM cron.job WHERE jobid=38) IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Unrelated source schedule was changed';
   END IF;
 END;
 $assert$;
