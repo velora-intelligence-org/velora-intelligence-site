@@ -290,12 +290,18 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         detail: "The verifier lost ownership of its source-run record; no opportunity update was attempted." };
     }
   }
-  const { data: updatedOpportunity, error } = await row.db.from("sector_opportunities").update(opportunityPatch)
+  let updateQuery = row.db.from("sector_opportunities").update(opportunityPatch)
     .eq("id", row.id).eq("organization_id", ORG_ID)
-    // Recheck both previously unverified and previously verified rows, but do not
-    // overwrite a concurrent verifier/importer decision made after this row was read.
-    .eq("source_verified", Boolean(row.source_verified))
-    .select("id").maybeSingle();
+    .eq("source_verified", Boolean(row.source_verified));
+  // Compare-and-set both current-status fields as well as source_verified. A
+  // concurrent Grants.gov/CanadaBuys verifier must win rather than be overwritten.
+  updateQuery = row.current_status_verification == null
+    ? updateQuery.is("current_status_verification", null)
+    : updateQuery.eq("current_status_verification", row.current_status_verification);
+  updateQuery = row.current_status_checked_at == null
+    ? updateQuery.is("current_status_checked_at", null)
+    : updateQuery.eq("current_status_checked_at", row.current_status_checked_at);
+  const { data: updatedOpportunity, error } = await updateQuery.select("id").maybeSingle();
   // A compare-and-set that matches no row means another process changed the
   // verification state. Treat it as a skipped stale write, not a successful check.
   let runUpdateError: unknown = null;
