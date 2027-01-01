@@ -13,7 +13,7 @@ const config = read("supabase/config.toml");
 test("CanadaBuys connector performs one bounded official fetch only after both rights gates and lease claim", () => {
   assert.equal((connector.match(/await fetch\(/g) || []).length, 1);
   assert.ok(connector.indexOf("assertSourceRightsAndClaim(db)") < connector.indexOf("externalFetchPerformed=true"));
-  assert.ok(connector.indexOf("externalFetchPerformed=true") < connector.indexOf("fetchDataset()"));
+  assert.ok(connector.indexOf("externalFetchPerformed=true") < connector.indexOf("const dataset=await fetchDataset()"));
   assert.ok(connector.indexOf("revalidateClaimRights(db,claim)") < connector.indexOf("externalFetchPerformed=true"));
   assert.match(connector, /evaluateCanadaBuysSourceRights\(intake,registry,CSV_URL\)/);
   assert.match(connector, /redirect:"manual"/);
