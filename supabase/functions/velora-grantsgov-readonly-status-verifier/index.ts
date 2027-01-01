@@ -13,7 +13,7 @@ export default {
     const db = ctx.supabaseAdmin;
     const { data: permission, error: permissionError } = await db
       .from("sector_source_registry")
-      .select("enabled,rights_status,health_status")
+      .select("enabled,rights_status,health_status,access_mode,permitted_fields")
       .eq("organization_id", ORG_ID)
       .eq("source_name", SOURCE)
       .eq("source_url", SOURCE_URL)
@@ -21,11 +21,19 @@ export default {
     if (permissionError) {
       return Response.json({ ok: false, error: "Grants.gov source permission preflight failed; no publisher request made." }, { status: 503 });
     }
-    if (permission?.enabled !== true || permission?.rights_status !== "open_data" || permission?.health_status !== "healthy") {
+    const requiredFields = ["id", "number", "title", "oppStatus", "openDate", "closeDate"];
+    const permittedFields = Array.isArray(permission?.permitted_fields)
+      ? permission.permitted_fields.filter((field: unknown): field is string => typeof field === "string")
+      : [];
+    if (permission?.enabled !== true ||
+        permission?.rights_status !== "open_data" ||
+        permission?.health_status !== "healthy" ||
+        permission?.access_mode !== "public_no_key" ||
+        requiredFields.some(field => !permittedFields.includes(field))) {
       return Response.json({
         ok: true,
         skipped: true,
-        reason: "Grants.gov source is not enabled, rights-approved and healthy; no publisher request made.",
+        reason: "Grants.gov source is not enabled with healthy, open-data, public-no-key permission for every required field; no publisher request made.",
         safety: { publisherRequests: 0, databaseWrites: false },
       }, { status: 409 });
     }
