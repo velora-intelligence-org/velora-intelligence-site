@@ -9,11 +9,11 @@ const _secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPAB
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin") || "";
   const cors = veloraCorsHeaders(origin, "GET, POST, OPTIONS");
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-  if (!isAllowedVeloraOrigin(origin)) return json({ error: "Origin not allowed" }, 403);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (!["GET","POST"].includes(req.method)) return json({error:"Method not allowed"},405);
-  
+  if (!isAllowedVeloraOrigin(origin)) return json({error:"Origin not allowed"},403);
   const auth = req.headers.get("Authorization") || "";
   const url = Deno.env.get("SUPABASE_URL");
   const anon = _publishable;
@@ -68,12 +68,7 @@ Deno.serve(async (req: Request) => {
         return json({error:"Paystack could not confirm this transaction yet. The order remains unchanged."},502);
       }
       const tx=verification.data;
-      if(tx.domain!=="live" || tx.reference!==order.paystack_reference ||
-        !Number.isSafeInteger(Number(order.amount_kobo)) ||
-        !Number.isSafeInteger(Number(tx.amount)) || Number(tx.amount)!==Number(order.amount_kobo) ||
-        !Number.isSafeInteger(Number(tx.id)) || Number(tx.id)<=0 ||
-        typeof tx.paid_at!=="string" || !Number.isFinite(Date.parse(tx.paid_at)) ||
-        tx.currency!==order.currency_code){
+      if(tx.reference!==order.paystack_reference || tx.domain!=="live" || !Number.isSafeInteger(Number(tx.amount)) || Number(tx.amount)!==Number(order.amount_kobo) || tx.currency!==order.currency_code){
         console.error("Paystack reconciliation details did not match the order.");
         return json({error:"Paystack transaction details do not match this order. No changes were made."},409);
       }
@@ -85,47 +80,16 @@ Deno.serve(async (req: Request) => {
         }
         return json({success:true,paid:false,status:tx.status,message:"Paystack reports "+String(tx.status||"an unresolved status")+". No payment was recorded as revenue and delivery remains locked."});
       }
-      if(order.status!=="paid"){
-        const {data:updated,error:updateError}=await admin.from("store_orders").update({
-          status:"paid",paid_at:tx.paid_at,updated_at:new Date().toISOString()
-        }).eq("id",order.id).eq("status","pending").select("id").maybeSingle();
-        if(updateError) throw updateError;
-        if(!updated){
-          const {data:latest,error:latestError}=await admin.from("store_orders").select("status").eq("id",order.id).maybeSingle();
-          if(latestError) throw latestError;
-          if(latest?.status!=="paid") return json({error:"Order status changed during reconciliation. Refresh and check again."},409);
-        }
+      const {data:latest,error:latestError}=await admin.from("store_orders").select("status").eq("id",order.id).maybeSingle();
+      if(latestError||!latest) throw new Error("Could not re-check the order after Paystack verification.");
+      if(latest.status==="paid"){
+        return json({success:true,paid:true,status:"paid",message:"The signed Paystack webhook has already reconciled this payment. Fulfilment controls are available."});
       }
-      const transactionId=Number(tx.id);
-      const receiptUrl=typeof tx.receipt_url==="string" &&
-        /^https:\/\/(?:[^./]+\.)*paystack\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(tx.receipt_url)
-        ? tx.receipt_url
-        : `https://paystack.com/transactions/${transactionId}`;
-      const {error:ledgerError}=await admin.rpc("velora_record_verified_paystack_receipt",{
-        p_store_order_id:order.id,
-        p_payment_reference:order.paystack_reference,
-        p_transaction_id:transactionId,
-        p_amount_kobo:Number(order.amount_kobo),
-        p_currency:order.currency_code,
-        p_paid_at:tx.paid_at,
-        p_verification:"server_to_server_success",
-        p_evidence_url:receiptUrl,
-        p_payload_sha256:null,
-        p_signature_timestamp:null
-      });
-      if(ledgerError){
-        console.error("Store admin verified receipt reconciliation failed:",ledgerError.message);
-        return json({error:"Payment is verified, but the receipt ledger is pending reconciliation. Retry safely."},500);
+      if(latest.status!=="pending"){
+        return json({success:true,paid:false,status:"manual_review",provider_verified:true,message:"Paystack confirms a successful transaction, but this order is not pending. No order or fulfilment records were changed; support review is required."},202);
       }
-      const {error:fulfilmentError}=await admin.from("store_order_fulfilments").upsert({
-        order_id:order.id,user_id:order.user_id,
-        fulfilment_type:order.store_products?.[0]?.product_type==="digital"?"digital":"service",
-        delivery_status:"not_started",
-        delivery_summary:"Payment verified against Paystack. Awaiting fulfilment.",
-        updated_at:new Date().toISOString()
-      },{onConflict:"order_id",ignoreDuplicates:true});
-      if(fulfilmentError) throw fulfilmentError;
-      return json({success:true,paid:true,status:"success",message:"Paystack confirms successful payment. Velora has marked the order paid and queued fulfilment."});
+      return json({success:true,paid:false,status:"awaiting_signed_webhook",provider_verified:true,reconciliation_pending:true,
+        message:"Paystack confirms a successful transaction. The order and fulfilment queue remain unchanged until the signed Paystack webhook is reconciled."},202);
     }
     const orderId=String(body.order_id||"");
     const status=String(body.delivery_status||"");
@@ -150,8 +114,19 @@ Deno.serve(async (req: Request) => {
       updated_at:new Date().toISOString()
     };
     if(patch.delivery_url && !/^https:\/\//i.test(patch.delivery_url)) return json({error:"Delivery URL must use HTTPS."},400);
-    const {data:fulfilment,error:saveError}=await admin.from("store_order_fulfilments")
-      .upsert(patch,{onConflict:"order_id"}).select("*").single();
+    // The shared service-role credential is read-only for fulfilment evidence.
+    // The authenticated owner RPC re-checks paid order + signed-webhook receipt
+    // and performs the narrowly scoped upsert under its isolated NOLOGIN executor.
+    const {data:fulfilment,error:saveError}=await userClient.rpc("velora_update_store_order_fulfilment",{
+      p_order_id:order.id,
+      p_fulfilment_type:patch.fulfilment_type,
+      p_delivery_status:patch.delivery_status,
+      p_delivery_summary:patch.delivery_summary,
+      p_delivery_url:patch.delivery_url,
+      p_tracking_reference:patch.tracking_reference,
+      p_due_at:patch.due_at,
+      p_internal_notes:patch.internal_notes
+    });
     if(saveError) throw saveError;
     return json({success:true,fulfilment});
   } catch(e) {
