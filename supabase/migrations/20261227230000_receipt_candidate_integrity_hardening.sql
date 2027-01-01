@@ -86,7 +86,7 @@ BEFORE INSERT OR UPDATE ON public.velora_submission_cases
 FOR EACH ROW EXECUTE FUNCTION private.guard_submission_case_receipt_fields();
 
 REVOKE ALL ON FUNCTION private.guard_job_application_execution_fields() FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION private.guard_submission_case_receipt_fields() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION private.guard_submission_case_receipt_fields() FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE OR REPLACE FUNCTION public.velora_report_browser_application_task(
   p_job_id uuid,p_worker_id text,p_report jsonb,p_outcome text
