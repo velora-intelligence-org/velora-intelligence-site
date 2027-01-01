@@ -14,6 +14,11 @@ const env = (key: string) => Deno.env.get(key) || "";
 const FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf";
 let fontPromise: Promise<Uint8Array> | null = null;
 
+async function sha256Text(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function loadFont(): Promise<Uint8Array> {
   if (!fontPromise) fontPromise = (async () => {
     const response = await fetch(FONT_URL, { signal: AbortSignal.timeout(12000) });
@@ -128,12 +133,17 @@ Deno.serve(async (req: Request) => {
   let screeningAnswers: Array<{fieldKey:string;prompt:string;fieldType:string;answer:string;options:unknown[];evidenceRefs:unknown[];answerStatus:string}> = [];
   if (handoffIds.length) {
     const { data: questionRows } = await db.from("velora_application_portal_questions")
-      .select("field_key,prompt,field_type,draft_answer,options,evidence_refs,answer_status")
+      .select("field_key,prompt,field_type,draft_answer,options,evidence_refs,answer_status,confirmed_by,confirmed_at,confirmed_answer_hash")
       .in("handoff_id", handoffIds).eq("organization_id", organizationId).eq("answer_status", "user_confirmed");
-    screeningAnswers = (questionRows || [])
-      .filter((q:any) => String(q.draft_answer || "").trim() && Array.isArray(q.evidence_refs) && q.evidence_refs.length > 0)
-      .slice(0,40)
-      .map((q:any) => ({fieldKey:q.field_key,prompt:q.prompt,fieldType:q.field_type,answer:q.draft_answer,options:q.options||[],evidenceRefs:q.evidence_refs,answerStatus:q.answer_status}));
+    const verifiedRows: any[] = [];
+    for (const q of (questionRows || []).slice(0,40)) {
+      const answer = String(q.draft_answer || "").trim();
+      if (!answer || String(q.confirmed_by || "") !== authData.user.id || !q.confirmed_at ||
+          !q.confirmed_answer_hash || await sha256Text(answer) !== String(q.confirmed_answer_hash).toLowerCase()) continue;
+      if (!Array.isArray(q.evidence_refs) || q.evidence_refs.length === 0) continue;
+      verifiedRows.push({fieldKey:q.field_key,prompt:q.prompt,fieldType:q.field_type,answer,options:q.options||[],evidenceRefs:q.evidence_refs,answerStatus:q.answer_status});
+    }
+    screeningAnswers = verifiedRows;
   }
 
   const { data: profile } = await db.from("application_profiles")
