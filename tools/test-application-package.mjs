@@ -67,7 +67,7 @@ test("verified application target requires the independent database flag and cre
   assert.equal(resolveVerifiedSubmissionTarget(true, "https://jobs.example/app").hostname, "jobs.example");
 });
 
-test("package endpoint rejects missing and unapproved origins using shared CORS policy", () => {
+test("package endpoint uses shared CORS policy and permits authenticated internal queue calls without Origin", () => {
   assert.match(endpoint, /isAllowedVeloraOrigin\(origin\)/);
   assert.match(endpoint, /if \(origin && !isAllowedVeloraOrigin\(origin\)\)/);
   assert.match(endpoint, /veloraCorsHeaders\(origin, "POST, OPTIONS"\)/);
