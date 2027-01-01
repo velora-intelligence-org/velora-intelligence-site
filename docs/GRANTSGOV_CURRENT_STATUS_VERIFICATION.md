@@ -25,6 +25,12 @@ Required fields are explicitly scoped in `sector_source_registry.permitted_field
 8. Updates use compare-and-swap predicates to avoid overwriting concurrent source or status changes.
 9. The worker never changes deadlines, eligibility, application content, queue state, submissions or receipts.
 
+## Unverified API behavior — release blocker
+
+The official documentation describes the Search2 `oppNum` request field and the `oppStatus` response field, but the documented examples do not prove exact-number lookup behavior or complete retrieval of closed/archived records. The adapter therefore requires the response itself to contain exactly one record whose numeric ID, opportunity number and normalized title match the stored record. Zero, duplicate, conflicting or malformed matches remain `unverified`.
+
+This code is a candidate implementation, not an approved production adapter. No live Grants.gov API request or staging canary has been performed. Before any deployment or commit-mode use, an authorized official staging test must demonstrate exact-number lookup, positive and negative identity cases, and the supported status behavior. If the publisher API cannot provide those guarantees, reject this adapter and keep records unverified. Production deployment and recurring scheduling remain separately gated.
+
 ## Safe operation
 
 - Maximum three records per invocation; requests are sequential.
