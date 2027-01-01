@@ -11,7 +11,7 @@ The worker uses only the public Grants.gov Applicant Search API:
 
 The two endpoints require no authentication. The API terms permit searching, displaying, analysing, retrieving and viewing Grants.gov data, require prominent attribution, prohibit falsely representing or modifying the source content, and reserve the right to limit API calls.
 
-Required fields are explicitly scoped in `sector_source_registry.permitted_fields`: `id`, `number`, `title`, `oppStatus`, `openDate`, and `closeDate`. The migration appends these fields only to the exact existing source row when it is already enabled, healthy, open-data and public-no-key. It does not enable the source or alter its rights state.
+Required fields are explicitly scoped in `sector_source_registry.permitted_fields`: `id`, `number`, `title`, `oppStatus`, `openDate`, and `closeDate`. The migration appends these fields and records the API-specific terms URL/attribution only on the exact existing source row when it is already enabled, healthy, open-data and public-no-key. It does not enable the source or alter its rights state.
 
 ## Verification rules
 
