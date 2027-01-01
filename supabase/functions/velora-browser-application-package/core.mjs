@@ -19,3 +19,15 @@ export function extractApplicationMessage(value) {
   if (/\$cover\d*\$/i.test(source) || /^#{1,3}\s+/m.test(source)) return "";
   return source.slice(0, 12000);
 }
+
+
+export function resolveVerifiedSubmissionTarget(verified, value) {
+  if (verified !== true || typeof value !== "string" || !value.trim()) return null;
+  try {
+    const target = new URL(value.trim());
+    if (target.protocol !== "https:" || target.username || target.password) return null;
+    return target;
+  } catch {
+    return null;
+  }
+}
