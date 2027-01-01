@@ -104,7 +104,7 @@ test("browser execution requires a verified official HTTPS route and a prepared 
   assert.match(queueMigration, /status='Ready for review'/);
   assert.match(queueEndpoint, /permissionIsExplicit/);
   assert.match(queueEndpoint, /adapterPassed/);
-  assert.match(consolePage, /Save candidate URL \(route remains blocked\)/);
+  assert.match(consolePage, /Save candidate route \(not verified\)/);
   assert.doesNotMatch(consolePage, /submission_route_verified:true/);
   assert.match(consolePage, /https:/);
 });
@@ -291,15 +291,19 @@ test("creator-scoped migration recreates every source-sync upsert against the ne
 
 test("owner-facing browser console stores only an unverified route candidate", () => {
   assert.match(consolePage, /candidate_submission_url:parsed\.href/);
-  assert.match(consolePage, /Save candidate URL \(route remains blocked\)/);
+  assert.match(consolePage, /Save candidate route \(not verified\)/);
   assert.doesNotMatch(consolePage, /submission_route_verified:true/);
-  assert.doesNotMatch(consolePage, /verified_submission_url\s*:/);
+  assert.match(consolePage, /verified_submission_url:null/);
+  assert.match(consolePage, /submission_route_verified:false/);
+  assert.doesNotMatch(consolePage, /verified_submission_url:parsed\.href/);
   assert.match(consolePage, /route remains blocked/i);
 });
 test("submission hub stores only an unverified route candidate", () => {
   assert.match(submissionHub, /candidate_submission_url:u\.href/);
-  assert.match(submissionHub, /Save candidate URL and prepare case \(route remains blocked\)/);
+  assert.match(submissionHub, /Save candidate route and prepare case/);
   assert.doesNotMatch(submissionHub, /submission_route_verified:true/);
-  assert.doesNotMatch(submissionHub, /verified_submission_url\s*:/);
+  assert.match(submissionHub, /verified_submission_url:null/);
+  assert.match(submissionHub, /submission_route_verified:false/);
+  assert.doesNotMatch(submissionHub, /verified_submission_url:u\.href/);
   assert.match(submissionHub, /route remains blocked/i);
 });
