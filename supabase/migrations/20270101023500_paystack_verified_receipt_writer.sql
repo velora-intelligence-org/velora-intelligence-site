@@ -58,6 +58,7 @@ BEGIN
      OR p_amount_kobo is null OR p_amount_kobo <= 0
      OR p_currency is null OR p_currency !~ '^[A-Z]{3}$'
      OR p_paid_at is null
+     OR p_verification is null
      OR p_verification not in ('paystack_webhook_signature','server_to_server_success')
      OR v_url is null
      OR v_url !~* '^https://(?:[^./]+\.)*paystack\.[a-z]{2,}(?:/[^\s]*)?$'
