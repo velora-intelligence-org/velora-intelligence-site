@@ -57,6 +57,16 @@ jobs:
           PGDATABASE: velora_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-outbound-email-claim-concurrency.sql
 
+      - name: Test receipt candidate integrity and reject caller-attested receipts
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres receipt_candidate_test
+          psql -h localhost -U postgres -d receipt_candidate_test -v ON_ERROR_STOP=1 -f tools/test-receipt-candidate-integrity.sql
+
       - name: Test source-run recorder caller isolation and importer compatibility
         env:
           PGHOST: localhost
@@ -244,7 +254,7 @@ jobs:
       - name: Type-check sector opportunity current-status verifier
         run: deno check --no-lock supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/_shared/sector-current-status-evidence.ts
       - name: Type-check exact-origin CORS Edge Functions
-        run: deno check --no-lock supabase/functions/velora-send-client-invite/index.ts supabase/functions/velora-automation-approval/index.ts supabase/functions/velora-portfolio-draft/index.ts supabase/functions/store-admin-ops/index.ts supabase/functions/velora-link-existing-client/index.ts supabase/functions/velora-delivery-update/index.ts supabase/functions/funding-discovery/index.ts supabase/functions/freelance-discovery/index.ts supabase/functions/velora-submission-agent-queue/index.ts supabase/functions/store-digital-delivery/index.ts supabase/functions/velora-task-queue-control/index.ts supabase/functions/velora-supplier-candidate-promote/index.ts supabase/functions/velora-discovery-dispatcher/index.ts supabase/functions/velora-supplier-evidence-capture/index.ts supabase/functions/velora-application-preparer/index.ts supabase/functions/velora-browser-application-package/index.ts
+        run: deno check --no-lock supabase/functions/velora-send-client-invite/index.ts supabase/functions/velora-automation-approval/index.ts supabase/functions/velora-portfolio-draft/index.ts supabase/functions/store-admin-ops/index.ts supabase/functions/velora-link-existing-client/index.ts supabase/functions/velora-delivery-update/index.ts supabase/functions/funding-discovery/index.ts supabase/functions/freelance-discovery/index.ts supabase/functions/velora-submission-agent-queue/index.ts supabase/functions/velora-browser-agent-queue/index.ts supabase/functions/store-digital-delivery/index.ts supabase/functions/velora-task-queue-control/index.ts supabase/functions/velora-supplier-candidate-promote/index.ts supabase/functions/velora-discovery-dispatcher/index.ts supabase/functions/velora-supplier-evidence-capture/index.ts supabase/functions/velora-application-preparer/index.ts supabase/functions/velora-browser-application-package/index.ts
       - name: Type-check trusted source-registry importer writers
         run: deno check --no-lock supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check Shopify OAuth callback
