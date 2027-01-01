@@ -1,7 +1,7 @@
 # Velora master completion ledger
 
 **Refreshed:** 1 January 2027  
-**Repository baseline:** `main` at `462edffea7b7f11748c8c7b896384c18b9f29ce8`
+**Repository baseline:** `main` at `4a261d72228addf0d729b0c8b8382bf2dfa16a67`
 **Production-readiness decision:** not ready; see [`VELORA_FINAL_COMPLETION_REPORT.md`](VELORA_FINAL_COMPLETION_REPORT.md) and [`VELORA_REMAINING_BLOCKERS.md`](VELORA_REMAINING_BLOCKERS.md).
 
 This ledger is intentionally conservative. “Implemented on main” means source is present; it does not mean the migration/function is deployed, a production workflow passed, or the issue's full acceptance criteria are satisfied.
@@ -144,4 +144,13 @@ This update supersedes earlier PR #286 check-status statements above where the e
 | Offline test regression | Added a source-contract test that requires the explicit staging workflow to reference the renamed live-only script and excludes the old `test-` filename. | Implemented locally; verify with the full offline test glob. |
 | PR #281 | Current GitHub API reports PR #281 closed, unmerged. | Closed disposition verified; do not report staging evidence as passed. |
 | Archive | The prior source ZIP predates this staging-contract separation and ledger refresh. | Regenerate for source handoff after final local edits; keep the archive out of the code PR. It remains a source snapshot, not a release artifact. |
-| Focused PR | PR #314 at checked head `abab29f2d5d781cf47122c0dc6136655481541e7`, targeting `main`. Exact-head source-validation run `53170136153` and public-schema run `53170136152` passed. Grants.gov staging run `53170136117` was skipped by its branch filter; it did not contact the provider. Both Vercel projects returned `build-rate-limit`. Member `robertjoe1` approved; the designated `velora-security-reviewers` team has not reviewed and was re-requested. | Source and database CI passed on this head. Provider-backed staging and Vercel previews remain unverified/blocked; independent security review still required. A newer head needs fresh exact-head checks. |
+| Focused PR | PR #314 head `abab29f2d5d781cf47122c0dc6136655481541e7` was merged as `4a261d72228addf0d729b0c8b8382bf2dfa16a67` by `robertjoe1`. Exact-head source-validation run `53170136153` and public-schema run `53170136152` passed; Grants.gov staging run `53170136117` was skipped by its branch filter, and both Vercel projects failed with `build-rate-limit`. The sole recorded approval was from `robertjoe1`; the requested `velora-security-reviewers` team had not reviewed at merge time. | The merge was performed by a repository member, not this agent. Independent security review remains outstanding. Post-merge source validation, Pages deployment and website health checks passed on `4a261d7`; provider staging and Vercel PR previews are not verified. |
+
+## Continuation update — 1 January 2027 (PR #314 merge and runtime refresh)
+
+- Current `main`: `4a261d72228addf0d729b0c8b8382bf2dfa16a67`, incorporating PR #314.
+- On the merged SHA, source validation run `53170403129`, Pages deployment run `53170401683`, website health runs `53170403139` and `53170442114` all succeeded. These are exact-main checks; they do not prove a matching Vercel deployment build.
+- PR #314's source-validation and public-schema workflows passed on its exact head. The Grants.gov contract was skipped because the workflow's PR job filter names a different feature branch; no provider request occurred. Both configured Vercel checks reported “Deployment rate limited — retry in 24 hours.”
+- PR #314 was merged by `robertjoe1` at `2027-01-01T17:04:50Z` while the requested `velora-security-reviewers` team still had no review. This agent did not merge it. The required independent review is still not evidenced.
+- Local execution still cannot resolve the Grants.gov staging or Vercel hostnames, and Deno is not installed. GitHub-runner health checks can reach configured endpoints, but they are not substitutes for the provider-approved Grants.gov staging contract or a Vercel deployment at the merged SHA.
+- No production database/function changes, Vercel billing or routing changes, or live provider actions were performed.
