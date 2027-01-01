@@ -37,7 +37,7 @@ function tag(block:string,name:string){
  const m=block.match(re);return m?decodeXml(m[1]):"";
 }
 function httpsAfdb(value:string){
- try{const u=new URL(value);return u.protocol==="https:"&&u.hostname.toLowerCase().endsWith("afdb.org")?u.toString():null}catch{return null}
+ try{const u=new URL(value);const host=u.hostname.toLowerCase();const trusted=host==="afdb.org"||host.endsWith(".afdb.org");return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&trusted?u.toString():null}catch{return null}
 }
 function dateValue(value:string):string|null{
  if(!value)return null;const d=new Date(value);if(Number.isNaN(d.getTime()))return null;
@@ -85,7 +85,7 @@ export default {
    result_summary:{feed:FEED_URL,mode:"scheduled automatic",source:"African Development Bank"}
   }).select("id").single();
   if(runErr)throw runErr;runId=run.id;
-  const response=await fetch(FEED_URL,{headers:{"Accept":"application/rss+xml, application/xml, text/xml","User-Agent":"Velora-Procurement-Monitor/1.0"},signal:AbortSignal.timeout(25000)});
+  const response=await fetch(FEED_URL,{headers:{"Accept":"application/rss+xml, application/xml, text/xml","User-Agent":"Velora-Procurement-Monitor/1.0"},signal:AbortSignal.timeout(25000),redirect:"manual"});
   if(!response.ok)throw new Error("AfDB RSS returned HTTP "+response.status);
   const xml=await response.text();
   const {data:fetchHeartbeatOk,error:fetchHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{p_run_id:runId,p_lease_token:runKey});

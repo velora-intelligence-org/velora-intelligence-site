@@ -459,5 +459,13 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
 });
 
+check("AfDB procurement links require HTTPS, credential-free default-port URLs and a true hostname boundary", () => {
+  const afdb = read("supabase/functions/velora-afdb-procurement-import/index.ts");
+  assert.match(afdb, /host\s*===\s*"afdb\.org"\s*\|\|\s*host\.endsWith\("\.afdb\.org"\)/);
+  assert.match(afdb, /u\.protocol\s*===\s*"https:"\s*&&\s*!u\.username\s*&&\s*!u\.password\s*&&\s*!u\.port/);
+  assert.doesNotMatch(afdb, /hostname\.toLowerCase\(\)\.endsWith\("afdb\.org"\)/);
+  assert.match(afdb, /redirect:\s*"manual"/);
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
