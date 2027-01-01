@@ -195,6 +195,8 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/grantsgov-status-verifier.test.ts supabase/functions/_shared/grantsgov-readonly-api-adapter.test.ts supabase/functions/_shared/grantsgov-current-status-persistence.test.ts
       - name: Test Grants.gov verifier and writer safety contracts
         run: node --test tools/test-grantsgov-verifier-contract.mjs tools/test-grantsgov-current-status-worker-contract.mjs
+      - name: Test truthful submission operations metrics
+        run: node --test tools/test-submission-operations-metrics-contract.mjs
 
       - name: Test application preparation freshness contracts
         run: node --test tools/test-fresh-status-preparation-contract.mjs
