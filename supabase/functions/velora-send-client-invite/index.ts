@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
     return reply(409, { error: "This invitation is already being processed or is no longer prepared. Refresh the invitation list before retrying." });
   }
 
-  const pagesBasePath = origin === "https://odorhenry002.github.io" ? "/velora-intelligence-site" : "";
+  const pagesBasePath = origin === "https://odorhenry002.github.io" || origin === "https://velora-intelligence-org.github.io" ? "/velora-intelligence-site" : "";
   const redirectTo = new URL(pagesBasePath + "/customer-portal.html", origin).href;
   const { data: invited, error: sendError } = await admin.auth.admin.inviteUserByEmail(
     invitation.contact_email,
