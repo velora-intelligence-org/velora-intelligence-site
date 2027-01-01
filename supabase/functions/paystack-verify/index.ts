@@ -118,92 +118,30 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const paidAt = tx.paid_at;
-    if (order.status !== "paid") {
-      const { data: updated, error: updateError } = await admin
-        .from("store_orders")
-        .update({
-          status: "paid",
-          paid_at: paidAt,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", order.id)
-        .neq("status", "paid")
-        .select("id")
-        .maybeSingle();
-
-      if (updateError) {
-        console.error("Verified payment order update failed:", updateError.message);
-        return json({ error: "Payment is verified, but the order update is pending. Contact support with your reference." }, 500);
-      }
-      if (!updated) {
-        const { data: latest, error: latestError } = await admin
-          .from("store_orders")
-          .select("status")
-          .eq("id", order.id)
-          .maybeSingle();
-        if (latestError || latest?.status !== "paid") {
-          return json({ error: "Payment is verified, but the order status could not be confirmed. Contact support with your reference." }, 500);
-        }
-      }
-    }
-
-    const fractionDigits = new Intl.NumberFormat("en", {
-      style: "currency",
-      currency: order.currency_code,
-    }).resolvedOptions().maximumFractionDigits;
-    const majorAmount = Number(tx.amount) / (10 ** fractionDigits);
-    if (!Number.isFinite(majorAmount) || majorAmount <= 0) {
-      return json({ error: "Verified payment amount could not be reconciled." }, 409);
-    }
-
-    const transactionId = Number(tx.id);
-    if (!Number.isSafeInteger(transactionId) || transactionId <= 0) {
-      return json({ error: "Verified payment has no exact transaction ID." }, 409);
-    }
-    const receiptUrl = typeof tx.receipt_url === "string" &&
-      /^https:\/\/(?:[^./]+\.)*paystack\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(tx.receipt_url)
-      ? tx.receipt_url
-      : `https://paystack.com/transactions/${transactionId}`;
-    const { error: ledgerError } = await admin.rpc("velora_record_verified_paystack_receipt", {
-      p_store_order_id: order.id,
-      p_payment_reference: reference,
-      p_transaction_id: transactionId,
-      p_amount_kobo: Number(order.amount_kobo),
-      p_currency: order.currency_code,
-      p_paid_at: paidAt,
-      p_verification: "server_to_server_success",
-      p_evidence_url: receiptUrl,
-      p_payload_sha256: null,
-      p_signature_timestamp: null,
-    });
-    if (ledgerError) {
-      console.error("Verified payment ledger write failed:", ledgerError.message);
-      return json({ error: "Payment is verified, but revenue reconciliation is pending. Contact support with your reference." }, 500);
-    }
-
-    const productRelation = Array.isArray(order.store_products)
-      ? order.store_products[0]
-      : order.store_products;
-    const { error: fulfilmentError } = await admin.from("store_order_fulfilments").upsert({
-      order_id: order.id,
-      user_id: order.user_id,
-      fulfilment_type: productRelation?.product_type === "digital" ? "digital" : "service",
-      delivery_status: "not_started",
-      delivery_summary: "Payment verified by Paystack. Awaiting fulfilment.",
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "order_id", ignoreDuplicates: true });
-    if (fulfilmentError) {
-      console.error("Verified payment fulfilment queue write failed:", fulfilmentError.message);
-      return json({ error: "Payment is verified, but the delivery queue could not be updated. Contact support with your reference." }, 500);
+    // This customer-facing endpoint is deliberately read-only. A successful
+    // server-to-server Paystack lookup is useful status evidence, but it is not
+    // allowed to mutate payment state or create accounting/fulfilment records.
+    // Only the database-owned, raw-webhook-signature verifier may perform those
+    // writes atomically after validating the signed provider event.
+    if (order.status === "paid") {
+      return json({
+        status: "paid",
+        paid: true,
+        provider_verified: true,
+        reconciliation: "status_only",
+        reference,
+        message: "Paystack confirms this transaction and the order is already marked paid. This status check does not create or verify a receipt or fulfilment record; check My Downloads or contact support if delivery is unavailable.",
+      });
     }
 
     return json({
-      status: "paid",
-      paid: true,
+      status: order.status,
+      paid: false,
+      provider_verified: true,
+      reconciliation: "pending_signed_webhook",
       reference,
-      message: "Live payment confirmed by Paystack. Your verified order is now available in My Downloads.",
-    });
+      message: "Paystack confirms the transaction, but the order remains unchanged until the signed webhook processor atomically records payment, receipt and fulfilment. Do not retry checkout or submit another payment.",
+    }, 202);
   } catch (error) {
     console.error("Paystack verification error:", error);
     return json({
