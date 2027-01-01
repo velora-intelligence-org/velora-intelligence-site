@@ -1,13 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
-const origins = new Set(["https://odorhenry002.github.io","https://velora-intelligence-site.netlify.app","https://velora-intelligence-site.vercel.app"]);
-const headers = (origin:string) => ({
-  "Access-Control-Allow-Origin": origins.has(origin) ? origin : "https://odorhenry002.github.io",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Content-Type": "application/json",
-  "Vary": "Origin"
-});
+const headers = (origin:string) => ({...veloraCorsHeaders(origin,"POST, OPTIONS"),"Content-Type":"application/json"});
 const json = (body:unknown,status=200,origin="") => new Response(JSON.stringify(body),{status,headers:headers(origin)});
 const env=(k:string)=>Deno.env.get(k)||"";
 
@@ -15,7 +9,7 @@ Deno.serve(async(req:Request)=>{
   const origin=req.headers.get("Origin")||"";
   if(req.method==="OPTIONS") return new Response("ok",{headers:headers(origin)});
   if(req.method!=="POST") return json({error:"POST required"},405,origin);
-  if(origin&&!origins.has(origin)) return json({error:"Origin not allowed"},403,origin);
+  if(!isAllowedVeloraOrigin(origin)) return json({error:"Origin not allowed"},403,origin);
   const auth=req.headers.get("Authorization")||"";
   if(!auth.startsWith("Bearer ")) return json({error:"Sign in is required."},401,origin);
   const url=env("SUPABASE_URL"), key=env("SUPABASE_ANON_KEY")||env("SUPABASE_PUBLISHABLE_KEY");
