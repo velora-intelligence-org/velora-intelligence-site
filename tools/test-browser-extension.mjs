@@ -100,8 +100,9 @@ test("browser execution requires a verified official HTTPS route and a prepared 
   assert.match(queueMigration, /status='Ready for review'/);
   assert.match(queueEndpoint, /permissionIsExplicit/);
   assert.match(queueEndpoint, /adapterPassed/);
-  assert.match(consolePage, /Save and verify this official route/);
-  assert.match(consolePage, /https:/);
+  assert.match(consolePage, /Save supporting documents \(route remains blocked\)/);
+  assert.match(consolePage, /submission_route_verified:false/);
+  assert.match(consolePage, /Human route verification required/);
 });
 test("application package includes private user-owned supporting documents", () => {
   assert.match(packageEndpoint, /supporting_document_ids/);
