@@ -13,6 +13,7 @@ test("exact source-rights and permitted-field preflight occurs before publisher 
   assert.match(source, /permission\?\.rights_status !== "open_data"/);
   assert.match(source, /permission\?\.health_status !== "healthy"/);
   assert.match(source, /permission\?\.access_mode !== "public_no_key"/);
+  assert.match(source, /permission\?\.terms_url !== SOURCE_TERMS_URL/);
   assert.match(source, /REQUIRED_FIELDS = \["id", "number", "title", "oppStatus", "openDate", "closeDate"\]/);
 });
 
