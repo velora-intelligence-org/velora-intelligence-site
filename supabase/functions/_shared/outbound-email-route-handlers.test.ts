@@ -44,7 +44,7 @@ class FakeQuery {
 }
 class FakeDb {
   action:any; prospect:any; suppression:any; suppressionError:boolean; prospectError:boolean;
-  policy:any; ownerId:string; organizationId:string; connection:any;
+  policy:any; ownerId:string; organizationId:string; connection:any; autoClaimAllowed:boolean;
   constructor(opts:any={}) {
     this.organizationId=opts.organizationId||"org-test";
     this.ownerId=opts.ownerId||userId;
@@ -55,6 +55,7 @@ class FakeDb {
     this.prospectError=opts.prospectError===true;
     this.policy=opts.policy||{...basePolicy};
     this.connection=opts.connection||null;
+    this.autoClaimAllowed=opts.autoClaimAllowed!==false;
   }
   from(table:string) { return new FakeQuery(this,table); }
   async rpc(name:string,args:any):Promise<any> {
@@ -70,7 +71,7 @@ class FakeDb {
       return {data:true,error:null};
     }
     if(name==="velora_claim_auto_email_action") {
-      if(this.action.id!==args.p_action_id || this.action.status!=="queued") return {data:false,error:null};
+      if(!this.autoClaimAllowed || this.action.id!==args.p_action_id || this.action.status!=="queued") return {data:false,error:null};
       this.action.status="sending";
       return {data:true,error:null};
     }
@@ -122,13 +123,13 @@ async function encryptedConnection() {
   const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode("mock-refresh-token"));
   return {keyText:b64(rawKey),connection:{id:"connection-test",email:"odorhenry56@gmail.com",connection_status:"connected",refresh_token_iv:b64(iv),refresh_token_ciphertext:b64(new Uint8Array(cipher))}};
 }
-function mockRuntime(db:FakeDb, keyText:string) {
+function mockRuntime(db:FakeDb, keyText:string, emailPause="false") {
   const urls:string[]=[];
   const env=(key:string)=>({
     SUPABASE_URL:"https://mock.supabase.co",SUPABASE_ANON_KEY:"mock-anon",
     SUPABASE_SERVICE_ROLE_KEY:"mock-service",GOOGLE_CLIENT_ID:"mock-client",
     GOOGLE_CLIENT_SECRET:"mock-secret",GMAIL_TOKEN_ENCRYPTION_KEY:keyText,
-    VELORA_EMAIL_AUTOMATION_PAUSED:"false"
+    VELORA_EMAIL_AUTOMATION_PAUSED:emailPause
   } as Record<string,string>)[key]||"";
   const fetcher=async(input:any,_init?:any)=>{
     const url=String(input); urls.push(url);
@@ -153,7 +154,7 @@ async function runDispatcher(opts:any={}) {
 async function runSender(opts:any={}) {
   const {keyText,connection}=await encryptedConnection();
   const db=new FakeDb({...opts,organizationId:EMAIL_AUTO_SENDER_ORG_ID,ownerId:EMAIL_AUTO_SENDER_OWNER_ID,action:opts.action||makeAction(opts.actionStatus||"queued",EMAIL_AUTO_SENDER_ORG_ID),connection});
-  const mock=mockRuntime(db,keyText);
+  const mock=mockRuntime(db,keyText,opts.emailPause??"false");
   const response=await handleEmailAutoSenderRequest(request({organization_id:EMAIL_AUTO_SENDER_ORG_ID}),{supabaseAdmin:db},{env:mock.env,fetch:mock.fetcher});
   return {response,body:await response.json(),db,urls:mock.urls};
 }
@@ -183,6 +184,10 @@ Deno.test("scheduled sender HTTP route skips an action already claimed by anothe
   const {response,body,urls}=await runSender({action:makeAction("sending",EMAIL_AUTO_SENDER_ORG_ID)});
   if(response.status!==200||body.sent!==0||urls.length!==0)throw new Error("claimed action reached Gmail");
 });
+Deno.test("scheduled sender requires the server-side enqueue authorization RPC",async()=>{
+  const {response,body,urls}=await runSender({autoClaimAllowed:false});
+  if(response.status!==200||body.sent!==0||urls.length!==0)throw new Error("unauthorized queued action reached Gmail");
+});
 Deno.test("dispatcher HTTP route invokes only mocked Gmail for one approved action",async()=>{
   const {response,body,db,urls}=await runDispatcher();
   const sends=urls.filter(url=>url==="https://gmail.googleapis.com/gmail/v1/users/me/messages/send").length;
@@ -211,6 +216,23 @@ Deno.test("scheduled sender concurrent HTTP workers can invoke Gmail only once",
   const bodies=await Promise.all(results.map(r=>r.json()));
   const sends=mock.urls.filter(url=>url==="https://gmail.googleapis.com/gmail/v1/users/me/messages/send").length;
   if(sends!==1||bodies.reduce((n,b)=>n+(b.sent||0),0)!==1)throw new Error("concurrent scheduled sender routes sent more than once: "+JSON.stringify({sends,bodies}));
+});
+Deno.test("scheduled sender remains paused without an explicit release",async()=>{
+  const {keyText,connection}=await encryptedConnection();
+  const db=new FakeDb({organizationId:EMAIL_AUTO_SENDER_ORG_ID,ownerId:EMAIL_AUTO_SENDER_OWNER_ID,action:makeAction("queued",EMAIL_AUTO_SENDER_ORG_ID),connection});
+  const mock=mockRuntime(db,keyText,"true");
+  const response=await handleEmailAutoSenderRequest(request({organization_id:EMAIL_AUTO_SENDER_ORG_ID}),{supabaseAdmin:db},{env:mock.env,fetch:mock.fetcher});
+  const body=await response.json();
+  if(response.status!==200||body.paused!==true||mock.urls.length!==0)throw new Error("paused sender reached provider work: "+JSON.stringify({status:response.status,body,urls:mock.urls}));
+});
+Deno.test("dispatcher allows only the configured organization Pages origin",async()=>{
+  const {keyText,connection}=await encryptedConnection();
+  const db=new FakeDb({connection});
+  const mock=mockRuntime(db,keyText);
+  const handler=createActionDispatcherHandler(mock.runtime as any);
+  const response=await handler(request({mode:"unknown",action_id:actionId},"https://velora-intelligence-org.github.io"));
+  if(response.status!==400||response.headers.get("Access-Control-Allow-Origin")!=="https://velora-intelligence-org.github.io"||mock.urls.length!==0)
+    throw new Error("organization Pages origin was not handled safely: "+JSON.stringify({status:response.status,origin:response.headers.get("Access-Control-Allow-Origin"),urls:mock.urls}));
 });
 Deno.test("dispatcher rejects unknown CORS origins before provider work",async()=>{
   const {keyText,connection}=await encryptedConnection();

@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { claimAndSendEmailAction } from "../_shared/outbound-email-safety.ts";
 const ALLOWED_ORIGINS = new Set([
  "https://velora-intelligence-site.vercel.app",
+ "https://velora-intelligence-org.github.io",
  "https://odorhenry002.github.io",
  "https://velora-intelligence-site.netlify.app"
 ]);
@@ -12,35 +13,44 @@ const cors=(req:Request)=>{
  return headers;
 };
 const json=(req:Request,status:number,body:Record<string,unknown>)=>new Response(JSON.stringify(body),{status,headers:cors(req)});
-const env=(key:string)=>Deno.env.get(key)||"";
+type DispatcherRuntime = { createClient: typeof createClient; env: (key:string)=>string; fetch: typeof fetch };
+const defaultRuntime: DispatcherRuntime = {
+ createClient,
+ env: (key)=>Deno.env.get(key)||"",
+ fetch: (input,init)=>fetch(input,init)
+};
 const b64url=(v:string)=>btoa(unescape(encodeURIComponent(v))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 function decode64url(v:string){const s=v.replace(/-/g,"+").replace(/_/g,"/");const bin=atob(s+"=".repeat((4-s.length%4)%4));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));}
-async function gmailAccessToken(db:any,organizationId:string){const clientId=env("GOOGLE_CLIENT_ID"),clientSecret=env("GOOGLE_CLIENT_SECRET"),keyText=env("GMAIL_TOKEN_ENCRYPTION_KEY");if(!clientId||!clientSecret||!keyText)throw new Error("Google OAuth server configuration is incomplete.");const {data:c,error}=await db.from("velora_gmail_connections").select("*").eq("organization_id",organizationId).eq("email","odorhenry56@gmail.com").eq("connection_status","connected").maybeSingle();if(error||!c)throw new Error("odorhenry56@gmail.com is not connected to this Velora workspace. Use Connect Gmail first.");const raw=Uint8Array.from(atob(keyText),x=>x.charCodeAt(0));if(raw.length!==32)throw new Error("Gmail token encryption key is invalid.");const cryptoKey=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["decrypt"]);const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:Uint8Array.from(atob(c.refresh_token_iv),x=>x.charCodeAt(0))},cryptoKey,Uint8Array.from(atob(c.refresh_token_ciphertext),x=>x.charCodeAt(0)));const refreshToken=new TextDecoder().decode(clear);const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken,grant_type:"refresh_token"})});const d=await r.json();if(!r.ok||!d.access_token)throw new Error("Gmail token refresh failed. Reconnect the account if necessary.");return {accessToken:d.access_token,email:c.email};}
+async function gmailAccessToken(db:any,organizationId:string,runtime:DispatcherRuntime){const clientId=runtime.env("GOOGLE_CLIENT_ID"),clientSecret=runtime.env("GOOGLE_CLIENT_SECRET"),keyText=runtime.env("GMAIL_TOKEN_ENCRYPTION_KEY");if(!clientId||!clientSecret||!keyText)throw new Error("Google OAuth server configuration is incomplete.");const {data:c,error}=await db.from("velora_gmail_connections").select("*").eq("organization_id",organizationId).eq("email","odorhenry56@gmail.com").eq("connection_status","connected").maybeSingle();if(error||!c)throw new Error("odorhenry56@gmail.com is not connected to this Velora workspace. Use Connect Gmail first.");const raw=Uint8Array.from(atob(keyText),x=>x.charCodeAt(0));if(raw.length!==32)throw new Error("Gmail token encryption key is invalid.");const cryptoKey=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["decrypt"]);const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:Uint8Array.from(atob(c.refresh_token_iv),x=>x.charCodeAt(0))},cryptoKey,Uint8Array.from(atob(c.refresh_token_ciphertext),x=>x.charCodeAt(0)));const refreshToken=new TextDecoder().decode(clear);const r=await runtime.fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken,grant_type:"refresh_token"})});const d=await r.json();if(!r.ok||!d.access_token)throw new Error("Gmail token refresh failed. Reconnect the account if necessary.");return {accessToken:d.access_token,email:c.email};}
 function headersOf(m:any){const out:Record<string,string>={};for(const h of m.payload?.headers||[])out[String(h.name||"").toLowerCase()]=h.value||"";return out;}
 function bodyOf(payload:any):string{const all:any[]=[];const walk=(p:any)=>{if(p?.body?.data)all.push({mime:p.mimeType||"",data:p.body.data});for(const x of p?.parts||[])walk(x);};walk(payload);const part=all.find(x=>x.mime==="text/plain")||all.find(x=>x.mime==="text/html")||all[0];if(!part)return "";const value=decode64url(part.data);return part.mime==="text/html"?value.replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim():value;}
-Deno.serve(async(req:Request)=>{
+export function createActionDispatcherHandler(runtime:DispatcherRuntime=defaultRuntime){
+ const env=runtime.env;
+ const createClientWithRuntime=runtime.createClient;
+ const fetcher=runtime.fetch;
+ return async(req:Request)=>{
  if(req.method==="OPTIONS"){const origin=req.headers.get("Origin")||"";if(origin&&!ALLOWED_ORIGINS.has(origin))return new Response("Origin not allowed",{status:403});return new Response("ok",{headers:cors(req)});}
  if(req.method!=="POST")return json(req,405,{error:"POST required"});
  const origin=req.headers.get("Origin")||"";if(origin&&!ALLOWED_ORIGINS.has(origin))return json(req,403,{error:"Origin not allowed"});
  const url=env("SUPABASE_URL"),anon=env("SUPABASE_ANON_KEY"),service=env("SUPABASE_SERVICE_ROLE_KEY");
  if(!url||!anon||!service)return json(req,503,{error:"Backend configuration unavailable"});
  const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");if(!token)return json(req,401,{error:"Sign-in required"});
- const userClient=createClient(url,anon,{global:{headers:{Authorization:`Bearer ${token}`}}});
+ const userClient=createClientWithRuntime(url,anon,{global:{headers:{Authorization:`Bearer ${token}`}}});
  const {data:userData,error:userError}=await userClient.auth.getUser(token);if(userError||!userData.user)return json(req,401,{error:"Invalid session"});
  let body:any;try{body=await req.json();}catch{return json(req,400,{error:"Valid JSON required"});}
- const db=createClient(url,service,{auth:{persistSession:false}});
+ const db=createClientWithRuntime(url,service,{auth:{persistSession:false}});
 
  if(body.mode==="gmail_sync"){
    if(!body.organization_id||!/^[0-9a-f-]{36}$/i.test(body.organization_id))return json(req,400,{error:"Valid organization_id required"});
    const {data:org}=await db.from("organizations").select("id,owner_id").eq("id",body.organization_id).maybeSingle();
    if(!org||org.owner_id!==userData.user.id)return json(req,403,{error:"Workspace owner approval required"});
-   let gmail:{accessToken:string,email:string};try{gmail=await gmailAccessToken(db,org.id);}catch(e){return json(req,503,{error:(e as Error).message});}const access=gmail.accessToken;const sender=gmail.email;
+   let gmail:{accessToken:string,email:string};try{gmail=await gmailAccessToken(db,org.id,runtime);}catch(e){return json(req,503,{error:(e as Error).message});}const access=gmail.accessToken;const sender=gmail.email;
    const {data:threads,error:threadErr}=await db.from("velora_negotiation_threads").select("id,provider_thread_id,subject,counterparty_email").eq("organization_id",org.id).not("provider_thread_id","is",null).limit(50);
    if(threadErr)return json(req,500,{error:"Could not load negotiation threads"});
    let imported=0,checked=0,failures=0;
    for(const t of threads||[]){
      checked++;
-     const gr=await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(t.provider_thread_id)}?format=full`,{headers:{Authorization:`Bearer ${access}`}});
+     const gr=await fetcher(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(t.provider_thread_id)}?format=full`,{headers:{Authorization:`Bearer ${access}`}});
      if(!gr.ok){failures++;continue;}
      const gd=await gr.json();
      for(const m of gd.messages||[]){
@@ -79,10 +89,10 @@ Deno.serve(async(req:Request)=>{
    const businessOutreach=String(action.payload?.auto_send_category||"")==="business_outreach"||!!action.payload?.prospect_id;
    const guardedSend=await claimAndSendEmailAction(db,{organizationId:action.organization_id,recipient:action.recipient,businessOutreach,prospectId:action.payload?.prospect_id||null},action.id,"approved",async()=>{
      let gmail:{accessToken:string,email:string};
-     try{gmail=await gmailAccessToken(db,action.organization_id);}catch(e){return {kind:"oauth_error" as const,message:(e as Error).message};}
+     try{gmail=await gmailAccessToken(db,action.organization_id,runtime);}catch(e){return {kind:"oauth_error" as const,message:(e as Error).message};}
      const raw=[`From: ${gmail.email}`,`To: ${action.recipient}`,`Subject: =?UTF-8?B?${btoa(unescape(encodeURIComponent(action.subject)))}?=`,"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: 8bit","",action.message_body].join("\r\n");
      try {
-       const response=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{Authorization:`Bearer ${gmail.accessToken}`,"Content-Type":"application/json"},body:JSON.stringify({raw:b64url(raw)})});
+       const response=await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{Authorization:`Bearer ${gmail.accessToken}`,"Content-Type":"application/json"},body:JSON.stringify({raw:b64url(raw)})});
        const sent=await response.json();
        if(!response.ok||!sent.id)return {kind:"provider_error" as const};
        return {kind:"sent" as const,sent,sender:gmail.email};
@@ -134,4 +144,7 @@ Deno.serve(async(req:Request)=>{
  if(attemptError)return json(req,500,{error:"Could not record portal hand-off"});
  await db.from("velora_action_audit").insert({organization_id:action.organization_id,action_request_id:action.id,actor_id:userData.user.id,event_type:"portal_manual_handoff_prepared",details:{attempt_id:attempt.id,target_url:action.target_url||null}});
  return json(req,200,{ok:true,mode:"manual_handoff",attempt,note:"No portal form was submitted. Continue in the official portal and record its confirmation reference."});
-});
+};
+}
+
+if(import.meta.main)Deno.serve(createActionDispatcherHandler());

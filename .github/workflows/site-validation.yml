@@ -330,6 +330,8 @@ jobs:
         run: node --test tools/test-outbound-email-review-only.mjs
       - name: Test outbound email suppression, route gates, and reconciliation helpers
         run: deno test --no-check supabase/functions/velora-email-reply-monitor/core.test.ts supabase/functions/_shared/outbound-email-safety.test.ts supabase/functions/_shared/outbound-email-reconciliation.test.ts
+      - name: Test outbound email HTTP handlers with mocked database and provider
+        run: env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test deno test --no-check --allow-env supabase/functions/_shared/outbound-email-route-handlers.test.ts
       - name: Test isolated Gmail reconciliation review handler
         run: deno test --no-check supabase/functions/_shared/email-reconciliation-review-handler.test.ts
       - name: Test outbound email no-send and migration safety contracts
