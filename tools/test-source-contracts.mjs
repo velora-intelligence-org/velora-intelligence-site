@@ -407,7 +407,7 @@ check("CanadaBuys legacy reconciler is blocked and the replacement gates its sin
   assert.match(canadaBuysReconcile, /external_fetch_performed:false/);
   assert.match(canadaBuysConnector, /assertSourceRightsAndClaim\(db\)/);
   assert.match(canadaBuysConnector, /evaluateCanadaBuysSourceRights\(intake,registry,CSV_URL\)/);
-  assert.ok(canadaBuysConnector.indexOf("assertSourceRightsAndClaim(db)") < canadaBuysConnector.indexOf("fetchDataset()"));
+  assert.ok(canadaBuysConnector.indexOf("assertSourceRightsAndClaim(db)") < canadaBuysConnector.indexOf("const dataset=await fetchDataset()"));
   assert.match(canadaBuysRightsUtils, /CANADABUYS_REQUIRED_ACTIONS/);
   assert.match(canadaBuysRightsUtils, /CANADABUYS_REQUIRED_FIELDS/);
 });
