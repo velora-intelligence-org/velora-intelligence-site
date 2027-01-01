@@ -1,5 +1,6 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
+import { classifySectorOpportunityCurrentStatus, SECTOR_CURRENT_STATUS_METHOD, shouldRefreshSectorOpportunityStatus } from "../_shared/sector-current-status-evidence.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const MAX_BYTES = 262144;
@@ -109,6 +110,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   let sourceRunId: string | null = null;
   let sourceRunKey: string | null = null;
   let closureSignals: string[] = [];
+  let pageEvidenceText = "";
 
   const domains = approvedDomains(String(row.source_name || ""));
   if (!url || url.protocol !== "https:" || url.username || url.password) {
@@ -194,6 +196,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         const lowerTitle = storedTitle.toLocaleLowerCase();
         const normalizedTitle = normalizeText(storedTitle);
         const normalizedPage = normalizeText(text);
+        pageEvidenceText = normalizedPage;
         titleMatch = storedTitle.length >= 8 &&
           (lowerText.includes(lowerTitle) ||
            (normalizedTitle.length >= 12 && normalizedPage.includes(normalizedTitle)));
@@ -224,6 +227,22 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
 
   const prior = row.match_explanation && typeof row.match_explanation === "object" &&
     !Array.isArray(row.match_explanation) ? row.match_explanation : {};
+  const priorSourceVerification = prior.source_verification && typeof prior.source_verification === "object"
+    ? prior.source_verification : {};
+  const priorCurrentStatusMethod = String(priorSourceVerification.current_status_method || "");
+  const canUpdateCurrentStatus = row.current_status_verification === "unverified" ||
+    row.current_status_verification == null || priorCurrentStatusMethod === SECTOR_CURRENT_STATUS_METHOD;
+  const statusDecision = classifySectorOpportunityCurrentStatus({
+    titleMatch,
+    pageText: pageEvidenceText,
+    deadlineAt: row.deadline_at,
+    publishedAt: row.published_at,
+    nowMs: Date.parse(checkedAt)
+  });
+  const currentStatusMethod = canUpdateCurrentStatus &&
+    statusDecision.verification !== "unverified"
+      ? SECTOR_CURRENT_STATUS_METHOD
+      : priorCurrentStatusMethod || null;
   const verification = {
     checked_at: checkedAt,
     method: "approved_source_domain_http_title_match",
@@ -234,6 +253,16 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     content_type: contentType || null,
     title_match: titleMatch,
     closure_signals: closureSignals,
+    current_status_method: currentStatusMethod,
+    current_status_evidence: {
+      outcome: statusDecision.verification,
+      method: currentStatusMethod,
+      open_signals: statusDecision.openSignals,
+      closure_signals: statusDecision.closureSignals,
+      has_future_deadline: statusDecision.hasFutureDeadline,
+      has_recent_publication: statusDecision.hasRecentPublication,
+      reason: statusDecision.reason
+    },
     detail,
     definition: VERIFICATION_DEFINITION
   };
@@ -242,11 +271,12 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     match_explanation: { ...prior, source_verification: verification },
     updated_at: checkedAt
   };
-  // Closure phrases plus an exact title match can mark not-open; reachability alone
-  // never establishes verified_open. Existing status decisions are preserved.
-  if (titleMatch && closureSignals.length > 0 &&
-      (row.current_status_verification === "unverified" || row.current_status_verification == null)) {
-    opportunityPatch.current_status_verification = "verified_not_open";
+  // Current status requires exact title identity plus explicit publisher evidence.
+  // A future deadline or recent publication is also required for positive open status.
+  // Existing source-specific API decisions are preserved; this page verifier only
+  // refreshes its own prior decisions or previously unverified rows.
+  if (canUpdateCurrentStatus && statusDecision.verification !== "unverified") {
+    opportunityPatch.current_status_verification = statusDecision.verification;
     opportunityPatch.current_status_checked_at = checkedAt;
   }
   if (sourceRunId && sourceRunKey) {
@@ -308,10 +338,10 @@ export default {
     const pageSize = 250;
     while (pending.length < limit) {
       const { data: page, error: queryError } = await db.from("sector_opportunities")
-        .select("id,title,source_url,source_name,source_verified,match_explanation,deadline_at,status,current_status_verification,current_status_checked_at")
+        .select("id,title,source_url,source_name,source_verified,match_explanation,deadline_at,published_at,status,current_status_verification,current_status_checked_at")
         .eq("organization_id", ORG_ID)
         .in("source_verified", [false, true])
-        .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action"])
+        .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action","expired"])
         .not("source_url", "is", null)
         .not("source_url", "in", `(${AGGREGATE_FEED_URLS.map(url => JSON.stringify(url)).join(",")})`)
         .order("deadline_at", { ascending: true, nullsFirst: false })
@@ -320,13 +350,17 @@ export default {
       if (queryError) return Response.json({ error: queryError.message }, { status: 500 });
       if (!page?.length) break;
       for (const row of page) {
-        const deadline = row.deadline_at ? Date.parse(String(row.deadline_at)) : Number.NaN;
-        if (Number.isFinite(deadline) && deadline < now) continue;
-        const checkedAt = row.match_explanation?.source_verification?.checked_at;
+        const sourceVerification = row.match_explanation?.source_verification;
+        const checkedAt = sourceVerification?.checked_at;
         const parsed = checkedAt ? Date.parse(String(checkedAt)) : Number.NaN;
-        const stale = !Number.isFinite(parsed) || now - parsed > 30 * 24 * 60 * 60 * 1000;
+        const shouldRefresh = shouldRefreshSectorOpportunityStatus({
+          sourceCheckedAt: Number.isFinite(parsed) ? new Date(parsed).toISOString() : null,
+          currentStatus: row.current_status_verification,
+          currentStatusCheckedAt: row.current_status_checked_at,
+          currentStatusMethod: sourceVerification?.current_status_method
+        }, now);
         const sourceKey = String(row.source_name || "").trim().toLowerCase();
-        if (stale && sourceKey && !selectedSourceNames.has(sourceKey)) {
+        if (shouldRefresh && sourceKey && !selectedSourceNames.has(sourceKey)) {
           pending.push(row);
           selectedSourceNames.add(sourceKey);
           if (pending.length >= limit) break;
