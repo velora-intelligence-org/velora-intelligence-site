@@ -342,7 +342,7 @@ export default {
         .select("id,title,source_url,source_name,source_verified,match_explanation,deadline_at,published_at,status,current_status_verification,current_status_checked_at")
         .eq("organization_id", ORG_ID)
         .in("source_verified", [false, true])
-        .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action","expired"])
+        .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action"])
         .not("source_url", "is", null)
         .not("source_url", "in", `(${AGGREGATE_FEED_URLS.map(url => JSON.stringify(url)).join(",")})`)
         .order("deadline_at", { ascending: true, nullsFirst: false })
