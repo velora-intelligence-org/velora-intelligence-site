@@ -31,15 +31,17 @@ This ledger is intentionally conservative. “Implemented on main” means sourc
 ## Cross-cutting test and release evidence
 
 - Current-main commit: `2a8a196f050d570c2845a12c1d1d15308c0ab566`.
-- Completion branch/PR: `remaining-work-main-2027-01-01`, PR #286; initial regression commit `60b9c9cd3193112f9c67799931a911a9b52126a7`.
+- Completion branch/PR: `remaining-work-main-2027-01-01`, PR #286, current head `f5972c19845bcf7396a671034ad20990780b1142`; initial regression commit `60b9c9cd3193112f9c67799931a911a9b52126a7`.
 - Current-main source validation: run `53072546796`, success.
 - Current-main Pages deployment: run `53072546871`, success.
 - Current-main website health: run `53072583514`, success; 16 canonical Vercel routes returned HTTP 200. This does not identify the serving Vercel deployment SHA.
+- Current open tracker counts after opening PR #286: 19 issues, 82 pull requests.
 - Local static validation: `node tools/validate-site.mjs`, passed (430 source/document files; 133 HTML pages).
 - Local Node tests: `node --test tools/test-*.mjs`, 104 passed, 0 failed, 0 skipped.
 - PostgreSQL 17: `supabase/tests/opportunity_verification_write_guards_test.sql` passed; `tools/test-source-ingestion-reservations.sql` passed.
 - Official Grants.gov staging contract: run `53071234408`, failed before a trustworthy response; not a successful provider test.
 - Recent PR Vercel statuses include explicit `build-rate-limit` failures for both configured projects. No plan upgrade or bypass was attempted.
+- PR #286 Actions at code/test commit `c532bafc1d81a13c0c20eb34e606cd6b97493717` are `action_required` (runs `53074359274`, `53074359070`); source/schema CI has not completed on the final documentation-only head.
 
 ## Safe disposition
 
