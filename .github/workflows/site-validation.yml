@@ -320,6 +320,8 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/remote-source-rights.test.ts
       - name: Test freelance discovery source-rights preflight
         run: node --test tools/test-freelance-discovery-source-rights.mjs
+      - name: Test World Bank rights-gated single-request importer
+        run: node --test tools/test-worldbank-single-request-contract.mjs
       - name: Test additional regional source import authorization contracts
         run: node --test tools/test-regional-source-import-contracts.mjs
       - name: Test submission reconciliation matching and duplicate safety
