@@ -68,7 +68,7 @@ test("verified application target requires the independent database flag and cre
 
 test("package endpoint rejects missing and unapproved origins using shared CORS policy", () => {
   assert.match(endpoint, /isAllowedVeloraOrigin\(origin\)/);
-  assert.match(endpoint, /if \(!isAllowedVeloraOrigin\(origin\)\)/);
+  assert.match(endpoint, /if \(origin && !isAllowedVeloraOrigin\(origin\)\)/);
   assert.match(endpoint, /veloraCorsHeaders\(origin, "POST, OPTIONS"\)/);
   assert.doesNotMatch(endpoint, /Access-Control-Allow-Origin["']?\s*:\s*["']\*/);
 });
