@@ -105,8 +105,14 @@ Deno.serve(async (req: Request) => {
       !app.application_draft || String(app.application_draft).trim().length < 250) {
     return reply({ error: "The linked CV, tailored CV, cover letter and application answers must all be complete." }, 409, origin);
   }
+  // A discovery/listing URL is never an application destination. The persisted
+  // flag is a necessary gate, not proof of independent verification; the
+  // database authorization boundary must separately prevent self-certification.
+  if (app.submission_route_verified !== true || !String(app.verified_submission_url || "").trim()) {
+    return reply({ error: "An independently verified official application route is required. Discovery URLs cannot be used as a fallback." }, 409, origin);
+  }
   let target: URL;
-  try { target = new URL(String(app.verified_submission_url || app.source_url || "")); } catch { return reply({ error: "The official application URL is missing or invalid." }, 422, origin); }
+  try { target = new URL(String(app.verified_submission_url)); } catch { return reply({ error: "The verified official application URL is invalid." }, 422, origin); }
   if (target.protocol !== "https:" || target.username || target.password) return reply({ error: "Only credential-free HTTPS application URLs are accepted." }, 422, origin);
 
   const { data: doc, error: docError } = await db.from("application_documents")
