@@ -96,14 +96,15 @@ Deno.serve(async (req: Request) => {
 
     const { data: registry, error: registryError } = await db
       .from("sector_source_registry")
-      .select("source_name,source_url,enabled,health_status,rights_status")
+      .select("source_name,source_url,enabled,health_status,rights_status,access_mode")
       .eq("organization_id", membership.organization_id)
       .eq("enabled", true)
       .eq("rights_status", "open_data")
       .eq("health_status", "healthy");
     if (registryError) throw registryError;
 
-    // The exact-name + exact-URL allowlist is checked before any publisher request.
+    const body = await req.json();
+    // The exact-name + exact-URL + public-no-key allowlist is checked before any publisher request.
     const approved = selectApprovedRemoteFeeds(registry || []);
     const feeds = await Promise.all(approved.map((row) => {
       if (row.source_name === "Jobicy") {
@@ -123,7 +124,6 @@ Deno.serve(async (req: Request) => {
       for (const feed of feeds) if (feed.jobs[i]) sourceOrdered.push(feed.jobs[i]);
     }
 
-    const body = await req.json();
     const keyword = String(body.keyword || "").trim().toLowerCase().slice(0, 100);
     const location = String(body.location || "").trim().toLowerCase().slice(0, 80);
     const limit = Math.min(100, Math.max(10, Number(body.limit || 60)));
