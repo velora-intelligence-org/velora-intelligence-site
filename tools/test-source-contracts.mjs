@@ -602,7 +602,7 @@ check("CanadaBuys tender notice URLs require exact HTTPS authority and follow re
   assert.match(canadaBuysCsvUtils, /url\.username\|\|url\.password/);
   assert.match(canadaBuysCsvUtils, /notice_url:match\.url/);
   assert.match(canadaBuysNoticeMigration, /canada_buys_notice_url/);
-  assert.match(canadaBuysNoticeMigration, /incoming\.notice_url ~\* '\^https:\/\/canadabuys\[\.\]canada\[\.\]ca\(\/\|\$\)'/);
+  assert.match(canadaBuysNoticeMigration, /incoming\.notice_url ~\* '\^https:\/\/canadabuys\[\.\]canada\[\.\]ca\/\[\^\?#\]\+'/);
   assert.match(canadaBuysNoticeMigration, /ELSE so\.current_status_verification/);
   assert.match(canadaBuysNoticeMigration, /WHEN incoming\.is_open IS NULL THEN so\.current_status_checked_at/);
   assert.match(canadaBuysNoticeMigration, /REVOKE ALL ON FUNCTION/);
