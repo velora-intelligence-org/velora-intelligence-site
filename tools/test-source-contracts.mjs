@@ -376,10 +376,12 @@ check("CanadaBuys is verified only against its official government source domain
   assert.match(sectorVerifier, /assertScheduledSourceAllowed/);
   assert.match(sectorVerifier, /sector_source_runs/);
   assert.match(sectorVerifier, /const concurrency = 1/);
-  assert.match(sectorVerifier, /selectedSourceNames\.has\(sourceKey\)/);
+  assert.match(sectorVerifier, /selectedSourceCounts\.get\(sourceKey\)/);
+  assert.match(sectorVerifier, /perSourceRunLimit = 2/);
   assert.match(sectorVerifier, /closureSignals/);
-  assert.match(sectorVerifier, /current_status_verification = "verified_not_open"/);
-  assert.doesNotMatch(sectorVerifier, /current_status_verification = "verified_open"/);
+  assert.match(sectorVerifier, /classifySectorOpportunityCurrentStatus/);
+  assert.match(sectorVerifier, /canUpdateCurrentStatus/);
+  assert.match(sectorVerifier, /current_status_checked_at/);
 });
 
 const canadaBuysReconcile = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
