@@ -693,6 +693,7 @@ REVOKE CREATE ON SCHEMA private FROM velora_paystack_verifier;
 GRANT SELECT ON public.organizations,public.store_orders,public.store_products,public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
 GRANT UPDATE(status,paid_at,updated_at) ON public.store_orders TO velora_paystack_verifier;
 GRANT INSERT ON public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
+GRANT UPDATE (delivery_status,delivery_summary,updated_at) ON public.store_order_fulfilments TO velora_paystack_verifier;
 GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text) TO velora_paystack_verifier;
 GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO velora_paystack_verifier;
 GRANT EXECUTE ON FUNCTION auth.role() TO velora_paystack_verifier;
