@@ -38,7 +38,7 @@ Deno.test("posted opportunities with future or malformed open dates remain unver
   assertEquals(verify({ searchPayload: malformed.searchPayload }).verification, "unverified");
 
   const alreadyOpen = payloads();
-  alreadyOpen.searchPayload.data.oppHits[0].openDate = "12/26/2026";
+  alreadyOpen.searchPayload.data.oppHits[0].openDate = "12/25/2026";
   assertEquals(verify({ searchPayload: alreadyOpen.searchPayload }).verification, "verified_open");
 });
 
