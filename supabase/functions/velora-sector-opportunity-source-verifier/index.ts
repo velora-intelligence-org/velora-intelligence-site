@@ -307,7 +307,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
       p_rejected_count: 0, p_error_count: error || httpStatus === null ? 1 : 0,
       p_error_summary: error?.message || (httpStatus === null ? detail.slice(0, 1000) : null),
       p_next_retry_at: null,
-      p_result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals }
+      p_result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals, current_status_classification: statusDecision.verification, current_status_updated: canUpdateCurrentStatus && statusDecision.verification !== "unverified" }
     });
     runUpdateError = runError || (finalized !== true ? new Error("Source verifier lost lease ownership before finalization.") : null);
   }
@@ -320,6 +320,9 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     http_status: httpStatus,
     title_match: titleMatch,
     source_verified: !error && Boolean(updatedOpportunity) && verified,
+    current_status_classification: statusDecision.verification,
+    current_status_verification: canUpdateCurrentStatus && statusDecision.verification !== "unverified" ? statusDecision.verification : row.current_status_verification,
+    current_status_updated: !error && Boolean(updatedOpportunity) && canUpdateCurrentStatus && statusDecision.verification !== "unverified",
     detail: error?.message || (!updatedOpportunity ? "Another process changed this record's source verification state; this stale result was not applied." : runUpdateError instanceof Error ? runUpdateError.message : detail)
   };
 }
@@ -373,6 +376,9 @@ export default {
 
     let cursor = 0;
     let sourceVerified = 0;
+    let currentStatusVerifiedOpen = 0;
+    let currentStatusVerifiedNotOpen = 0;
+    let currentStatusUpdated = 0;
     let updateErrors = 0;
     const results: Record<string, unknown>[] = [];
     const concurrency = 1;
@@ -381,6 +387,11 @@ export default {
         const row = pending[cursor++];
         const result = await inspect({ ...row, db });
         if (result.source_verified === true) sourceVerified++;
+        if (result.current_status_updated === true) {
+          currentStatusUpdated++;
+          if (result.current_status_verification === "verified_open") currentStatusVerifiedOpen++;
+          if (result.current_status_verification === "verified_not_open") currentStatusVerifiedNotOpen++;
+        }
         if (result.outcome === "database_update_failed" || result.outcome === "source_run_persistence_failed") updateErrors++;
         results.push(result);
       }
@@ -401,11 +412,14 @@ export default {
       verifier: "Velora sector opportunity source verifier",
       checked: results.length,
       source_verified: sourceVerified,
+      current_status_updated: currentStatusUpdated,
+      current_status_verified_open: currentStatusVerifiedOpen,
+      current_status_verified_not_open: currentStatusVerifiedNotOpen,
       update_errors: updateErrors,
       remaining_unverified: countError ? null : remainingCount,
       deferred_aggregate_feed_records: deferredAggregateError ? null : deferredAggregateCount,
       results,
-      note: "Aggregate export/list URLs remain in discovery but are deferred from per-listing title verification because they do not identify one record. Individual notice pages continue through the verifier. Source verification confirms only that an approved publisher URL is reachable and its bounded content matches the stored title; it does not confirm open status, deadline, eligibility or commercial legitimacy."
+      note: "Aggregate export/list URLs remain in discovery but are deferred from per-listing title verification because they do not identify one record. source_verified still means only approved publisher reachability plus exact stored-title match. current_status_verified_open requires an exact title, an explicit publisher open signal, and a future deadline or recent publication date; closure signals take precedence. Reachability alone never marks an opportunity open. This does not confirm eligibility or commercial legitimacy."
     }, { status: updateErrors ? 500 : 200 });
   })
 };
