@@ -15,7 +15,7 @@ REVOKE INSERT,UPDATE,DELETE ON public.store_orders FROM public,anon,authenticate
 
 GRANT USAGE ON SCHEMA public,auth TO velora_paystack_receipt_writer;
 GRANT EXECUTE ON FUNCTION auth.uid() TO velora_paystack_receipt_writer;
-GRANT SELECT(id,owner_id) ON public.organizations TO velora_paystack_receipt_writer;
+GRANT SELECT(id,owner_id,name) ON public.organizations TO velora_paystack_receipt_writer;
 GRANT SELECT,UPDATE ON public.store_orders TO velora_paystack_receipt_writer;
 GRANT INSERT,UPDATE,SELECT ON public.global_revenue_ledger TO velora_paystack_receipt_writer;
 
@@ -40,6 +40,7 @@ DECLARE
   v_order public.store_orders%rowtype;
   v_org uuid;
   v_org_count integer;
+  v_org_owner uuid;
   v_amount numeric;
   v_receipt text;
   v_url text;
@@ -91,12 +92,14 @@ BEGIN
     RAISE EXCEPTION 'Paystack transaction does not match the exact paid order.' USING ERRCODE='22023';
   END IF;
 
-  SELECT count(*), (array_agg(o.id ORDER BY o.id))[1]
-  INTO v_org_count, v_org
+  -- Store receipts belong to Velora as the seller, not to the purchasing customer.
+  -- The existing store-admin boundary identifies this seller workspace by its exact name.
+  SELECT count(*), (array_agg(o.id ORDER BY o.id))[1], (array_agg(o.owner_id ORDER BY o.id))[1]
+  INTO v_org_count, v_org, v_org_owner
   FROM public.organizations o
-  WHERE o.owner_id=v_order.user_id;
-  IF v_org_count <> 1 OR v_org is null THEN
-    RAISE EXCEPTION 'Verified payment does not resolve to exactly one workspace owner; explicit order-to-organization binding is required.' USING ERRCODE='22023';
+  WHERE o.name='VELORA INTELLIGENCE';
+  IF v_org_count <> 1 OR v_org is null OR v_org_owner is null THEN
+    RAISE EXCEPTION 'Paystack receipt seller workspace must resolve to exactly one VELORA INTELLIGENCE organization.' USING ERRCODE='22023';
   END IF;
 
   v_amount := p_amount_kobo::numeric / 100::numeric;
@@ -107,7 +110,7 @@ BEGIN
     evidence_notes,verified_at,verified_by,updated_at
   )
   VALUES(
-    v_org,v_order.user_id,v_order.id,'receipt','Velora Store order payment',
+    v_org,v_org_owner,v_order.id,'receipt','Velora Store order payment',
     v_amount,p_currency,'verified',p_paid_at::date,v_receipt,v_url,
     jsonb_build_object(
       'provider','Paystack',
