@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { extractApplicationMessage } from "../supabase/functions/velora-browser-application-package/core.mjs";
+import { extractApplicationMessage, resolveVerifiedSubmissionTarget } from "../supabase/functions/velora-browser-application-package/core.mjs";
 
 const endpoint = readFileSync(new URL("../supabase/functions/velora-browser-application-package/index.ts", import.meta.url), "utf8");
 
@@ -47,11 +47,29 @@ test("browser package uses the safe extractor instead of passing the whole inter
 });
 
 test("requires the persisted route-verification flag before exporting any browser package", () => {
-  assert.match(endpoint, /app\.submission_route_verified !== true/);
-  assert.match(endpoint, /An independently verified official application route is required/);
+  assert.match(endpoint, /resolveVerifiedSubmissionTarget\(app\.submission_route_verified, app\.verified_submission_url\)/);
+  assert.match(endpoint, /verified, credential-free HTTPS application route is required/);
 });
 
 test("never falls back from a missing verified route to the discovery URL", () => {
-  assert.match(endpoint, /new URL\(String\(app\.verified_submission_url\)\)/);
-  assert.doesNotMatch(endpoint, /verified_submission_url\s*\|\|\s*app\.source_url/);
+  assert.equal(endpoint.includes("app.verified_submission_url || app.source_url"), false);
+  assert.equal(endpoint.includes("app.verified_submission_url||app.source_url"), false);
+  assert.match(endpoint, /resolveVerifiedSubmissionTarget/);
+});
+
+
+test("verified application target requires the independent database flag and credential-free HTTPS", () => {
+  assert.equal(resolveVerifiedSubmissionTarget(false, "https://jobs.example/app"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, ""), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "not a URL"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "http://jobs.example/app"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "https://user:pass@jobs.example/app"), null);
+  assert.equal(resolveVerifiedSubmissionTarget(true, "https://jobs.example/app").hostname, "jobs.example");
+});
+
+test("package endpoint uses shared CORS policy and permits authenticated internal queue calls without Origin", () => {
+  assert.match(endpoint, /isAllowedVeloraOrigin\(origin\)/);
+  assert.match(endpoint, /if \(origin && !isAllowedVeloraOrigin\(origin\)\)/);
+  assert.match(endpoint, /veloraCorsHeaders\(origin, "POST, OPTIONS"\)/);
+  assert.doesNotMatch(endpoint, /Access-Control-Allow-Origin["']?\s*:\s*["']\*/);
 });

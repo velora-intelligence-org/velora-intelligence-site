@@ -10,7 +10,7 @@ Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors(origin)});
  if(req.method!=="POST")return reply({error:"POST required"},405,origin);
- if(origin&&!isAllowedVeloraOrigin(origin))return reply({error:"Origin not allowed"},403,origin);
+ if(!isAllowedVeloraOrigin(origin))return reply({error:"Origin not allowed"},403,origin);
  const auth=req.headers.get("Authorization")||"";
  if(!auth.startsWith("Bearer "))return reply({error:"Sign-in required"},401,origin);
  const url=env("SUPABASE_URL"),key=env("SUPABASE_ANON_KEY")||env("SUPABASE_PUBLISHABLE_KEY");

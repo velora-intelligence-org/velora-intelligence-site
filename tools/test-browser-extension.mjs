@@ -26,7 +26,10 @@ test("Application Engine requests an authenticated tailored application package"
   assert.match(packageEndpoint, /auth\.getUser\(\)/);
   assert.match(packageEndpoint, /app\.created_by !== authData\.user\.id/);
   assert.match(packageEndpoint, /app\.status !== "Ready for review"/);
-  assert.match(packageEndpoint, /target\.protocol !== "https:"/);
+  assert.match(packageEndpoint, /resolveVerifiedSubmissionTarget\(app\.submission_route_verified, app\.verified_submission_url\)/);
+  assert.equal(packageEndpoint.includes("app.verified_submission_url || app.source_url"), false);
+  assert.equal(packageEndpoint.includes("app.verified_submission_url||app.source_url"), false);
+
   assert.match(packageEndpoint, /cvBase64: toBase64\(pdf\)/);
   assert.match(packageEndpoint, /autoSubmitAllowed: false/);
 });
@@ -104,7 +107,8 @@ test("browser execution requires a verified official HTTPS route and a prepared 
   assert.match(queueMigration, /status='Ready for review'/);
   assert.match(queueEndpoint, /permissionIsExplicit/);
   assert.match(queueEndpoint, /adapterPassed/);
-  assert.match(consolePage, /Save and verify this official route/);
+  assert.match(consolePage, /Save candidate route \(not verified\)/);
+  assert.doesNotMatch(consolePage, /submission_route_verified:true/);
   assert.match(consolePage, /https:/);
 });
 test("application package includes private user-owned supporting documents", () => {
@@ -198,7 +202,8 @@ test("authenticated queue worker uses alarms, short-lived session sync, heartbea
   assert.match(background, /submission_unknown/);
   assert.match(bridge, /VELORA_QUEUE_SESSION/);
   assert.match(queueEndpoint, /register_worker/);
-  assert.match(queueEndpoint, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(queueEndpoint, /isAllowedVeloraOrigin\(origin\)/);
+  assert.match(queueEndpoint, /veloraCorsHeaders\(/);
   assert.match(queueEndpoint, /pause_requested/);
   assert.match(consolePage, /syncExtensionSession/);
 });
@@ -267,6 +272,14 @@ test("submission case source identity is creator-scoped to prevent cross-member 
   assert.match(read("tools/test-receipt-candidate-integrity.sql"), /real member B source-sync RPC overwrote member A case/);
 });
 
+test("both browser queue endpoints enforce the shared exact-origin CORS policy", () => {
+  for (const endpoint of [queueEndpoint, submissionQueue]) {
+    assert.match(endpoint, /isAllowedVeloraOrigin\(origin\)/);
+    assert.match(endpoint, /veloraCorsHeaders\(/);
+    assert.match(endpoint, /if\(!isAllowedVeloraOrigin\(origin\)\)/);
+  }
+});
+
 test("creator-scoped migration recreates every source-sync upsert against the new unique key", () => {
   const migration = read("supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql");
   const syncFunction = migration.slice(migration.indexOf("create or replace function public.velora_sync_submission_cases()"));
@@ -279,15 +292,21 @@ test("creator-scoped migration recreates every source-sync upsert against the ne
 });
 
 
-test("owner-facing browser console cannot self-certify a submission route", () => {
-  assert.match(consolePage, /submission_route_verified:false/);
-  assert.match(consolePage, /verified_submission_url:null/);
+test("owner-facing browser console stores only an unverified route candidate", () => {
+  assert.match(consolePage, /candidate_submission_url:parsed\.href/);
+  assert.match(consolePage, /Save candidate route \(not verified\)/);
   assert.doesNotMatch(consolePage, /submission_route_verified:true/);
+  assert.match(consolePage, /verified_submission_url:null/);
+  assert.match(consolePage, /submission_route_verified:false/);
+  assert.doesNotMatch(consolePage, /verified_submission_url:parsed\.href/);
   assert.match(consolePage, /route remains blocked/i);
 });
-test("submission hub cannot self-certify a submission route", () => {
-  assert.match(submissionHub, /submission_route_verified:false/);
-  assert.match(submissionHub, /verified_submission_url:null/);
+test("submission hub stores only an unverified route candidate", () => {
+  assert.match(submissionHub, /candidate_submission_url:u\.href/);
+  assert.match(submissionHub, /Save candidate route and prepare case/);
   assert.doesNotMatch(submissionHub, /submission_route_verified:true/);
+  assert.match(submissionHub, /verified_submission_url:null/);
+  assert.match(submissionHub, /submission_route_verified:false/);
+  assert.doesNotMatch(submissionHub, /verified_submission_url:u\.href/);
   assert.match(submissionHub, /route remains blocked/i);
 });
