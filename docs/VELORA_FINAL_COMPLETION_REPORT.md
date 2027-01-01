@@ -19,7 +19,7 @@ The current-main source validation run `53072546796`, GitHub Pages deployment ru
 - The atomic source-reservation fixture passed against disposable PostgreSQL 17, including its refresh-policy-change case for #161.
 - `node tools/validate-site.mjs`: passed, checking 430 source/document files and 133 HTML pages.
 - `node --test tools/test-*.mjs`: 104 passed, 0 failed, 0 skipped.
-- The targeted regression changes and this report have not yet been merged; they are under review in PR #286, branch `remaining-work-main-2027-01-01`, head `60b9c9cd3193112f9c67799931a911a9b52126a7`. They do not change production behavior.
+- The targeted regression changes and this report have not yet been merged; they are under review in PR #286, branch `remaining-work-main-2027-01-01`. The original regression commit is `60b9c9cd3193112f9c67799931a911a9b52126a7`. These changes do not alter production behavior.
 
 ## Production and deployment evidence
 
@@ -88,7 +88,7 @@ All 19 previously identified issues remain open in GitHub. Repository completion
 - Grants.gov official staging contract: run `53071234408`, failed because the shared adapter could not obtain a trustworthy response from official staging. Do not treat this as a successful provider verification.
 - PR #281 is approved but remains open with the failed provider staging check and Vercel quota failures.
 - PR #283 remains open at head `97fe3c5ba12d941338f9ee0df538b47e0ad7cde1`; review is required and both Vercel project checks failed from build-rate limit. It is not merged.
-- PR #286 contains this pass's enabled-only source-reset fixture and refreshed evidence documents; its current head is `60b9c9cd3193112f9c67799931a911a9b52126a7` on `remaining-work-main-2027-01-01`.
+- PR #286 contains this pass's enabled-only source-reset fixture and refreshed evidence documents on `remaining-work-main-2027-01-01`; the initial regression commit is `60b9c9cd3193112f9c67799931a911a9b52126a7`.
 - PRs #279 and #282 are merged to `main` after approval and successful source/database checks; their Vercel project checks also report build-rate limit.
 - No PR was merged, branch protection bypassed, or production release action performed in this completion pass.
 

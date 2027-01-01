@@ -31,7 +31,7 @@ This ledger is intentionally conservative. “Implemented on main” means sourc
 ## Cross-cutting test and release evidence
 
 - Current-main commit: `2a8a196f050d570c2845a12c1d1d15308c0ab566`.
-- Current completion branch/PR: `remaining-work-main-2027-01-01`, PR #286, head `60b9c9cd3193112f9c67799931a911a9b52126a7`.
+- Completion branch/PR: `remaining-work-main-2027-01-01`, PR #286; initial regression commit `60b9c9cd3193112f9c67799931a911a9b52126a7`.
 - Current-main source validation: run `53072546796`, success.
 - Current-main Pages deployment: run `53072546871`, success.
 - Current-main website health: run `53072583514`, success; 16 canonical Vercel routes returned HTTP 200. This does not identify the serving Vercel deployment SHA.
