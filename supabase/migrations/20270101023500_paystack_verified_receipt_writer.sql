@@ -163,3 +163,51 @@ GRANT EXECUTE ON FUNCTION public.velora_record_verified_paystack_receipt(
 COMMENT ON FUNCTION public.velora_record_verified_paystack_receipt(
   uuid,text,bigint,bigint,text,timestamptz,text,text,text,timestamptz
 ) IS 'Narrow Paystack receipt writer: exact order/reference/amount/currency and signed or server-verified provider evidence only.';
+
+-- Preserve the live owner/admin rule for ordinary revenue while allowing only
+-- the isolated NOLOGIN receipt-writer identity to verify exact Paystack receipts.
+CREATE OR REPLACE FUNCTION public.guard_global_revenue_verification()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path=''
+AS $function$
+BEGIN
+  IF TG_OP='UPDATE' AND OLD.entry_type='receipt' AND OLD.status='verified'
+     AND current_user<>'velora_paystack_receipt_writer' THEN
+    RAISE EXCEPTION 'Verified provider receipts are immutable outside the trusted Paystack receipt writer.';
+  END IF;
+
+  IF TG_OP='UPDATE' AND OLD.status='verified' AND OLD.entry_type<>'receipt'
+     AND NOT private.is_org_member(NEW.organization_id,ARRAY['owner','admin']) THEN
+    RAISE EXCEPTION 'Only workspace owners or admins can update verified revenue entries.';
+  END IF;
+
+  IF NEW.entry_type='receipt' AND NEW.status='verified' THEN
+    IF current_user<>'velora_paystack_receipt_writer' THEN
+      RAISE EXCEPTION 'Receipt verification must be performed by the trusted Paystack receipt writer.';
+    END IF;
+    NEW.verified_at:=COALESCE(NEW.verified_at,now());
+    NEW.verified_by:=NULL;
+  ELSIF NEW.status='verified' THEN
+    IF NOT private.is_org_member(NEW.organization_id,ARRAY['owner','admin']) THEN
+      RAISE EXCEPTION 'Only workspace owners or admins can verify revenue entries.';
+    END IF;
+    NEW.verified_at:=COALESCE(NEW.verified_at,now());
+    NEW.verified_by:=auth.uid();
+  ELSE
+    NEW.verified_at:=NULL;
+    NEW.verified_by:=NULL;
+  END IF;
+
+  NEW.updated_at:=now();
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS guard_global_revenue_verification ON public.global_revenue_ledger;
+CREATE TRIGGER guard_global_revenue_verification
+BEFORE INSERT OR UPDATE ON public.global_revenue_ledger
+FOR EACH ROW EXECUTE FUNCTION public.guard_global_revenue_verification();
+
+COMMENT ON FUNCTION public.guard_global_revenue_verification() IS
+  'Owner/admin verification for ordinary revenue; verified Paystack receipts require the isolated NOLOGIN receipt-writer identity.';
