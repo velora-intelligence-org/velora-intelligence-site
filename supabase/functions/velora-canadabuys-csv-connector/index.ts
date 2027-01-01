@@ -1,5 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
-import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords, isCanadaBuysClaimDue, evaluateCanadaBuysSourceRights, CANADABUYS_MIN_REFRESH_MINUTES } from "./csv-utils.ts";
+import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords, isCanadaBuysClaimDue, evaluateCanadaBuysSourceRights } from "./csv-utils.ts";
 
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
@@ -47,7 +47,7 @@ async function assertSourceRightsAndClaim(db:any) {
     .eq("organization_id",ORG_ID).eq("source_name",SOURCE_NAME).eq("source_url",CSV_URL).maybeSingle();
   if(intakeError||!intake)throw new Error("CanadaBuys source-intake authorization record is unavailable.");
   const {data:registry,error:registryError}=await db.from("sector_source_registry")
-    .select("id,organization_id,source_name,source_url,access_mode,rights_status,enabled,permitted_fields,refresh_interval_minutes,terms_url,rate_limit_policy,updated_at")
+    .select("id,organization_id,source_name,source_url,access_mode,rights_status,enabled,health_status,permitted_fields,refresh_interval_minutes,terms_url,rate_limit_policy,updated_at")
     .eq("organization_id",ORG_ID).eq("source_name",REGISTRY_NAME).eq("source_url",CSV_URL).maybeSingle();
   if(registryError||!registry)throw new Error("CanadaBuys source-registry authorization record is unavailable.");
   const rights=evaluateCanadaBuysSourceRights(intake,registry,CSV_URL);
