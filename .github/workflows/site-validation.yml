@@ -158,6 +158,39 @@ jobs:
           createdb -h localhost -U postgres submission_sync_membership_test
           psql -h localhost -U postgres -d submission_sync_membership_test -v ON_ERROR_STOP=1 -f tools/test-submission-sync-membership.sql
 
+  canadabuys-migration-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_DB: canadabuys_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d canadabuys_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply CanadaBuys migration and verify deadline preservation/status classification
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: canadabuys_test
+        run: psql -v ON_ERROR_STOP=1 -f tools/test-canadabuys-deadline-preservation.sql
+
   validate-source:
     runs-on: ubuntu-latest
     timeout-minutes: 10

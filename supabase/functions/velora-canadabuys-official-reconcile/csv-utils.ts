@@ -1,6 +1,6 @@
 export type CanadaBuysRecord = { referenceNumber:string; solicitationNumber:string; title:string; deadline:string; status:string; published:string; url:string|null };
 export type ExistingOpportunity = { id:string; source_record_id:string|null; source_reference_id?:string|null; title:string };
-export type ReconciliationMatch = { opportunity_id:string; matched_reference:string; title:string; deadline_at:string|null; is_open:boolean };
+export type ReconciliationMatch = { opportunity_id:string; matched_reference:string; title:string; deadline_at:string|null; is_open:boolean|null };
 
 export function parseCsv(input:string):string[][] {
   const rows:string[][]=[]; let row:string[]=[]; let cell=""; let quoted=false;
@@ -19,9 +19,9 @@ export function parseCanadaBuysCsv(csv:string):{headers:string[];records:CanadaB
     solicitation:findColumn(headers,[/^solicitationnumber/,/numero.?sollicitation/]),
     title:findColumn(headers,[/^title-titre-eng$/, /^title/, /^titre/]),
     deadline:findColumn(headers,[/^tenderclosingdate/,/date.?cloture/]),
-    status:findColumn(headers,[/^tenderstatus.*-eng$/, /^tenderstatus/, /appel.?offres.?statut/]),
+    status:findColumn(headers,[/^tenderstatus.*-eng$/, /^tenderstatus/,/appel.?offres.?statut/]),
     published:findColumn(headers,[/^publicationdate/,/date.?publication/]),
-    url:findColumn(headers,[/^noticeurl.*-eng$/, /^noticeurl/, /url.?avis/])
+    url:findColumn(headers,[/^noticeurl.*-eng$/, /^noticeurl/,/url.?avis/])
   };
   if(c.reference<0&&c.solicitation<0)throw new Error("CanadaBuys CSV is missing reference and solicitation number columns.");
   if(c.title<0||c.status<0)throw new Error("CanadaBuys CSV is missing title or tender-status columns.");
@@ -40,6 +40,15 @@ export function parseCanadaBuysDeadline(s:string):string|null{
   else candidate=candidate.replace(/([+-]\d{2})(\d{2})$/,"$1:$2");
   const ms=Date.parse(candidate);return Number.isFinite(ms)?new Date(ms).toISOString():null;
 }
+function classifyStatus(status:string,deadlineAt:string|null,nowMs:number):boolean|null{
+  const normalized=status.trim().toLowerCase().replace(/\s+/g," ");
+  if(/^(closed|close|cancelled|canceled|withdrawn|awarded|terminated|completed|expired|fermé|fermee|annulé|annule)$/i.test(normalized))return false;
+  if(!/^(open|ouvert)$/i.test(normalized))return null;
+  if(!deadlineAt)return null;
+  const deadlineMs=Date.parse(deadlineAt);
+  if(!Number.isFinite(deadlineMs))return null;
+  return deadlineMs>nowMs;
+}
 export function reconcileExistingRecords(existing:ExistingOpportunity[],records:CanadaBuysRecord[],nowMs:number){
   const byRef=new Map<string,CanadaBuysRecord[]>();
   for(const record of records)for(const ref of [record.referenceNumber,record.solicitationNumber]){
@@ -55,10 +64,9 @@ export function reconcileExistingRecords(existing:ExistingOpportunity[],records:
     const match=candidates.find(r=>normalizeTitle(r.title)===stored);
     if(!match){titleMismatches++;continue;}
     const deadlineAt=parseCanadaBuysDeadline(match.deadline);
-    const deadlineMs=deadlineAt?Date.parse(deadlineAt):Number.NaN;
-    const isOpen=/^(open|ouvert)$/i.test(match.status.trim())&&Number.isFinite(deadlineMs)&&deadlineMs>nowMs;
+    const isOpen=classifyStatus(match.status,deadlineAt,nowMs);
     const ref=keys.find(k=>normalizeReference(match.referenceNumber)===k||normalizeReference(match.solicitationNumber)===k)
-      || normalizeReference(match.referenceNumber||match.solicitationNumber);
+      ||normalizeReference(match.referenceNumber||match.solicitationNumber);
     matches.push({opportunity_id:item.id,matched_reference:ref,title:match.title,deadline_at:deadlineAt,is_open:isOpen});
   }
   return {matches,unmatched,titleMismatches};
