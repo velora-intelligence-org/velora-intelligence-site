@@ -82,3 +82,24 @@ This section supersedes earlier statements above where live API evidence differs
 - PR #286's new writer must not be considered a safe replacement for PR #220's verifier boundary while shared `service_role` can call it with caller-supplied verification claims. Reconcile both designs on a current-main branch and preserve the strongest independently testable controls.
 - PR #285 has been marked ready for review. Its exact head remains `8ad786364da9fcd3ada4634412bdff4fbaef75fd`; both source-validation and public-schema permission-boundary workflows passed on that head. `velora-security-reviewers` has now been requested. No merge was performed.
 - PR #284 was closed as a duplicate of #285 after confirming the same three changed files and equivalent dashboard implementation/test content. The close comment records the canonical PR.
+
+
+## Continuation update — 1 January 2027 (PR #286 exact-head validation)
+
+This update supersedes earlier PR #286 check-status statements above where the exact head has since advanced. It does not change production or release authorization.
+
+- Current main: 2a8a196f050d570c2845a12c1d1d15308c0ab566.
+- PR #286 remains open and based on that exact main SHA. Its validated head is 77338dc47967f09231eb8684502a3eb9dadbc66c on remaining-work-main-2027-01-01.
+- Exact-head source-validation workflow run 53104758831 completed successfully. All seven jobs passed: source validation, general PostgreSQL migration tests, Paystack receipt PG17, portal capture PG17, Shopify Vault runtime, Shopify OAuth E2E, and Shopify migration.
+- Exact-head public-schema permission-boundary run 53104758839 completed successfully.
+- The Paystack PG17 job initially exposed a fixture defect (seller name supplied without naming its column). The fixture was corrected and replay calls now use the exact persisted store_orders.paid_at; the exact-head PG17 writer/reader fixture passes.
+- The portal capture RPC now rejects non-array options and more than 30 options before aggregation. Its PG17 fixture covers both cases and passes. The former aggregate LIMIT 30 was ineffective and removed.
+- The Paystack writer now rejects a NULL verification mode explicitly; PostgreSQL three-valued logic otherwise allowed the validation IF to fall through. A PG17 regression case passes.
+- The webhook source on this branch parses the timestamp from the modern signed header and fails closed when it is missing. The old no-job action_required runs are superseded by the newer exact-head workflows above, which actually executed and passed.
+- Independent security review is still outstanding. velora-security-reviewers remains requested; the PR review collection is empty.
+- Critical Paystack production-compatibility issue remains: the current writer RPC is executable by shared service_role and accepts caller-supplied verification metadata. The recorded production guard_global_revenue_verification() depends on an owner/admin JWT identity via auth.uid(); this PR's writer role does not establish that identity, and its PG17 fixture does not recreate that production trigger. Therefore the fixture pass does not prove production compatibility or an unforgeable verifier boundary. Reconstruct and independently review the isolated NOLOGIN verifier/Vault/HMAC architecture from the stale PR #220 against current main; do not merge this writer migration or deploy it until resolved.
+- PR #284 is closed as a duplicate; #285 remains the canonical metrics PR. #282 is merged. #281 and #283 remain open on stale base e39941f37960fe0a7c2af52e47843f1b8cf85519 and must be safely reconstructed/rebased before acceptance.
+- Canonical Vercel project velora-intelligence-site remains linked to the canonical repository and domain. Latest READY production deployment is dpl_7Ci6nY9WDGuzqitF8GZoDRPq4fGT at SHA b57ae4abf0f287dba918da8f1273fef320277d45; current main is newer and is not confirmed deployed. Current Vercel project metadata shows a latest canceled deployment and GitHub project statuses previously reported build-rate-limit. No billing, project, domain, routing, or production changes were made.
+- No production migration, Edge Function deployment, worker activation, live payment, external email, application submission, paid upgrade, or other production action was performed.
+
+**Decision:** PR #286 has materially improved test evidence, but it is not merge-ready or production-ready because independent security review and Paystack writer/production-trigger compatibility remain unresolved. A passing disposable PG17 fixture is not production proof.

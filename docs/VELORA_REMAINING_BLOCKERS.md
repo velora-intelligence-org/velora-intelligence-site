@@ -51,3 +51,14 @@ Repository GitHub secret-scanning currently reports no open alerts. Code-scannin
 - Do not enable schedulers to drain queues or override deferred tasks.
 - Do not treat pending orders, references, URLs, provider acceptance, source provenance, or estimates as verified revenue, submission, delivery, or eligibility.
 - Do not apply production migrations or deploy Edge Functions until exact-head review, staging evidence, rollback planning, and release authorization are complete.
+
+
+## Refresh — 1 January 2027 (PR #286 exact-head checks)
+
+- PR #286 head 77338dc47967f09231eb8684502a3eb9dadbc66c, base current main 2a8a196f050d570c2845a12c1d1d15308c0ab566.
+- The prior no-job action_required runs are superseded. Exact-head source-validation run 53104758831 and public-schema permission run 53104758839 both completed successfully; all source workflow jobs passed, including Paystack and portal PostgreSQL 17 fixtures.
+- The portal capture option bound is now enforced in the RPC and covered by PG17 tests. Paystack fixture seed/replay timestamp defects and NULL verification-mode validation were fixed and covered by PG17 tests.
+- **Paystack remains a critical release blocker:** the current PR #286 writer RPC is executable by shared service_role and trusts caller-supplied verification metadata. The current production trigger expects owner/admin membership via auth.uid(); the PR's isolated writer role does not prove that path. The disposable fixture does not recreate the production trigger. Reconstruct the isolated verifier/HMAC/Vault architecture from PR #220 against current main, and require independent review. Do not deploy the writer migration as-is.
+- velora-security-reviewers is requested on #286 but has not submitted a review.
+- Canonical Vercel project/domain remain linked correctly. Latest READY production deployment is at b57ae4abf0f287dba918da8f1273fef320277d45; main is newer and not confirmed deployed. Recent Vercel status checks show build-rate-limit failures and the latest project deployment metadata is canceled. No paid upgrade or production configuration change was made.
+- PR #284 is closed as duplicate; #285 remains canonical. #282 merged. #281 and #283 remain stale-base open PRs requiring safe reconstruction.

@@ -108,3 +108,14 @@ Before go-live, an authorized owner/release operator must provide or arrange:
 7. Continued disabled state for outbound email, automated submissions, payments/transfer automation, and protected workflows until their specific safety gates pass and activation is separately authorized.
 
 See [`VELORA_REMAINING_BLOCKERS.md`](VELORA_REMAINING_BLOCKERS.md) for the actionable blocker register.
+
+
+## Exact-head continuation — 1 January 2027
+
+PR #286 head 77338dc47967f09231eb8684502a3eb9dadbc66c is based on current main 2a8a196f050d570c2845a12c1d1d15308c0ab566. Exact-head GitHub Actions source validation run 53104758831 and public-schema permission run 53104758839 both completed successfully. The source run's seven jobs all passed, including PostgreSQL 17 Paystack receipt, PostgreSQL 17 portal capture, Shopify Vault runtime, Shopify OAuth E2E, and Shopify migration tests. The portal PG17 test includes new over-limit and non-array option regressions. The Paystack PG17 fixture was repaired after a real test failure and now passes.
+
+These are repository CI results only. The Paystack fixture still does not reproduce the current production guard_global_revenue_verification() trigger or prove an unforgeable verifier principal. The shared-service-role-executable receipt RPC remains a critical security/compatibility blocker. Independent velora-security-reviewers review is requested but not submitted. PR #286 must not merge until the Paystack trust boundary is reconstructed and reviewed.
+
+Vercel's canonical project remains connected to the correct repository/domain, but the latest READY production deployment remains at b57ae4abf0f287dba918da8f1273fef320277d45, behind current main. The project reports a canceled latest deployment and recent build-rate-limit failures. Current main is not confirmed deployed. No production actions or paid changes were made.
+
+**Readiness decision remains NOT PRODUCTION READY.**
