@@ -1,5 +1,11 @@
 import { withSupabase } from "npm:@supabase/server@1";
 import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
+import { classifySectorOpportunityCurrentStatus, SECTOR_CURRENT_STATUS_METHOD, shouldRefreshSectorOpportunityStatus } from "../_shared/sector-current-status-evidence.ts";
+
+function toIsoTimestamp(value: unknown): string {
+  const parsed = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : "";
+}
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const MAX_BYTES = 262144;
@@ -109,6 +115,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   let sourceRunId: string | null = null;
   let sourceRunKey: string | null = null;
   let closureSignals: string[] = [];
+  let pageEvidenceText = "";
 
   const domains = approvedDomains(String(row.source_name || ""));
   if (!url || url.protocol !== "https:" || url.username || url.password) {
@@ -194,6 +201,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         const lowerTitle = storedTitle.toLocaleLowerCase();
         const normalizedTitle = normalizeText(storedTitle);
         const normalizedPage = normalizeText(text);
+        pageEvidenceText = normalizedPage;
         titleMatch = storedTitle.length >= 8 &&
           (lowerText.includes(lowerTitle) ||
            (normalizedTitle.length >= 12 && normalizedPage.includes(normalizedTitle)));
@@ -224,6 +232,26 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
 
   const prior = row.match_explanation && typeof row.match_explanation === "object" &&
     !Array.isArray(row.match_explanation) ? row.match_explanation : {};
+  const priorSourceVerification = prior.source_verification && typeof prior.source_verification === "object"
+    ? prior.source_verification : {};
+  const priorCurrentStatusMethod = String(priorSourceVerification.current_status_method || "");
+  const priorGenericStatusCheckedAt = toIsoTimestamp(priorSourceVerification.current_status_checked_at);
+  const rowCurrentStatusCheckedAt = toIsoTimestamp(row.current_status_checked_at);
+  const genericStatusStillOwns = priorCurrentStatusMethod === SECTOR_CURRENT_STATUS_METHOD &&
+    !!priorGenericStatusCheckedAt && !!rowCurrentStatusCheckedAt &&
+    priorGenericStatusCheckedAt === rowCurrentStatusCheckedAt;
+  const canUpdateCurrentStatus = row.current_status_verification === "unverified" ||
+    row.current_status_verification == null || genericStatusStillOwns;
+  const statusDecision = classifySectorOpportunityCurrentStatus({
+    titleMatch,
+    pageText: pageEvidenceText,
+    deadlineAt: row.deadline_at,
+    publishedAt: row.published_at,
+    nowMs: Date.parse(checkedAt)
+  });
+  const currentStatusMethod = canUpdateCurrentStatus && titleMatch
+    ? SECTOR_CURRENT_STATUS_METHOD
+    : genericStatusStillOwns ? SECTOR_CURRENT_STATUS_METHOD : null;
   const verification = {
     checked_at: checkedAt,
     method: "approved_source_domain_http_title_match",
@@ -234,6 +262,19 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     content_type: contentType || null,
     title_match: titleMatch,
     closure_signals: closureSignals,
+    current_status_method: currentStatusMethod,
+    current_status_checked_at: canUpdateCurrentStatus && titleMatch ? checkedAt : genericStatusStillOwns ? priorGenericStatusCheckedAt : null,
+    current_status_evidence: {
+      outcome: canUpdateCurrentStatus && titleMatch ? statusDecision.verification : "not_assessed",
+      classification: statusDecision.verification,
+      title_match: titleMatch,
+      method: currentStatusMethod,
+      open_signals: statusDecision.openSignals,
+      closure_signals: statusDecision.closureSignals,
+      has_future_deadline: statusDecision.hasFutureDeadline,
+      has_recent_publication: statusDecision.hasRecentPublication,
+      reason: statusDecision.reason
+    },
     detail,
     definition: VERIFICATION_DEFINITION
   };
@@ -242,11 +283,14 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     match_explanation: { ...prior, source_verification: verification },
     updated_at: checkedAt
   };
-  // Closure phrases plus an exact title match can mark not-open; reachability alone
-  // never establishes verified_open. Existing status decisions are preserved.
-  if (titleMatch && closureSignals.length > 0 &&
-      (row.current_status_verification === "unverified" || row.current_status_verification == null)) {
-    opportunityPatch.current_status_verification = "verified_not_open";
+  // Current status requires exact title identity plus explicit publisher evidence.
+  // A future deadline or recent publication is also required for positive open status.
+  // Existing source-specific API decisions are preserved; this page verifier only
+  // refreshes its own prior decisions or previously unverified rows.
+  if (canUpdateCurrentStatus && titleMatch) {
+    // The checked-at timestamp is also a retry backoff for inconclusive records;
+    // the preparation gate still requires the explicit verified_open status.
+    opportunityPatch.current_status_verification = statusDecision.verification;
     opportunityPatch.current_status_checked_at = checkedAt;
   }
   if (sourceRunId && sourceRunKey) {
@@ -259,12 +303,18 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
         detail: "The verifier lost ownership of its source-run record; no opportunity update was attempted." };
     }
   }
-  const { data: updatedOpportunity, error } = await row.db.from("sector_opportunities").update(opportunityPatch)
+  let updateQuery = row.db.from("sector_opportunities").update(opportunityPatch)
     .eq("id", row.id).eq("organization_id", ORG_ID)
-    // Recheck both previously unverified and previously verified rows, but do not
-    // overwrite a concurrent verifier/importer decision made after this row was read.
-    .eq("source_verified", Boolean(row.source_verified))
-    .select("id").maybeSingle();
+    .eq("source_verified", Boolean(row.source_verified));
+  // Compare-and-set both current-status fields as well as source_verified. A
+  // concurrent Grants.gov/CanadaBuys verifier must win rather than be overwritten.
+  updateQuery = row.current_status_verification == null
+    ? updateQuery.is("current_status_verification", null)
+    : updateQuery.eq("current_status_verification", row.current_status_verification);
+  updateQuery = row.current_status_checked_at == null
+    ? updateQuery.is("current_status_checked_at", null)
+    : updateQuery.eq("current_status_checked_at", row.current_status_checked_at);
+  const { data: updatedOpportunity, error } = await updateQuery.select("id").maybeSingle();
   // A compare-and-set that matches no row means another process changed the
   // verification state. Treat it as a skipped stale write, not a successful check.
   let runUpdateError: unknown = null;
@@ -276,7 +326,7 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
       p_rejected_count: 0, p_error_count: error || httpStatus === null ? 1 : 0,
       p_error_summary: error?.message || (httpStatus === null ? detail.slice(0, 1000) : null),
       p_next_retry_at: null,
-      p_result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals }
+      p_result_summary: { opportunity_id: row.id, source_url: String(row.source_url || ""), outcome, http_status: httpStatus, title_match: titleMatch, closure_signals: closureSignals, current_status_classification: statusDecision.verification, current_status_updated: canUpdateCurrentStatus && titleMatch }
     });
     runUpdateError = runError || (finalized !== true ? new Error("Source verifier lost lease ownership before finalization.") : null);
   }
@@ -289,6 +339,9 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
     http_status: httpStatus,
     title_match: titleMatch,
     source_verified: !error && Boolean(updatedOpportunity) && verified,
+    current_status_classification: statusDecision.verification,
+    current_status_verification: canUpdateCurrentStatus && statusDecision.verification !== "unverified" ? statusDecision.verification : row.current_status_verification,
+    current_status_updated: !error && Boolean(updatedOpportunity) && canUpdateCurrentStatus && titleMatch,
     detail: error?.message || (!updatedOpportunity ? "Another process changed this record's source verification state; this stale result was not applied." : runUpdateError instanceof Error ? runUpdateError.message : detail)
   };
 }
@@ -303,12 +356,13 @@ export default {
 
     const now = Date.now();
     const pending: any[] = [];
-    const selectedSourceNames = new Set<string>();
+    const selectedSourceCounts = new Map<string, number>();
+    const perSourceRunLimit = 2;
     let offset = 0;
     const pageSize = 250;
     while (pending.length < limit) {
       const { data: page, error: queryError } = await db.from("sector_opportunities")
-        .select("id,title,source_url,source_name,source_verified,match_explanation,deadline_at,status,current_status_verification,current_status_checked_at")
+        .select("id,title,source_url,source_name,source_verified,match_explanation,deadline_at,published_at,status,current_status_verification,current_status_checked_at")
         .eq("organization_id", ORG_ID)
         .in("source_verified", [false, true])
         .in("status", ["new","screening","qualified","pursuing","proposal_draft","awaiting_human_action"])
@@ -320,15 +374,22 @@ export default {
       if (queryError) return Response.json({ error: queryError.message }, { status: 500 });
       if (!page?.length) break;
       for (const row of page) {
-        const deadline = row.deadline_at ? Date.parse(String(row.deadline_at)) : Number.NaN;
-        if (Number.isFinite(deadline) && deadline < now) continue;
-        const checkedAt = row.match_explanation?.source_verification?.checked_at;
+        const sourceVerification = row.match_explanation?.source_verification;
+        const checkedAt = sourceVerification?.checked_at;
         const parsed = checkedAt ? Date.parse(String(checkedAt)) : Number.NaN;
-        const stale = !Number.isFinite(parsed) || now - parsed > 30 * 24 * 60 * 60 * 1000;
+        const shouldRefresh = shouldRefreshSectorOpportunityStatus({
+          sourceCheckedAt: Number.isFinite(parsed) ? new Date(parsed).toISOString() : null,
+          currentStatus: row.current_status_verification,
+          currentStatusCheckedAt: row.current_status_checked_at,
+          currentStatusMethod: sourceVerification?.current_status_method === SECTOR_CURRENT_STATUS_METHOD &&
+            toIsoTimestamp(sourceVerification?.current_status_checked_at) === toIsoTimestamp(row.current_status_checked_at)
+            ? sourceVerification.current_status_method : null
+        }, now);
         const sourceKey = String(row.source_name || "").trim().toLowerCase();
-        if (stale && sourceKey && !selectedSourceNames.has(sourceKey)) {
+        const selectedForSource = selectedSourceCounts.get(sourceKey) || 0;
+        if (shouldRefresh && sourceKey && selectedForSource < perSourceRunLimit) {
           pending.push(row);
-          selectedSourceNames.add(sourceKey);
+          selectedSourceCounts.set(sourceKey, selectedForSource + 1);
           if (pending.length >= limit) break;
         }
       }
@@ -338,6 +399,9 @@ export default {
 
     let cursor = 0;
     let sourceVerified = 0;
+    let currentStatusVerifiedOpen = 0;
+    let currentStatusVerifiedNotOpen = 0;
+    let currentStatusUpdated = 0;
     let updateErrors = 0;
     const results: Record<string, unknown>[] = [];
     const concurrency = 1;
@@ -346,6 +410,11 @@ export default {
         const row = pending[cursor++];
         const result = await inspect({ ...row, db });
         if (result.source_verified === true) sourceVerified++;
+        if (result.current_status_updated === true) {
+          currentStatusUpdated++;
+          if (result.current_status_verification === "verified_open") currentStatusVerifiedOpen++;
+          if (result.current_status_verification === "verified_not_open") currentStatusVerifiedNotOpen++;
+        }
         if (result.outcome === "database_update_failed" || result.outcome === "source_run_persistence_failed") updateErrors++;
         results.push(result);
       }
@@ -366,11 +435,14 @@ export default {
       verifier: "Velora sector opportunity source verifier",
       checked: results.length,
       source_verified: sourceVerified,
+      current_status_updated: currentStatusUpdated,
+      current_status_verified_open: currentStatusVerifiedOpen,
+      current_status_verified_not_open: currentStatusVerifiedNotOpen,
       update_errors: updateErrors,
       remaining_unverified: countError ? null : remainingCount,
       deferred_aggregate_feed_records: deferredAggregateError ? null : deferredAggregateCount,
       results,
-      note: "Aggregate export/list URLs remain in discovery but are deferred from per-listing title verification because they do not identify one record. Individual notice pages continue through the verifier. Source verification confirms only that an approved publisher URL is reachable and its bounded content matches the stored title; it does not confirm open status, deadline, eligibility or commercial legitimacy."
+      note: "Aggregate export/list URLs remain in discovery but are deferred from per-listing title verification because they do not identify one record. source_verified still means only approved publisher reachability plus exact stored-title match. current_status_verified_open requires an exact title, an explicit publisher open signal, and a future deadline or recent publication date; closure signals take precedence. Reachability alone never marks an opportunity open. This does not confirm eligibility or commercial legitimacy."
     }, { status: updateErrors ? 500 : 200 });
   })
 };
