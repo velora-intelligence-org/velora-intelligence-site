@@ -21,7 +21,7 @@ const importers = [
   ["Grants.gov detail enrichment", "supabase/functions/velora-grantsgov-detail-enrichment/index.ts", "const { data: pending, error: pendingError }"],
   ["Sector opportunity source verifier", "supabase/functions/velora-sector-opportunity-source-verifier/index.ts", "const response = await fetch(url.toString()"],
   ["KADPPA OC4IDS importer", "supabase/functions/velora-kadppa-open-data-import/index.ts", "const response=await fetch(endpoint"],
-  ["Scheduled World Bank discovery", "supabase/functions/velora-scheduled-worldbank-discovery/index.ts", "const probeResponse=await fetch(API_BASE"],
+  ["Scheduled World Bank discovery", "supabase/functions/velora-scheduled-worldbank-discovery/index.ts", "const response=await fetch(API_BASE+"],
   ["TED procurement importer", "supabase/functions/velora-ted-procurement-import/index.ts", "const response=await fetch(API"],
   ["World Bank procurement importer", "supabase/functions/velora-worldbank-procurement-import/index.ts", "const response=await fetch(API"],
   ["USTDA public feed importer", "supabase/functions/velora-public-feed-import/index.ts", "const response = await fetch(FEED_URL"],
