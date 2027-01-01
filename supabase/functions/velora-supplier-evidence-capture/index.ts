@@ -1,13 +1,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
 const PROJECT_URL = "https://gecptrxvdjwdtlktmmry.supabase.co";
 const PUBLIC_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? (() => {
   try { const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return keys.default ?? ""; } catch { return ""; }
 })();
-const ORIGIN = "https://odorhenry002.github.io";
-const cors = { "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const EVIDENCE_TYPES = new Set(["public_directory", "official_registry", "public_award_notice", "manufacturer_page", "public_tender", "user_supplied_public_source"]);
 const SECTORS = new Set(["real_estate","aviation","energy","construction","technology","finance","agriculture","healthcare","transport","maritime","manufacturing","mining","telecoms","education","professional_services","hospitality","public_sector"]);
 const clean = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -34,9 +32,13 @@ function scoreCandidate(candidate: any, request: any) {
 }
 
 Deno.serve(async (req) => {
+  const origin = req.headers.get("origin") || "";
+  const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  if (!isAllowedVeloraOrigin(origin)) return json({ error: "Origin not allowed" }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST required." }, 405);
-  if (req.headers.get("origin") !== ORIGIN) return json({ error: "Origin not allowed." }, 403);
+  
   if (!PUBLIC_KEY || !SERVICE_KEY) return json({ error: "Server-side Supabase credentials are not configured." }, 503);
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return json({ error: "A signed-in Velora session is required." }, 401);
@@ -81,7 +83,7 @@ Deno.serve(async (req) => {
       }
       const candidate = { supplier_name: supplierName, evidence_excerpt: excerpt, product_categories: categories, country };
       const scored = scoreCandidate(candidate, sourcingRequest);
-      scored.explanation.sector = sector;
+      (scored.explanation as Record<string, unknown>).sector = sector;
       const normalizedUrl = sourceUrl.toLowerCase().replace(/\/$/, "");
       const duplicateKey = await digest([supplierName.toLowerCase(), normalizedUrl].join("|"));
       const row = {

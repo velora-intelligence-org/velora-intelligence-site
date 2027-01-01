@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API = "https://api.ted.europa.eu/v3/notices/search";
@@ -82,11 +83,19 @@ export default {
     const now = new Date().toISOString();
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
+    let notices: Record<string, unknown>[] = [];
+    const rows: Record<string, unknown>[] = [];
+    let fetchedCount = 0;
+    let candidateCount = 0;
+    let insertedCount = 0;
+    let rejectedCount = 0;
 
     try {
+      const registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, SOURCE_URL, ["title", "description", "source_url", "deadline", "buyer", "estimated_value", "classification"]);
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
-        organization_id: ORG_ID, source_name: SOURCE, importer_key: "ted",
+        organization_id: ORG_ID, source_registry_id: registryId, source_name: SOURCE, importer_key: "ted",
         trigger_type: "scheduled", status: "running", idempotency_key: runKey,
+        lease_token: runKey, heartbeat_at: now,
         attempt_number: 1, started_at: now, created_by: null
       }).select("id").single();
       if (runError) throw runError;
@@ -101,19 +110,16 @@ export default {
       if (!response.ok) throw new Error("TED API HTTP " + response.status + ": " + raw.slice(0, 500));
       const payload = JSON.parse(raw);
       if (payload.timedOut) throw new Error("TED query timed out.");
-      const notices: Record<string, unknown>[] = Array.isArray(payload.notices) ? payload.notices : [];
+      const { data: fetchHeartbeatOk, error: fetchHeartbeatError } = await db.rpc("velora_heartbeat_source_run", {
+        p_run_id: runId,
+        p_lease_token: runKey
+      });
+      if (fetchHeartbeatError) throw fetchHeartbeatError;
+      if (fetchHeartbeatOk !== true) throw new Error("TED importer lost ownership after fetching notices.");
 
-      const { error: registryError } = await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID, created_by: null, sector: "public_sector",
-        source_name: SOURCE, source_type: "official_api", source_url: SOURCE_URL,
-        access_mode: "public_no_key", terms_url: TERMS_URL, enabled: true,
-        health_status: "healthy", last_checked_at: now, last_success_at: now,
-        last_error: null,
-        notes: "System-initiated scheduled import via TED Search API. Maximum 100 notices per run; eligibility is unassessed and source records are not independently verified."
-      }, { onConflict: "organization_id,source_name,source_url" });
-      if (registryError) throw registryError;
+      notices = Array.isArray(payload.notices) ? payload.notices : [];
+      fetchedCount = notices.length;
 
-      const rows = [];
       for (const notice of notices) {
         const publication = asText(notice["publication-number"]).trim();
         if (!publication) continue;
@@ -157,25 +163,40 @@ export default {
           next_action: "Review the original notice, Nigerian bidder eligibility, place of performance, consortium options, registration requirements and deadline."
         });
       }
+      candidateCount = rows.length;
+      rejectedCount = Math.max(0, fetchedCount - candidateCount);
 
       let inserted = 0;
       for (let offset = 0; offset < rows.length; offset += 50) {
+        const { data: heartbeatOk, error: heartbeatError } = await db.rpc("velora_heartbeat_source_run", {
+          p_run_id: runId,
+          p_lease_token: runKey
+        });
+        if (heartbeatError) throw heartbeatError;
+        if (heartbeatOk !== true) throw new Error("TED importer lost ownership before writing an opportunity batch.");
         const { data, error } = await db.from("sector_opportunities")
           .upsert(rows.slice(offset, offset + 50), { onConflict: "organization_id,duplicate_key", ignoreDuplicates: true })
           .select("id");
         if (error) throw error;
         inserted += data?.length ?? 0;
+        insertedCount = inserted;
       }
-      if (runId) {
-        const { error: ledgerError } = await db.from("sector_source_runs").update({
-          status: "succeeded", fetched_count: notices.length, candidate_count: rows.length,
-          inserted_count: inserted, duplicate_count: Math.max(0, rows.length - inserted),
-          rejected_count: Math.max(0, notices.length - rows.length),
-          completed_at: new Date().toISOString(),
-          result_summary: { query, days, limit, total_matching_notices: payload.totalNoticeCount ?? null }
-        }).eq("id", runId);
-        if (ledgerError) throw ledgerError;
-      }
+      const { data: finalized, error: ledgerError } = await db.rpc("velora_finalize_source_run", {
+        p_run_id: runId,
+        p_lease_token: runKey,
+        p_status: "succeeded",
+        p_fetched_count: notices.length,
+        p_candidate_count: rows.length,
+        p_inserted_count: inserted,
+        p_duplicate_count: Math.max(0, rows.length - inserted),
+        p_rejected_count: Math.max(0, notices.length - rows.length),
+        p_error_count: 0,
+        p_error_summary: null,
+        p_next_retry_at: null,
+        p_result_summary: { query, days, limit, total_matching_notices: payload.totalNoticeCount ?? null }
+      });
+      if (ledgerError) throw ledgerError;
+      if (finalized !== true) throw new Error("TED importer lost ownership before finalization.");
       return Response.json({
         ok: true, importer: "TED", organization_id: ORG_ID, run_id: runId,
         notices_returned: notices.length, valid_records: rows.length,
@@ -185,20 +206,34 @@ export default {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Scheduled TED import failed.";
+      let finalizationError: string | null = null;
       if (runId) {
-        await db.from("sector_source_runs").update({
-          status: "failed", error_count: 1, error_summary: message.slice(0, 1000),
-          completed_at: new Date().toISOString(),
-          next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
-        }).eq("id", runId);
+        const { data: finalized, error: finalizeError } = await db.rpc("velora_finalize_source_run", {
+          p_run_id: runId,
+          p_lease_token: runKey,
+          p_status: "failed",
+          p_fetched_count: fetchedCount,
+          p_candidate_count: candidateCount,
+          p_inserted_count: insertedCount,
+          p_duplicate_count: Math.max(0, candidateCount - insertedCount),
+          p_rejected_count: rejectedCount,
+          p_error_count: 1,
+          p_error_summary: message.slice(0, 1000),
+          p_next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          p_result_summary: {
+            partial: true,
+            fetched_count: fetchedCount,
+            candidate_count: candidateCount,
+            inserted_count: insertedCount,
+            rejected_count: rejectedCount
+          }
+        });
+        if (finalizeError) finalizationError = finalizeError.message;
+        else if (finalized !== true) finalizationError = "Source-run failure finalization did not confirm lease ownership.";
+        if (finalizationError) console.error("TED source-run failure finalization failed:", finalizationError);
       }
-      await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID, created_by: null, sector: "public_sector",
-        source_name: SOURCE, source_type: "official_api", source_url: SOURCE_URL,
-        access_mode: "public_no_key", terms_url: TERMS_URL, enabled: false,
-        health_status: "degraded", last_checked_at: now, last_error: message.slice(0, 1000)
-      }, { onConflict: "organization_id,source_name,source_url" });
-      return Response.json({ ok: false, importer: "TED", error: message, checked_at: now }, { status: 502 });
+
+      return Response.json({ ok: false, importer: "TED", error: message, finalization_error: finalizationError, checked_at: now }, { status: 502 });
     }
   })
 };

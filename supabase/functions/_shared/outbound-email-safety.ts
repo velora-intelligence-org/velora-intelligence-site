@@ -108,9 +108,17 @@ async function claimEmailAction(
   return { ok: true };
 }
 
-/** Atomically claim an approved manual email action. */
-export function claimApprovedEmailAction(db: any, actionId: string) {
-  return claimEmailAction(db, actionId, "approved", true);
+/** Atomically verify the owner digest/audit event and claim an approved manual email action. */
+export async function claimApprovedEmailAction(
+  db: any,
+  actionId: string
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const { data, error } = await db.rpc("velora_claim_approved_email_action", {
+    p_action_id: actionId
+  });
+  if (error) return { ok: false, reason: "approval_digest_claim_failed" };
+  if (data !== true) return { ok: false, reason: "approval_digest_missing_mismatch_or_action_already_claimed" };
+  return { ok: true };
 }
 
 /** Atomically claim a queued automatic email action before provider work. */

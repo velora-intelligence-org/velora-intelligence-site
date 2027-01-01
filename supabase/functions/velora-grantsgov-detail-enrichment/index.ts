@@ -1,8 +1,27 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE = "Grants.gov Applicant Search API";
+const DETAIL_SOURCE = "Grants.gov Opportunity Detail API";
 const DETAIL_API = "https://api.grants.gov/v1/api/fetchOpportunity";
+const DETAIL_REQUIRED_FIELDS = [
+  "opportunityNumber", "opportunityTitle", "owningAgencyCode", "alns",
+  "synopsis.applicantTypes", "synopsis.applicantEligibilityDesc",
+  "synopsis.additionalInformationOnEligibility", "synopsis.fundingInstruments",
+  "synopsis.fundingActivityCategories", "synopsis.awardFloor", "synopsis.awardCeiling",
+  "synopsis.estimatedFunding", "synopsis.estimatedTotalProgramFunding", "synopsis.responseDate",
+  "synopsis.estApplicationResponseDate", "synopsis.estimatedSynopsisCloseDate",
+  "synopsis.synopsisDesc", "synopsis.description", "synopsis.estimatedSynopsisCloseDateExplanation",
+  "synopsis.agencyName",
+  "forecast.applicantTypes", "forecast.applicantEligibilityDesc",
+  "forecast.additionalInformationOnEligibility", "forecast.fundingInstruments",
+  "forecast.fundingActivityCategories", "forecast.awardFloor", "forecast.awardCeiling",
+  "forecast.estimatedFunding", "forecast.estimatedTotalProgramFunding", "forecast.responseDate",
+  "forecast.estApplicationResponseDate", "forecast.estimatedSynopsisCloseDate",
+  "forecast.synopsisDesc", "forecast.description", "forecast.estimatedSynopsisCloseDateExplanation",
+  "forecast.agencyName"
+] as const;
 const DETAIL_MARKER = "GRANTSGOV_DETAIL_CAPTURED";
 
 function txt(v: unknown): string {
@@ -59,22 +78,34 @@ export default {
     const started = new Date().toISOString();
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
+    let leaseLost = false;
+    let fatalWorkerError: unknown = null;
+    let total = 0;
+    let enriched = 0;
+    let errors = 0;
+    const errorSamples: string[] = [];
+    const assertLease = async () => {
+      if (fatalWorkerError) throw fatalWorkerError;
+      if (leaseLost || !runId) throw new Error("Grants.gov detail importer no longer owns its source run.");
+      const { data, error } = await db.rpc("velora_heartbeat_source_run", { p_run_id: runId, p_lease_token: runKey });
+      if (error || data !== true) {
+        leaseLost = true;
+        throw new Error("Grants.gov detail importer lost ownership of its source run.");
+      }
+    };
     try {
-      const { data: registry, error: registryError } = await db.from("sector_source_registry")
-        .select("id")
-        .eq("organization_id", ORG_ID)
-        .eq("source_name", SOURCE)
-        .maybeSingle();
-      if (registryError) throw registryError;
+      const registryId = await assertScheduledSourceAllowed(db, ORG_ID, DETAIL_SOURCE, DETAIL_API, [...DETAIL_REQUIRED_FIELDS]);
 
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
         organization_id: ORG_ID,
-        source_registry_id: registry?.id ?? null,
-        source_name: SOURCE,
+        source_registry_id: registryId,
+        source_name: DETAIL_SOURCE,
         importer_key: "grantsgov-details",
         trigger_type: "scheduled",
         status: "running",
         idempotency_key: runKey,
+        lease_token: runKey,
+        heartbeat_at: started,
         attempt_number: 1,
         started_at: started,
         created_by: null
@@ -92,20 +123,20 @@ export default {
         .order("created_at", { ascending: true })
         .limit(50);
       if (pendingError) throw pendingError;
-
-      let enriched = 0;
-      let errors = 0;
-      const errorSamples: string[] = [];
+      await assertLease();
+      total = pending?.length ?? 0;
       let cursor = 0;
       const concurrency = 4;
       const workers = Array.from({ length: concurrency }, async () => {
-        while (cursor < (pending?.length ?? 0)) {
+        while (!fatalWorkerError && cursor < (pending?.length ?? 0)) {
           const index = cursor++;
           const row = pending![index];
           try {
+            await assertLease();
             const id = txt(row.source_record_id);
-            if (!/^\d+$/.test(id)) throw new Error("Invalid Grants.gov opportunity ID");
+            if (!/^\\d+$/.test(id)) throw new Error("Invalid Grants.gov opportunity ID");
             const detail = await fetchDetail(id);
+            await assertLease();
             const synopsis = (detail.synopsis && typeof detail.synopsis === "object" ? detail.synopsis : {}) as Record<string, unknown>;
             const forecast = (detail.forecast && typeof detail.forecast === "object" ? detail.forecast : {}) as Record<string, unknown>;
             const isForecast = Object.keys(synopsis).length === 0 && Object.keys(forecast).length > 0;
@@ -144,12 +175,12 @@ export default {
               "Record type: " + (isForecast ? "forecast" : "posted synopsis"),
               synopsisText ? "Official synopsis: " + synopsisText : "",
               "Eligibility is source evidence only; foreign applicant eligibility and current status have not been independently verified."
-            ].filter(Boolean).join("\n").slice(0, 12000);
+            ].filter(Boolean).join("\\n").slice(0, 12000);
             const oldDescription = clean(row.description, 5000);
             const update: Record<string, unknown> = {
-              description: (oldDescription + "\n\n" + detailLines).slice(0, 16000),
+              description: (oldDescription + "\\n\\n" + detailLines).slice(0, 16000),
               eligibility_summary: (applicantEvidence || "Grants.gov detail endpoint returned no applicant eligibility text.") + " Foreign applicant eligibility and all conditions remain unverified; inspect the official notice.",
-              evidence_excerpt: (clean(row.evidence_excerpt, 3000) + "\n\n" + detailLines).slice(0, 15000),
+              evidence_excerpt: (clean(row.evidence_excerpt, 3000) + "\\n\\n" + detailLines).slice(0, 15000),
               evidence_captured_at: new Date().toISOString(),
               source_verified: false,
               eligibility_status: "unassessed",
@@ -162,22 +193,35 @@ export default {
               else if (ceiling !== null) update.estimated_value = ceiling;
               else update.estimated_value = estimatedFunding;
             }
+            await assertLease();
             const { error: updateError } = await db.from("sector_opportunities").update(update).eq("id", row.id).eq("source_verified", false);
             if (updateError) throw updateError;
             enriched++;
           } catch (e) {
+            if (leaseLost || fatalWorkerError) throw e;
             errors++;
             const message = errorText(e).slice(0, 300);
             if (errorSamples.length < 5) errorSamples.push(txt(row.source_record_id) + ": " + message);
             const priorEvidence = clean(row.evidence_excerpt, 3000);
-            await db.from("sector_opportunities").update({
-              evidence_excerpt: (priorEvidence + "\\nGRANTSGOV_DETAIL_ATTEMPTED_ERROR: " + message).slice(0, 5000),
+            await assertLease();
+            const { error: markerError } = await db.from("sector_opportunities").update({
+              evidence_excerpt: (priorEvidence + "\\\\nGRANTSGOV_DETAIL_ATTEMPTED_ERROR: " + message).slice(0, 5000),
               evidence_captured_at: new Date().toISOString()
             }).eq("id", row.id).eq("source_verified", false);
+            if (markerError) {
+              fatalWorkerError = markerError;
+              throw markerError;
+            }
           }
         }
       });
-      await Promise.all(workers);
+      const workerResults = await Promise.allSettled(workers);
+      const rejectedWorker = workerResults.find((result) => result.status === "rejected");
+      if (rejectedWorker?.status === "rejected") {
+        fatalWorkerError = fatalWorkerError ?? rejectedWorker.reason;
+        throw fatalWorkerError;
+      }
+      await assertLease();
 
       const { count: remainingCount, error: remainingError } = await db.from("sector_opportunities")
         .select("id", { count: "exact", head: true })
@@ -186,32 +230,29 @@ export default {
         .not("source_record_id", "is", null)
         .not("evidence_excerpt", "ilike", "%" + DETAIL_MARKER + "%");
       if (remainingError) throw remainingError;
+      await assertLease();
       const completed = new Date().toISOString();
-      const total = pending?.length ?? 0;
       const status = errors === 0 ? "succeeded" : enriched > 0 ? "partial" : "failed";
-      const { error: ledgerError } = await db.from("sector_source_runs").update({
-        status,
-        fetched_count: total,
-        candidate_count: total,
-        inserted_count: 0,
-        duplicate_count: 0,
-        rejected_count: 0,
-        error_count: errors,
-        error_summary: errorSamples.join(" | ").slice(0, 1500) || null,
-        completed_at: completed,
-        result_summary: {
-          endpoint: "fetchOpportunity",
-          attempted: total,
-          enriched,
-          errors,
-          remaining_unenriched_count: remainingCount ?? null,
-          concurrency,
-          max_per_run: 50,
-          source_verified: false,
-          eligibility_verified: false
+      const { data: finalized, error: ledgerError } = await db.rpc("velora_finalize_source_run", {
+        p_run_id: runId,
+        p_lease_token: runKey,
+        p_status: status,
+        p_fetched_count: total,
+        p_candidate_count: total,
+        p_inserted_count: 0,
+        p_duplicate_count: 0,
+        p_rejected_count: 0,
+        p_error_count: errors,
+        p_error_summary: errorSamples.join(" | ").slice(0, 1500) || null,
+        p_next_retry_at: null,
+        p_result_summary: {
+          endpoint: "fetchOpportunity", attempted: total, enriched, errors,
+          remaining_unenriched_count: remainingCount ?? null, concurrency, max_per_run: 50,
+          source_verified: false, eligibility_verified: false
         }
-      }).eq("id", runId);
+      });
       if (ledgerError) throw ledgerError;
+      if (finalized !== true) throw new Error("Grants.gov detail importer lost ownership before finalization.");
 
       return Response.json({
         ok: errors === 0,
@@ -225,13 +266,20 @@ export default {
       }, { status: errors > 0 && enriched === 0 ? 502 : 200 });
     } catch (e) {
       const message = errorText(e);
-      if (runId) await db.from("sector_source_runs").update({
-        status: "failed",
-        error_count: 1,
-        error_summary: message.slice(0, 1000),
-        completed_at: new Date().toISOString()
-      }).eq("id", runId);
-      return Response.json({ ok: false, error: message }, { status: 502 });
+      let finalizationError: string | null = null;
+      if (runId) {
+        const { data: finalized, error: finalizeError } = await db.rpc("velora_finalize_source_run", {
+          p_run_id: runId, p_lease_token: runKey, p_status: "failed",
+          p_fetched_count: total, p_candidate_count: total, p_inserted_count: 0,
+          p_duplicate_count: 0, p_rejected_count: 0, p_error_count: Math.max(1, errors),
+          p_error_summary: message.slice(0, 1000), p_next_retry_at: null,
+          p_result_summary: { partial: true, attempted: total, enriched, errors }
+        });
+        if (finalizeError) finalizationError = finalizeError.message;
+        else if (finalized !== true) finalizationError = "Source-run failure finalization did not confirm lease ownership.";
+        if (finalizationError) console.error("Grants.gov detail source-run finalization failed:", finalizationError);
+      }
+      return Response.json({ ok: false, error: message, finalization_error: finalizationError }, { status: 502 });
     }
   })
 };

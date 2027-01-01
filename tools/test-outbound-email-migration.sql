@@ -198,8 +198,27 @@ insert into public.velora_action_requests(
  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','email','Fixture action','{}','send_uncertain','normal',true
 );
 
+-- Minimal production-shaped inbound event table for the durable processing migration.
+create table public.velora_email_events (
+ id uuid primary key default gen_random_uuid(),
+ organization_id uuid not null references public.organizations(id),
+ action_request_id uuid not null references public.velora_action_requests(id),
+ kind text not null,
+ gmail_message_id text not null unique,
+ thread_id text,
+ from_address text,
+ snippet text,
+ detected_at timestamptz not null default now(),
+ classification text,
+ subject text,
+ received_at timestamptz
+);
+create index velora_email_events_action_idx on public.velora_email_events(action_request_id,detected_at);
+grant select,insert,update,delete on public.velora_email_events to service_role;
+
 -- Apply migration after seeding legacy rows, mirroring an existing production database.
 \i supabase/migrations/20261224235000_velora_email_suppressions.sql
+\i supabase/migrations/20261226193000_durable_email_event_processing.sql
 
 -- Member RLS is intentionally broad enough to reach the row; trigger must enforce owner-only protected edits.
 set role authenticated;
@@ -330,6 +349,55 @@ begin
 end $url_matrix$;
 reset role;
 
+-- Atomic inbound-event claim/recovery regression: repeated claims cannot
+-- process the same event twice; a post-insert failure remains recoverable.
+set role service_role;
+select set_config('request.jwt.claim.role','service_role',false);
+do $event_claim_tests$
+declare
+  claimed_count integer;
+  event_id uuid := '55555555-5555-4555-8555-555555555555';
+begin
+  insert into public.velora_email_events(
+    id,organization_id,action_request_id,kind,gmail_message_id,thread_id,
+    classification,subject,snippet,processing_status
+  ) values (
+    event_id,'11111111-1111-4111-8111-111111111111',
+    '44444444-4444-4444-8444-444444444444','reply','gmail-fixture-1','thread-fixture',
+    'interested','Fixture reply','Please send details','pending'
+  );
+
+  select count(*) into claimed_count
+  from public.velora_claim_email_events('44444444-4444-4444-8444-444444444444',50);
+  if claimed_count <> 1 then raise exception 'FAIL: first worker did not claim pending event'; end if;
+
+  -- A second overlapping worker sees no claimable row while the first lease is active.
+  select count(*) into claimed_count
+  from public.velora_claim_email_events('44444444-4444-4444-8444-444444444444',50);
+  if claimed_count <> 0 then raise exception 'FAIL: duplicate worker claimed an in-flight event'; end if;
+
+  -- Simulate failure after durable insertion and after the worker has claimed it.
+  if not public.velora_finish_email_event(event_id,'review_required','simulated prospect RPC failure') then
+    raise exception 'FAIL: failed event was not durably marked for review';
+  end if;
+  select count(*) into claimed_count
+  from public.velora_claim_email_events('44444444-4444-4444-8444-444444444444',50);
+  if claimed_count <> 0 then raise exception 'FAIL: review-required event was automatically replayed'; end if;
+
+  -- Explicit recovery after an operator has inspected the partial side effect.
+  update public.velora_email_events
+  set processing_status='pending',processing_error=null,processing_lease_until=null
+  where id=event_id and processing_status='review_required';
+  select count(*) into claimed_count
+  from public.velora_claim_email_events('44444444-4444-4444-8444-444444444444',50);
+  if claimed_count <> 1 then raise exception 'FAIL: reviewed event could not be recovered'; end if;
+  if not public.velora_finish_email_event(event_id,'completed',null) then
+    raise exception 'FAIL: recovered event could not be completed';
+  end if;
+end
+$event_claim_tests$;
+reset role;
+
 -- Effective privileges: verify both ACL grants and inherited PUBLIC access.
 do $$
 declare
@@ -339,7 +407,8 @@ declare
 begin
   foreach table_name in array array[
     'public.velora_email_suppressions',
-    'public.velora_email_delivery_review'
+    'public.velora_email_delivery_review',
+    'public.velora_email_delivery_scan_state'
   ] loop
     select pg_get_userbyid(c.relowner) into owner_name
     from pg_class c where c.oid=table_name::regclass;

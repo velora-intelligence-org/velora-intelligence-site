@@ -4,6 +4,122 @@
 
 Velora is a multi-sector commerce, procurement, sourcing, opportunity intelligence, logistics and service-delivery platform. This repository contains the public GitHub Pages website and its connected Supabase Edge Function source.
 
+## Product vision: Global Opportunity-to-Revenue Operating System
+
+**Positioning:** *Turn global opportunities into measurable business outcomes.*
+
+Velora's long-term product ambition is to become an AI-powered operating system that connects fragmented commercial information to a business's verified ability to qualify, prepare, deliver and earn. It is intended to serve companies and organisations—not merely act as a tender search engine, job board, generic chatbot or automation directory.
+
+This section is a **product direction and build specification**, not a claim that every capability below is already implemented, connected, production-ready or commercially validated. Current implementation and evidence remain governed by the verification register, source-coverage policies and release gates elsewhere in this README.
+
+### The end-to-end operating lifecycle
+
+1. **Discover** — find relevant procurement, private buyer demand, supplier opportunities, grants where applicable, commercial projects, software marketplaces, licensing, affiliate/referral programmes and strategic partnerships across supported regions and sectors.
+2. **Verify** — retain the original publisher/source, retrieval time, last-checked time, deadline and time zone, status, eligibility evidence, access/reuse rights, submission route and supporting documents. Distinguish source authenticity from current-open status and bidder eligibility.
+3. **Qualify** — compare requirements with the organisation's declared capabilities, legal eligibility, geography, licences, delivery capacity, partner coverage, budget and risk. Explain missing evidence and disqualifying conditions; never fabricate credentials or use personal CV fit as a proxy for company capability.
+4. **Prepare** — create evidence-linked research, proposal drafts, quotations, technical responses, work samples, delivery plans, budgets and compliance checklists. Clearly separate source facts, assumptions, generated content and owner-supplied claims.
+5. **Execute** — coordinate authorised integrations, work queues, partner handoffs and customer delivery. External submissions, messages, purchases, commitments, signatures and legal declarations must respect provider rules, user permissions and explicit approval boundaries.
+6. **Reconcile** — track accepted deliverables, contract milestones, invoices, payment-provider evidence, refunds, commissions, delivery costs and actual margin. A lead, application, proposal, award notice or pending order is not revenue.
+7. **Learn** — use lawfully retained and appropriately permissioned outcome data to improve relevance, source reliability, delivery estimates and customer value. Preserve provenance and avoid treating model confidence as proof.
+
+### Potential differentiators to build and prove
+
+- **Opportunity-to-outcome workflow:** join discovery, verification, qualification, preparation, authorised execution, delivery and payment reconciliation in one auditable lifecycle.
+- **Evidence-first intelligence:** every material recommendation links to current source evidence, timestamps, status and known limitations; unknown values remain explicitly unknown.
+- **Capability-aware matching:** match organisation-level capabilities, licences, resources, delivery capacity and qualified partners—not generic keyword similarity alone.
+- **Cross-channel commercial coverage:** progressively support public procurement, private buyer demand, supplier networks, partner/referral channels, software/API marketplaces and repeatable B2B services, subject to official access and reuse terms.
+- **Human-and-AI delivery orchestration:** automate repeatable research and data work while routing fieldwork, regulated tasks, signatures, negotiations and other human-required activities to qualified people.
+- **Commercial truth and unit economics:** distinguish pipeline, awarded value, recognised revenue and cash collected; measure delivery costs, refunds, gross margin, customer retention and acquisition cost.
+- **Reusable integrations and partner network:** use permissioned connectors and verified specialist partners to extend delivery without claiming unsupported capabilities.
+- **Outcome-based learning:** improve from genuine, permissioned customer outcomes rather than raw record counts or unverified predictions.
+- **Cross-border readiness:** design for country, currency, language, time-zone, tax, privacy, procurement and data-residency differences; mark each jurisdiction and source as assessed or not assessed.
+
+These are intended areas of differentiation, not assertions that competitors lack similar features. Velora's advantage must be demonstrated through customer outcomes, reliable integrations, data quality and measurable operating performance.
+
+### Build-next sequence and acceptance gates
+
+#### P0 — Trustworthy production foundation
+- Refresh the live repository, deployment, database, Edge Function and scheduled-job baseline before changing production.
+- Resolve critical authentication, tenant isolation/RLS, permission, secret-management, backup/restore, observability and incident-response gaps.
+- Establish a source-of-truth data model for opportunity lifecycle, evidence, verification timestamps, status history, rights/restrictions and provenance.
+- Enforce separate states for source-verified, current-status-verified, eligibility-verified, route-verified and outcome-verified.
+- Make payment, order, fulfilment, invoice and revenue states evidence-backed and idempotently reconciled.
+- **Acceptance:** independent security review; passing regression and tenant-isolation tests; tested backup restoration; successful end-to-end test using authorised test accounts; no unresolved critical/high release blocker.
+
+#### P1 — One excellent sellable intelligence product
+- Select a narrow initial customer segment and one recurring problem (for example, verified supplier/procurement intelligence or buyer-demand monitoring).
+- Deliver source-linked records with freshness, deadline, eligibility, geography, restrictions and clear next actions.
+- Provide saved searches, alerts, deduplication, export/reporting and a customer workspace.
+- Add usage limits, onboarding, subscription entitlements, support and refund handling.
+- **Acceptance:** real customer pilot, independently sampled record accuracy, documented time/value improvement, successful payment reconciliation and evidence of repeat use.
+
+#### P2 — Capability and qualification engine
+- Maintain organisation capability profiles: services, products, licences, certifications, geography, delivery capacity, partner relationships, exclusions and evidence expiry.
+- Match requirements against hard eligibility constraints before ranking commercial relevance.
+- Explain match reasons, gaps, assumptions, risks and required human input.
+- **Acceptance:** representative test set with measured precision/recall, explainable decisions and no fabricated credentials or silent eligibility assumptions.
+
+#### P3 — Preparation and delivery workspace
+- Generate source-grounded research, proposal drafts, quotations, delivery plans, budgets, work samples and compliance matrices.
+- Version documents and preserve provenance for each material claim.
+- Track human review, customer approval, delivery milestones, acceptance and handover.
+- **Acceptance:** reproducible QA on representative customer cases; customer-approved deliverables; clear human checkpoints and complete audit trail.
+
+#### P4 — Authorised integrations and partner ecosystem
+- Prioritise official APIs and documented partner programmes; record scopes, permissions, rate limits, terms and revocation status.
+- Add connector health, retries, idempotency, reconciliation and safe manual fallback.
+- Verify partner status before describing a relationship as active.
+- **Acceptance:** sandbox and read-only tests first; documented provider approval where required; production action tests only with explicit authorisation and safeguards.
+
+#### P5 — Revenue intelligence and continuous improvement
+- Track lead source, qualified pipeline, proposals, signed contracts, recognised revenue, cash receipts, refunds, commissions, delivery cost, gross margin, CAC, retention and churn separately.
+- Add customer-level and product-level profitability reporting.
+- Feed verified, permissioned outcomes back into source quality and matching evaluation.
+- **Acceptance:** every revenue figure reconciles to contract/invoice/payment evidence; every KPI has a definition, owner, time window and source.
+
+### Product principles and non-negotiable safeguards
+
+- Truth over volume: no invented opportunities, buyers, customers, partner approvals, credentials, awards, receipts, savings or revenue.
+- Permission over convenience: no CAPTCHA or anti-bot bypass, unauthorised scraping, credential sharing, provider-limit circumvention or reuse beyond permitted rights.
+- Human authority remains intact for contracts, binding terms, purchases, payments, legal declarations, personal signatures and provider-required review.
+- No external action is inferred from a draft, queue status, AI recommendation or successful internal test.
+- No CV-based exclusion or ranking is used as a substitute for company-level capability and legal eligibility.
+- Do not expose secrets, private customer data or sensitive supplier evidence in public pages, logs, test fixtures or repository history.
+- Do not scale source coverage or customer acquisition faster than verification, support and delivery capacity.
+- Paid infrastructure, subscriptions, contractors and other commitments require an approved budget and cash-flow plan.
+
+### Initial success measures
+
+Targets below are proposed release and operating goals, not current performance claims. Establish a measured baseline before reporting progress.
+
+| Measure | Proposed target |
+|---|---:|
+| Sampled opportunity records with current original-source evidence | >=95% |
+| Records with explicit verification state and last-checked timestamp | 100% |
+| Duplicate rate in active opportunity inventory | <2% |
+| Material AI-generated claims with traceable source or labelled assumption | 100% |
+| Critical customer workflows passing release tests | >=98% |
+| Advertised production integrations with verified end-to-end tests | 100% |
+| Revenue entries reconciled to payment evidence | 100% |
+| External actions with required authorisation and audit record | 100% |
+| Customer value, retention, gross margin and CAC | Measured by cohort; targets set from pilot evidence |
+
+### Initial commercial model
+
+Build a hybrid model, validating each offer through paid pilots before scaling:
+
+- **Recurring intelligence subscriptions:** verified opportunity, buyer, supplier and market intelligence with alerts, collaboration and exports.
+- **Enterprise automation:** scoped workflow design, integrations, data pipelines, reporting and managed automation.
+- **Implementation services:** configuration, onboarding, migration, integration and training.
+- **Research and data services:** evidence-backed market maps, supplier research, procurement analysis and custom datasets where rights permit.
+- **Partner/licensing revenue:** only under verified programme terms and after actual qualifying events and commissions are reconciled.
+
+Aspirational revenue goals are planning scenarios, not forecasts or guaranteed outcomes. Scale spending only against approved budgets, collected cash, signed contracts and demonstrated delivery capacity.
+
+### Definition of a genuinely successful Velora
+
+Velora is successful when a customer can identify a real commercial need, see why a source and opportunity are trustworthy, understand whether the organisation can qualify and deliver, prepare a high-quality response or product, complete authorised work, receive and reconcile payment, and measure the value achieved—with evidence available at every material step.
+
 ## Revenue-first applications and contract-only rule
 
 The [Revenue, Applications & Contract-Only Operating Policy](docs/REVENUE_APPLICATION_AND_CONTRACT_POLICY.md) governs every sector and country. Velora prioritises paid work it can genuinely deliver, automatically researches and prepares qualified applications, and tracks the full path from discovery through signed contract, delivery, invoice and reconciled payment. Applications, awards and pipeline value are never reported as signed contracts or cash revenue. No AI or automation may sign contracts, accept binding terms, pay bid fees or make legal declarations; those require explicit approval and the authorised signatory. Unpaid/speculative work and vague commission promises are rejected or flagged.

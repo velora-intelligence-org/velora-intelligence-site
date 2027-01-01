@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const API = "https://api.grants.gov/v1/api/search2";
@@ -60,31 +61,26 @@ export default {
     const started = new Date().toISOString();
     const runKey = crypto.randomUUID();
     let runId: string | null = null;
+    const pages: Record<string, unknown>[] = [];
+    const rows: Record<string, unknown>[] = [];
+    let hitCount = 0;
+    let fetchedCount = 0;
+    let candidateCount = 0;
+    let insertedCount = 0;
+    let rejectedCount = 0;
     try {
-      const { data: registry, error: registryError } = await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID,
-        created_by: null,
-        sector: "public_sector",
-        source_name: SOURCE,
-        source_type: "official_api",
-        source_url: SOURCE_URL,
-        access_mode: "public_no_key",
-        terms_url: TERMS_URL,
-        enabled: true,
-        health_status: "not_tested",
-        last_checked_at: started,
-        notes: "Official Grants.gov public search2 endpoint. Retrieves posted and forecasted US federal grant opportunity notices. No founder-profile matching is applied; applicant eligibility is stored as unassessed until checked against the original notice."
-      }, { onConflict: "organization_id,source_name,source_url" }).select("id").single();
-      if (registryError) throw registryError;
+      const registryId = await assertScheduledSourceAllowed(db, ORG_ID, SOURCE, SOURCE_URL, ["opportunity_id", "title", "agency", "open_date", "close_date"]);
 
       const { data: run, error: runError } = await db.from("sector_source_runs").insert({
         organization_id: ORG_ID,
-        source_registry_id: registry.id,
+        source_registry_id: registryId,
         source_name: SOURCE,
         importer_key: "grantsgov",
         trigger_type: "scheduled",
         status: "running",
         idempotency_key: runKey,
+        lease_token: runKey,
+        heartbeat_at: started,
         attempt_number: 1,
         started_at: started,
         created_by: null
@@ -92,41 +88,38 @@ export default {
       if (runError) throw runError;
       runId = run.id;
 
-      const pages = [];
       let start = 0;
-      let hitCount = 0;
       const maxRecordsPerRun = 2000;
       while (start < maxRecordsPerRun) {
         const page = await searchPage(start);
+        const { data: heartbeatOk, error: heartbeatError } = await db.rpc("velora_heartbeat_source_run", {
+          p_run_id: runId,
+          p_lease_token: runKey
+        });
+        if (heartbeatError) throw heartbeatError;
+        if (heartbeatOk !== true) throw new Error("Grants.gov importer lost ownership of its source run during pagination.");
         if (start === 0) hitCount = page.hitCount;
         pages.push(...page.hits);
+        fetchedCount = pages.length;
         if (page.hits.length < 100 || start + page.hits.length >= hitCount) break;
         start += page.hits.length;
       }
 
       const now = new Date().toISOString();
       const seen = new Set<string>();
-      const rows = [];
       for (const hit of pages) {
         const id = txt(hit.id);
         const title = txt(hit.title);
         if (!id || !title || seen.has(id)) continue;
         seen.add(id);
-        const status = txt(hit.oppStatus).toLowerCase();
-        if (status !== "posted" && status !== "forecasted") continue;
         const openDate = txt(hit.openDate);
         const closeDate = txt(hit.closeDate);
-        const agency = txt(hit.agencyName) || txt(hit.agencyCode) || "US federal agency";
-        const aln = txt(hit.alnist);
+        const agency = txt(hit.agencyName) || "US federal agency";
         const evidence = [
           "Grants.gov opportunity ID: " + id,
-          "Opportunity number: " + txt(hit.number),
-          "Source status: " + status,
           "Agency: " + agency,
           "Open date (source text): " + (openDate || "not supplied"),
           "Close date (source text): " + (closeDate || "not supplied"),
-          "ALN/program identifiers: " + (aln || "not supplied"),
-          "Document type: " + txt(hit.docType),
           "Applicant eligibility: not assessed; inspect original notice"
         ].join(" | ").slice(0, 3000);
         rows.push({
@@ -151,7 +144,6 @@ export default {
           match_score: 0,
           match_explanation: {
             method: "Unfiltered source ingestion; no founder-profile, country, language, CV or capability matching",
-            source_status: status,
             source_close_date_text: closeDate || null,
             source_open_date_text: openDate || null,
             applicant_eligibility_verified: false
@@ -161,36 +153,38 @@ export default {
           next_action: "Open the official Grants.gov notice and confirm applicant types, foreign-entity eligibility, required registrations, funding terms, close date and submission requirements. No application has been submitted."
         });
       }
+      candidateCount = rows.length;
+      rejectedCount = Math.max(0, fetchedCount - candidateCount);
 
       let inserted = 0;
       for (let i = 0; i < rows.length; i += 50) {
+        const { data: heartbeatOk, error: heartbeatError } = await db.rpc("velora_heartbeat_source_run", {
+          p_run_id: runId,
+          p_lease_token: runKey
+        });
+        if (heartbeatError) throw heartbeatError;
+        if (heartbeatOk !== true) throw new Error("Grants.gov importer lost ownership before writing an opportunity batch.");
         const { data, error } = await db.from("sector_opportunities")
           .upsert(rows.slice(i, i + 50), { onConflict: "organization_id,duplicate_key", ignoreDuplicates: true })
           .select("id");
         if (error) throw error;
         inserted += data?.length ?? 0;
+        insertedCount = inserted;
       }
 
-      const completed = new Date().toISOString();
-      const { error: registryUpdateError } = await db.from("sector_source_registry").update({
-        enabled: true,
-        health_status: "healthy",
-        last_checked_at: completed,
-        last_success_at: completed,
-        last_error: null,
-        notes: "Official Grants.gov public search2. This importer stores posted and forecasted source notices without founder-profile matching. Search result dates and applicant eligibility are evidence only; original notice must be checked."
-      }).eq("id", registry.id);
-      if (registryUpdateError) throw registryUpdateError;
-
-      const { error: ledgerError } = await db.from("sector_source_runs").update({
-        status: "succeeded",
-        fetched_count: pages.length,
-        candidate_count: rows.length,
-        inserted_count: inserted,
-        duplicate_count: Math.max(0, rows.length - inserted),
-        rejected_count: Math.max(0, pages.length - rows.length),
-        completed_at: completed,
-        result_summary: {
+      const { data: finalized, error: ledgerError } = await db.rpc("velora_finalize_source_run", {
+        p_run_id: runId,
+        p_lease_token: runKey,
+        p_status: "succeeded",
+        p_fetched_count: pages.length,
+        p_candidate_count: rows.length,
+        p_inserted_count: inserted,
+        p_duplicate_count: Math.max(0, rows.length - inserted),
+        p_rejected_count: Math.max(0, pages.length - rows.length),
+        p_error_count: 0,
+        p_error_summary: null,
+        p_next_retry_at: null,
+        p_result_summary: {
           source_hit_count: hitCount,
           pages_requested: Math.ceil(pages.length / 100),
           records_returned: pages.length,
@@ -200,8 +194,9 @@ export default {
           max_records_per_run: maxRecordsPerRun,
           statuses: ["posted", "forecasted"]
         }
-      }).eq("id", runId);
+      });
       if (ledgerError) throw ledgerError;
+      if (finalized !== true) throw new Error("Grants.gov importer lost ownership before finalization.");
 
       return Response.json({
         ok: true,
@@ -216,30 +211,34 @@ export default {
       });
     } catch (e) {
       const message = errText(e);
+      let finalizationError: string | null = null;
       if (runId) {
-        await db.from("sector_source_runs").update({
-          status: "failed",
-          error_count: 1,
-          error_summary: message.slice(0, 1000),
-          completed_at: new Date().toISOString(),
-          next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
-        }).eq("id", runId);
+        const { data: finalized, error: finalizeError } = await db.rpc("velora_finalize_source_run", {
+          p_run_id: runId,
+          p_lease_token: runKey,
+          p_status: "failed",
+          p_fetched_count: fetchedCount,
+          p_candidate_count: candidateCount,
+          p_inserted_count: insertedCount,
+          p_duplicate_count: Math.max(0, candidateCount - insertedCount),
+          p_rejected_count: rejectedCount,
+          p_error_count: 1,
+          p_error_summary: message.slice(0, 1000),
+          p_next_retry_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          p_result_summary: {
+            partial: true,
+            fetched_count: fetchedCount,
+            candidate_count: candidateCount,
+            inserted_count: insertedCount,
+            rejected_count: rejectedCount
+          }
+        });
+        if (finalizeError) finalizationError = finalizeError.message;
+        else if (finalized !== true) finalizationError = "Source-run failure finalization did not confirm lease ownership.";
+        if (finalizationError) console.error("Grants.gov source-run failure finalization failed:", finalizationError);
       }
-      await db.from("sector_source_registry").upsert({
-        organization_id: ORG_ID,
-        created_by: null,
-        sector: "public_sector",
-        source_name: SOURCE,
-        source_type: "official_api",
-        source_url: SOURCE_URL,
-        access_mode: "public_no_key",
-        terms_url: TERMS_URL,
-        enabled: false,
-        health_status: "degraded",
-        last_checked_at: new Date().toISOString(),
-        last_error: message.slice(0, 1000)
-      }, { onConflict: "organization_id,source_name,source_url" });
-      return Response.json({ ok: false, importer: "Grants.gov", run_id: runId, error: message }, { status: 502 });
+
+      return Response.json({ ok: false, importer: "Grants.gov", run_id: runId, error: message, finalization_error: finalizationError }, { status: 502 });
     }
   })
 };

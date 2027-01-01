@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, reconcile/outbound-safety-from-main]
   pull_request:
-    branches: [main]
+    branches: [main, fix/scheduled-source-rights-preflight, fix/atomic-source-ingestion-reservations-current-preflight, fix/grantsgov-field-scope-on-atomic-reservations]
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,6 +40,14 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: velora_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-outbound-email-migration.sql
+      - name: Test genuine concurrent inbound email-event claims
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: velora_test
+        run: psql -v ON_ERROR_STOP=1 -f tools/test-email-event-claim-concurrency.sql
       - name: Test concurrent atomic email-action claims
         env:
           PGHOST: localhost
@@ -48,6 +56,148 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: velora_test
         run: psql -v ON_ERROR_STOP=1 -f tools/test-outbound-email-claim-concurrency.sql
+      - name: Test provider access request migration syntax, constraints and RLS
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres provider_access_test
+          psql -h localhost -U postgres -d provider_access_test -v ON_ERROR_STOP=1 -f supabase/tests/provider_access_requests_migration_test.sql
+
+      - name: Test opportunity verification and source-rights write guards
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres opportunity_verification_test
+          psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
+      - name: Verify private UK procurement worker RPCs are postgres-only
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: velora_test
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/private_uk_procurement_worker_execute_test.sql
+
+      - name: Test Grants.gov exact public API field scope migration
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres grantsgov_status_scope_test
+          psql -h localhost -U postgres -d grantsgov_status_scope_test -v ON_ERROR_STOP=1 -f supabase/tests/grantsgov_current_status_field_scope_test.sql
+
+      - name: Test fresh-status preparation and queue requeue migration
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres fresh_status_preparation_test
+          psql -h localhost -U postgres -d fresh_status_preparation_test -v ON_ERROR_STOP=1 -f supabase/tests/fresh_opportunity_status_preparation_test.sql
+      - name: Test atomic source ingestion reservations and refresh interval
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: source_reservation_test
+        run: |
+          createdb -h localhost -U postgres source_reservation_test
+          psql -v ON_ERROR_STOP=1 -f tools/test-source-ingestion-reservations.sql
+          bash tools/test-source-ingestion-reservation-concurrency.sh
+
+      - name: Test bounded stale source-run reconciliation
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: stale_source_run_test
+        run: |
+          createdb -h localhost -U postgres stale_source_run_test
+          psql -v ON_ERROR_STOP=1 -f tools/test-stale-source-run-reconciliation.sql
+
+      - name: Test source-run recorder is service-role-only
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: source_run_acl_test
+        run: |
+          createdb -h localhost -U postgres source_run_acl_test
+          psql -v ON_ERROR_STOP=1 -f tools/test-source-run-recorder-acl.sql
+      - name: Test owner-only manual revenue RPC and receipt verification
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres manual_revenue_rpc_test
+          psql -h localhost -U postgres -d manual_revenue_rpc_test -v ON_ERROR_STOP=1 -f supabase/tests/manual_revenue_owner_rpc_test.sql
+      - name: Test task heartbeat ownership guards
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: heartbeat_ownership_test
+        run: |
+          createdb -h localhost -U postgres heartbeat_ownership_test
+          psql -v ON_ERROR_STOP=1 -f tools/test-task-heartbeat-ownership.sql
+
+      - name: Test submission sync creator ownership and current membership at PostgreSQL runtime
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres submission_sync_membership_test
+          psql -h localhost -U postgres -d submission_sync_membership_test -v ON_ERROR_STOP=1 -f tools/test-submission-sync-membership.sql
+
+  canadabuys-migration-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_DB: canadabuys_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d canadabuys_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply CanadaBuys migration and verify deadline preservation/status classification
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: canadabuys_test
+        run: psql -v ON_ERROR_STOP=1 -f tools/test-canadabuys-deadline-preservation.sql
 
   validate-source:
     runs-on: ubuntu-latest
@@ -65,8 +215,16 @@ jobs:
           deno-version: v2.x
       - name: Check validator syntax
         run: node --check tools/validate-site.mjs
+      - name: Type-check scheduled source-rights gated importers
+        run: deno check --no-lock supabase/functions/velora-scheduled-grantsgov-discovery/index.ts supabase/functions/velora-scheduled-ted-discovery/index.ts supabase/functions/velora-scheduled-ustda-discovery/index.ts supabase/functions/velora-afdb-procurement-import/index.ts supabase/functions/velora-afdb-corporate-solicitations-import/index.ts supabase/functions/velora-grantsgov-detail-enrichment/index.ts supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-scheduled-worldbank-discovery/index.ts supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-scheduled-remote-work-discovery/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check production Edge Function sources
-        run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts
+        run: deno check --no-lock supabase/functions/velora-grantsgov-readonly-status-verifier/index.ts supabase/functions/velora-grantsgov-current-status-worker/index.ts supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-referral-revenue-engine/index.ts
+      - name: Type-check sector opportunity current-status verifier
+        run: deno check --no-lock supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/_shared/sector-current-status-evidence.ts
+      - name: Type-check exact-origin CORS Edge Functions
+        run: deno check --no-lock supabase/functions/velora-send-client-invite/index.ts supabase/functions/velora-automation-approval/index.ts supabase/functions/velora-portfolio-draft/index.ts supabase/functions/store-admin-ops/index.ts supabase/functions/velora-link-existing-client/index.ts supabase/functions/velora-delivery-update/index.ts supabase/functions/funding-discovery/index.ts supabase/functions/freelance-discovery/index.ts supabase/functions/velora-submission-agent-queue/index.ts supabase/functions/store-digital-delivery/index.ts supabase/functions/velora-task-queue-control/index.ts supabase/functions/velora-supplier-candidate-promote/index.ts supabase/functions/velora-discovery-dispatcher/index.ts supabase/functions/velora-supplier-evidence-capture/index.ts supabase/functions/velora-application-preparer/index.ts supabase/functions/velora-browser-application-package/index.ts
+      - name: Type-check trusted source-registry importer writers
+        run: deno check --no-lock supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check Shopify OAuth callback
         run: deno check --no-lock supabase/functions/commerce-connection-callback/index.ts
       - name: Type-check Shopify connection-start authorization
@@ -75,12 +233,28 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/shopify-oauth_test.ts supabase/functions/_shared/shopify-callback-handler_test.ts
       - name: Test Shopify workspace authorization isolation
         run: deno test --no-check supabase/functions/_shared/commerce-connection-start-auth_test.ts
+
+      - name: Test Grants.gov status verification adapters and persistence core
+        run: deno test --no-check supabase/functions/_shared/grantsgov-status-verifier.test.ts supabase/functions/_shared/grantsgov-readonly-api-adapter.test.ts supabase/functions/_shared/grantsgov-current-status-persistence.test.ts
+      - name: Test sector opportunity current-status evidence classification
+        run: deno test --no-check supabase/functions/_shared/sector-current-status-evidence.test.ts
+      - name: Test Grants.gov verifier and writer safety contracts
+        run: node --test tools/test-grantsgov-verifier-contract.mjs tools/test-grantsgov-current-status-worker-contract.mjs
+      - name: Test truthful submission operations metrics
+        run: node --test tools/test-submission-operations-metrics-contract.mjs
+
+      - name: Test application preparation freshness contracts
+        run: node --test tools/test-fresh-status-preparation-contract.mjs
+      - name: Test Velora production CORS origin allowlist
+        run: deno test --no-check supabase/functions/_shared/velora-cors.test.ts
       - name: Test fail-closed Shopify authorization audit writes
         run: deno test --no-check supabase/functions/_shared/commerce-connection-start-audit_test.ts
       - name: Validate HTML links, IDs, inline JavaScript and obvious secret literals
         run: node tools/validate-site.mjs
       - name: Check critical integration contracts
         run: node tools/test-source-contracts.mjs
+      - name: Test scheduled source-rights preflight contracts
+        run: node tools/test-scheduled-source-rights-preflight.mjs
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
@@ -91,10 +265,16 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/email-reconciliation-review-handler.test.ts
       - name: Test outbound email no-send and migration safety contracts
         run: node --test tools/test-outbound-email-safety.mjs
+      - name: Test opportunity verification and source-rights write contracts
+        run: node --test tools/test-opportunity-verification-write-guards.mjs
       - name: Test browser assistant permissions and submission safety
         run: node --test tools/test-browser-extension.mjs
+      - name: Test submission sync workspace membership isolation
+        run: node --test tools/test-submission-sync-membership.mjs
       - name: Test safe application message extraction
         run: node --test tools/test-application-package.mjs
+      - name: Test referral revenue receipt trust boundary
+        run: node --test tools/test-referral-revenue-engine.mjs
       - name: Test global country-sector coverage seed
         run: node --test tools/test-global-coverage-migration.mjs
       - name: Test email automation pause guard
@@ -235,3 +415,69 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/shopify_oauth_e2e_verify.sql
+
+  validate-paystack-receipt-pg17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Test Paystack verified receipt writer and reader against PostgreSQL 17
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/paystack_verified_receipt_writer_test.sql
+
+  validate-portal-capture-pg17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Test portal capture, replay safety and applicant confirmation against PostgreSQL 17
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/portal_capture_confirmation_hardening_test.sql

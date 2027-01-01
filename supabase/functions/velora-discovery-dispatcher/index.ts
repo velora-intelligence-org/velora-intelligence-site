@@ -1,26 +1,24 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
 const PROJECT_URL = "https://gecptrxvdjwdtlktmmry.supabase.co";
 const PUBLIC_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? (() => {
   try { const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return keys.default ?? ""; } catch { return ""; }
 })();
-const ORIGIN = "https://odorhenry002.github.io";
 const IMPORTERS = [
   { key: "ted", name: "TED Europe public procurement Search API", slug: "velora-ted-procurement-import" },
   { key: "worldbank", name: "World Bank Group Procurement Notice dataset", slug: "velora-worldbank-procurement-import" },
   { key: "ustda", name: "USTDA public trade leads feed", slug: "velora-public-feed-import" },
   { key: "remote_jobs", name: "Velora remote-work public feeds", slug: "velora-freelance-opportunity-import" }
 ] as const;
-const cors = { "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 function count(payload: any, keys: string[]): number {
   for (const key of keys) { const value = Number(payload?.[key]); if (Number.isFinite(value) && value >= 0) return Math.floor(value); }
   return 0;
 }
 
-async function runImporter(item: typeof IMPORTERS[number], token: string, apiKey: string, organizationId: string, userId: string, admin: any, attemptNumber: number) {
+async function runImporter(item: typeof IMPORTERS[number], token: string, apiKey: string, organizationId: string, userId: string, admin: any, attemptNumber: number, origin: string) {
   const idempotencyKey = crypto.randomUUID() + ":" + item.key + ":" + attemptNumber;
   const startedAt = new Date().toISOString();
   const { data: run, error: insertError } = await admin.from("sector_source_runs").insert({
@@ -33,7 +31,7 @@ async function runImporter(item: typeof IMPORTERS[number], token: string, apiKey
   try {
     const response = await fetch(PROJECT_URL + "/functions/v1/" + item.slug, {
       method: "POST",
-      headers: { "Authorization": "Bearer " + token, "apikey": apiKey, "Origin": ORIGIN, "Content-Type": "application/json" },
+      headers: { "Authorization": "Bearer " + token, "apikey": apiKey, "Origin": origin, "Content-Type": "application/json" },
       body: JSON.stringify({}),
       signal: AbortSignal.timeout(75000)
     });
@@ -72,9 +70,13 @@ async function runImporter(item: typeof IMPORTERS[number], token: string, apiKey
 }
 
 Deno.serve(async (req) => {
+  const origin = req.headers.get("origin") || "";
+  const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  if (!isAllowedVeloraOrigin(origin)) return json({ error: "Origin not allowed" }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST required." }, 405);
-  if (req.headers.get("origin") !== ORIGIN) return json({ error: "Origin not allowed." }, 403);
+  
   if (!PUBLIC_KEY || !SERVICE_KEY) return json({ error: "Server-side Supabase credentials are not configured." }, 503);
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return json({ error: "A signed-in Velora session is required." }, 401);
@@ -109,7 +111,7 @@ Deno.serve(async (req) => {
       if (!selected.length) return json({ ok: true, organization_id: organizationId, trigger: "manual_retry_check", importer_count: 0, results: [], note: "No failed or partial importer is currently due for retry. Retry is capped at five attempts per failure chain." });
     }
 
-    const results = await Promise.all(selected.map(x => runImporter(x.item, token, PUBLIC_KEY, organizationId, userData.user.id, admin, x.attempt)));
+    const results = await Promise.all(selected.map(x => runImporter(x.item, token, PUBLIC_KEY, organizationId, userData.user.id, admin, x.attempt, origin)));
     const succeeded = results.filter(r => r.status === "succeeded").length;
     const partial = results.filter(r => r.status === "partial").length;
     const failed = results.filter(r => r.status === "failed" || r.status === "not_started").length;

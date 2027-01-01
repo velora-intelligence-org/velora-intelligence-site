@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "https://odorhenry002.github.io",
@@ -9,7 +10,7 @@ const cors = {
 const FEED_URL = "https://ustda.gov/feed/?post_type=trade_lead";
 const TERMS_URL = "https://ustda.gov/ustda-developer-application-programming-interfaces-apis/";
 const SOURCE_NAME = "USTDA Trade Leads public XML feed";
-const sectors = [
+const sectors: [string, string[]][] = [
   ["real_estate", ["real estate","property","housing","building","commercial space","land development"]],
   ["aviation", ["aviation","airport","aircraft","airline","aerospace","hangar","air navigation"]],
   ["energy", ["energy","oil","gas","power","electricity","solar","renewable","grid","pipeline","refinery"]],
@@ -85,6 +86,10 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: auth } }
   });
+  let registryDb: any = null;
+  let sourceRunId: string | null = null;
+  let runKey: string | null = null;
+  let fetchedCount = 0, candidateCount = 0, insertedCount = 0, rejectedCount = 0;
 
   try {
     const { data: userData, error: userError } = await db.auth.getUser(auth.slice(7));
@@ -97,7 +102,24 @@ Deno.serve(async (req) => {
     if (!memberships?.length) return Response.json({ error: "No organisation membership is available." }, { status: 403, headers: cors });
     const membership = memberships.find((m: any) => String(m.organizations?.name ?? "").trim() === "VELORA INTELLIGENCE") ?? memberships[0];
     const organizationId = membership.organization_id;
-
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceRoleKey) return Response.json({ error: "Trusted source-registry writer is unavailable." }, { status: 503, headers: cors });
+    registryDb = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const sourceRegistryId=await assertScheduledSourceAllowed(registryDb, organizationId, SOURCE_NAME, FEED_URL,
+      ["title","description","link","pubDate"]);
+    runKey = crypto.randomUUID();
+    const {data:sourceRun,error:sourceRunError}=await registryDb.from("sector_source_runs").insert({
+     organization_id:organizationId,source_registry_id:sourceRegistryId,source_name:SOURCE_NAME,
+     importer_key:"ustda_manual_import",trigger_type:"manual",status:"running",
+     idempotency_key:runKey,lease_token:runKey,heartbeat_at:new Date().toISOString(),
+     attempt_number:1,started_at:new Date().toISOString(),created_by:userData.user.id
+    }).select("id").single();
+    if(sourceRunError)throw sourceRunError;sourceRunId=sourceRun.id;
+    const assertLease = async () => {
+      if (!sourceRunId || !runKey) throw new Error("USTDA importer has no source-run lease.");
+      const { data, error } = await registryDb.rpc("velora_heartbeat_source_run", { p_run_id: sourceRunId, p_lease_token: runKey });
+      if (error || data !== true) throw new Error("USTDA importer lost source-run lease ownership.");
+    };
     const response = await fetch(FEED_URL, {
       headers: { "Accept": "application/rss+xml, application/xml, text/xml", "User-Agent": "VeloraOpportunityImporter/1.0 (+https://odorhenry002.github.io/veloria-intelligence-site/)" },
       signal: AbortSignal.timeout(20000)
@@ -107,31 +129,15 @@ Deno.serve(async (req) => {
     if (!/<rss|<feed/i.test(xml)) throw new Error("USTDA response was not recognisable XML feed data.");
 
     const now = new Date().toISOString();
-    const { error: sourceError } = await db.from("sector_source_registry").upsert({
-      organization_id: organizationId,
-      created_by: userData.user.id,
-      sector: "public_sector",
-      source_name: SOURCE_NAME,
-      source_type: "public_feed",
-      source_url: FEED_URL,
-      access_mode: "public_no_key",
-      terms_url: TERMS_URL,
-      enabled: true,
-      health_status: "healthy",
-      last_checked_at: now,
-      last_success_at: now,
-      last_error: null,
-      notes: "Manually triggered public-feed import. This is not a scheduled crawler; eligibility and supplier/buyer identity require human review."
-    }, { onConflict: "organization_id,source_name,source_url" });
-    if (sourceError) throw sourceError;
-
     const itemBlocks = [...xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)].map((m) => m[0]).slice(0, 60);
+    fetchedCount = itemBlocks.length;
+    await assertLease();
     const rows = [];
     for (const block of itemBlocks) {
       const title = plainText(xmlValue(block, "title"));
       const linkRaw = plainText(xmlValue(block, "link"));
       const sourceUrl = canonicalUrl(linkRaw);
-      if (!title || !sourceUrl) continue;
+      if (!title || !sourceUrl) { rejectedCount++; continue; }
       const descriptionRaw = xmlValue(block, "description") || xmlValue(block, "content:encoded");
       const excerpt = (plainText(descriptionRaw) || title).slice(0, 2800);
       const guid = plainText(xmlValue(block, "guid")) || sourceUrl;
@@ -165,14 +171,27 @@ Deno.serve(async (req) => {
       });
     }
 
+    candidateCount = rows.length;
     let saved = 0;
     if (rows.length) {
+      await assertLease();
       const { data, error } = await db.from("sector_opportunities")
         .upsert(rows, { onConflict: "organization_id,duplicate_key", ignoreDuplicates: true })
         .select("id");
       if (error) throw error;
       saved = data?.length ?? 0;
+      insertedCount = saved;
     }
+    await assertLease();
+    const { data: finalized, error: runUpdateError } = await registryDb.rpc("velora_finalize_source_run", {
+      p_run_id: sourceRunId, p_lease_token: runKey, p_status: "succeeded",
+      p_fetched_count: itemBlocks.length, p_candidate_count: rows.length, p_inserted_count: saved,
+      p_duplicate_count: Math.max(0, rows.length - saved), p_rejected_count: rejectedCount,
+      p_error_count: 0, p_error_summary: null, p_next_retry_at: null,
+      p_result_summary: { feed_items_examined: itemBlocks.length }
+    });
+    if (runUpdateError) throw runUpdateError;
+    if (finalized !== true) throw new Error("USTDA importer lost source-run lease before finalization.");
     return Response.json({
       ok: true,
       source: SOURCE_NAME,
@@ -184,6 +203,19 @@ Deno.serve(async (req) => {
     }, { headers: cors });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Import failed.";
-    return Response.json({ error: message }, { status: 502, headers: cors });
+    let finalizationError: string | null = null;
+    if (sourceRunId && registryDb && runKey) {
+      const { data: finalized, error: finalizeError } = await registryDb.rpc("velora_finalize_source_run", {
+        p_run_id: sourceRunId, p_lease_token: runKey, p_status: "failed",
+        p_fetched_count: fetchedCount, p_candidate_count: candidateCount, p_inserted_count: insertedCount,
+        p_duplicate_count: Math.max(0, candidateCount - insertedCount), p_rejected_count: rejectedCount,
+        p_error_count: 1, p_error_summary: message.slice(0, 1000), p_next_retry_at: null,
+        p_result_summary: { partial: true, fetched_count: fetchedCount, candidate_count: candidateCount, inserted_count: insertedCount, rejected_count: rejectedCount }
+      });
+      if (finalizeError) finalizationError = finalizeError.message;
+      else if (finalized !== true) finalizationError = "Source-run failure finalization did not confirm lease ownership.";
+      if (finalizationError) console.error("USTDA source-run failure finalization failed:", finalizationError);
+    }
+    return Response.json({ error: message, finalization_error: finalizationError }, { status: 502, headers: cors });
   }
 });

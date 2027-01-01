@@ -1,0 +1,47 @@
+name: Action approval and audit hardening tests
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/migrations/20261226180000_harden_action_approval_and_audit.sql"
+      - "supabase/migrations/20261226190000_trusted_business_outreach_enqueue.sql"
+      - "supabase/functions/velora-business-outreach-enqueue/index.ts"
+      - "supabase/config.toml"
+      - "supabase/tests/action_approval_audit_hardening_test.sql"
+      - "action-control-centre.html"
+      - "supabase/functions/velora-action-dispatcher/index.ts"
+      - "tools/test-source-contracts.mjs"
+      - ".github/workflows/action-approval-audit-hardening.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  action-approval-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Run isolated approval and audit regression tests
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/action_approval_audit_hardening_test.sql
