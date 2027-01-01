@@ -2,7 +2,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const ALLOWED_ORIGINS = new Set([
   "https://velora-intelligence-site.vercel.app",
-  "https://odorhenry002.github.io"
+  "https://odorhenry002.github.io",
+  "https://velora-intelligence-org.github.io"
 ]);
 function corsHeaders(req: Request): HeadersInit {
   const origin = req.headers.get("origin") ?? "";
