@@ -103,7 +103,11 @@ Deno.serve(async (req: Request) => {
       tx?.domain === "live" &&
       tx?.reference === order.paystack_reference &&
       Number.isSafeInteger(Number(tx?.amount)) &&
+      Number.isSafeInteger(Number(order.amount_kobo)) &&
+      Number.isSafeInteger(Number(tx?.amount)) &&
       Number(tx.amount) === Number(order.amount_kobo) &&
+      Number.isSafeInteger(Number(tx?.id)) && Number(tx.id) > 0 &&
+      typeof tx?.paid_at === "string" && Number.isFinite(Date.parse(tx.paid_at)) &&
       tx?.currency === order.currency_code;
 
     if (!matchesPaidOrder) {
@@ -114,7 +118,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const paidAt = tx.paid_at || new Date().toISOString();
+    const paidAt = tx.paid_at;
     if (order.status !== "paid") {
       const { data: updated, error: updateError } = await admin
         .from("store_orders")
@@ -153,32 +157,25 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Verified payment amount could not be reconciled." }, 409);
     }
 
-    // Record revenue only AFTER the transaction has passed every verification check.
-    const { error: ledgerError } = await admin.from("global_revenue_ledger").upsert({
-      organization_id: "fe577b61-ce5a-4a47-9663-32cf9a19b2d7",
-      created_by: order.user_id,
-      store_order_id: order.id,
-      entry_type: "receipt",
-      title: "Velora Store order payment",
-      amount: majorAmount,
-      currency_code: order.currency_code,
-      status: "verified",
-      event_date: paidAt.slice(0, 10),
-      payment_reference: reference,
-      evidence_notes: JSON.stringify({
-        provider: "Paystack",
-        verification: "server_to_server_success",
-        paystack_domain: tx.domain,
-        transaction_id: tx.id ?? null,
-        channel: tx.channel ?? null,
-        paid_at: paidAt,
-      }),
-      verified_at: paidAt,
-      verified_by: null,
-      updated_at: new Date().toISOString(),
-    }, {
-      onConflict: "organization_id,store_order_id",
-      ignoreDuplicates: true,
+    const transactionId = Number(tx.id);
+    if (!Number.isSafeInteger(transactionId) || transactionId <= 0) {
+      return json({ error: "Verified payment has no exact transaction ID." }, 409);
+    }
+    const receiptUrl = typeof tx.receipt_url === "string" &&
+      /^https:\/\/(?:[^./]+\.)*paystack\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(tx.receipt_url)
+      ? tx.receipt_url
+      : `https://paystack.com/transactions/${transactionId}`;
+    const { error: ledgerError } = await admin.rpc("velora_record_verified_paystack_receipt", {
+      p_store_order_id: order.id,
+      p_payment_reference: reference,
+      p_transaction_id: transactionId,
+      p_amount_kobo: Number(order.amount_kobo),
+      p_currency: order.currency_code,
+      p_paid_at: paidAt,
+      p_verification: "server_to_server_success",
+      p_evidence_url: receiptUrl,
+      p_payload_sha256: null,
+      p_signature_timestamp: null,
     });
     if (ledgerError) {
       console.error("Verified payment ledger write failed:", ledgerError.message);
