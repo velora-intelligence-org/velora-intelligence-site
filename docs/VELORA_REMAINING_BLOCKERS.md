@@ -14,6 +14,7 @@ These are verified or unverified release blockers, not claims that a provider or
 | Migration provenance | Issue #212 remains open; production ledger history cannot be reconstructed safely from the repository folder alone. | Recover immutable historical SQL artifacts and ledger evidence, map schema objects and dependencies, and rehearse the canonical sequence plus rollback on staging. | Repository/database maintainers |
 | Security review | Security-sensitive ACL, Vault, payments, submission and worker boundaries still require independent review. | Request review from the authorized security reviewers after current-head implementation and tests are ready; do not merge before required approval. | Repository maintainers / `velora-security-reviewers` |
 | Grants.gov staging access | PR #281's staging run `53071234408` failed with “request failed before a trustworthy response was received.” | Restore permitted official staging connectivity or obtain provider guidance; rerun exact-identity tests without weakening trust checks. | Grants.gov/provider or network owner |
+| PR workflow approval and review | PR #286 source validation run `53074359274` and public-schema permission run `53074359070` concluded `action_required` at head `c532bafc1d81a13c0c20eb34e606cd6b97493717`; exact-head checks did not complete. The PR is review-required. | A repository maintainer must handle workflow approval under the configured repository policy and provide the required review. Do not bypass required checks. | Repository maintainer / required reviewer |
 | Release permissions | Production migrations, Supabase function deployments, scheduling and domain changes were not authorized in this session. | After all review/staging gates pass, obtain the explicit release authorization required for each production operation. | Production owner |
 
 ## Engineering and verification still required
@@ -40,6 +41,8 @@ All 19 currently open findings remain open until their own acceptance criteria a
 - **Still needs repository/security/test work or production-boundary reconstruction:** #74, #160, #162, #180, #183, #212, #217, #219, #227 and #231.
 
 The current-main verifier's provider staging result, route/receipt limitations, and exact implementation status are recorded in [`VELORA_FINAL_COMPLETION_REPORT.md`](VELORA_FINAL_COMPLETION_REPORT.md). Do not close any item solely because a source file, migration, successful CI run, HTTP 200, or historical production deployment exists.
+
+Repository GitHub secret-scanning currently reports no open alerts. Code-scanning is not configured or has no analysis for `main` (`404 no analysis found`); therefore no CodeQL result is claimed.
 
 ## Safe operating state
 

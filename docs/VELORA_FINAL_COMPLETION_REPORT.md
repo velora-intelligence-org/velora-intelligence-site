@@ -89,18 +89,22 @@ All 19 previously identified issues remain open in GitHub. Repository completion
 - PR #281 is approved but remains open with the failed provider staging check and Vercel quota failures.
 - PR #283 remains open at head `97fe3c5ba12d941338f9ee0df538b47e0ad7cde1`; review is required and both Vercel project checks failed from build-rate limit. It is not merged.
 - PR #286 contains this pass's enabled-only source-reset fixture and refreshed evidence documents on `remaining-work-main-2027-01-01`; the initial regression commit is `60b9c9cd3193112f9c67799931a911a9b52126a7`.
+- At PR #286 head `c532bafc1d81a13c0c20eb34e606cd6b97493717`, the source-validation workflow run `53074359274` and public-schema permission workflow run `53074359070` both concluded `action_required`; neither is evidence of a completed exact-head CI pass. Both Vercel project checks failed with “Deployment rate limited — retry in 24 hours,” and review is required. A repository maintainer must handle workflow approval under repository policy; no check was bypassed.
 - PRs #279 and #282 are merged to `main` after approval and successful source/database checks; their Vercel project checks also report build-rate limit.
 - No PR was merged, branch protection bypassed, or production release action performed in this completion pass.
+
+GitHub secret-scanning returned no open alerts. The repository code-scanning endpoint returned `404 no analysis found`, so no CodeQL/code-scanning result is available for this assessment. A dedicated local path scanner and coordinated parallel-validation tool were not available; local validation reported no obvious secret literals, and a targeted credential-pattern scan of modified files found no matches. These checks do not replace required independent review.
 
 ## Release gates
 
 Before go-live, an authorized owner/release operator must provide or arrange:
 
 1. Vercel project access to verify canonical alias ownership, project settings, deployment logs, environment-variable presence/scopes, and exact deployed SHA; resolve the account build quota without an unapproved purchase.
-2. An explicitly authorized, production-equivalent Supabase staging environment and read-only production catalog access to reconcile schema, migration ledger, deployed functions, ACLs, RLS, triggers, schedules, and secrets by presence only.
-3. Exact-head independent security review for the security-sensitive database and execution changes.
-4. Successful provider-approved staging tests for Grants.gov, Paystack sandbox, Gmail test fixtures, Shopify test mode, portal questions, and receipt verification.
-5. Reviewed migration ordering, rollback rehearsal, backup/restore rehearsal, and explicit production release authorization.
-6. Continued disabled state for outbound email, automated submissions, payments/transfer automation, and protected workflows until their specific safety gates pass and activation is separately authorized.
+2. Repository maintainer action on PR #286's `action_required` workflows and required review; do not bypass either.
+3. An explicitly authorized, production-equivalent Supabase staging environment and read-only production catalog access to reconcile schema, migration ledger, deployed functions, ACLs, RLS, triggers, schedules, and secrets by presence only.
+4. Exact-head independent security review for the security-sensitive database and execution changes.
+5. Successful provider-approved staging tests for Grants.gov, Paystack sandbox, Gmail test fixtures, Shopify test mode, portal questions, and receipt verification.
+6. Reviewed migration ordering, rollback rehearsal, backup/restore rehearsal, and explicit production release authorization.
+7. Continued disabled state for outbound email, automated submissions, payments/transfer automation, and protected workflows until their specific safety gates pass and activation is separately authorized.
 
 See [`VELORA_REMAINING_BLOCKERS.md`](VELORA_REMAINING_BLOCKERS.md) for the actionable blocker register.
