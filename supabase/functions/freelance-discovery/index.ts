@@ -96,7 +96,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: registry, error: registryError } = await db
       .from("sector_source_registry")
-      .select("source_name,source_url,enabled,health_status,rights_status,access_mode")
+      .select("source_name,source_url,enabled,health_status,rights_status")
       .eq("organization_id", membership.organization_id)
       .eq("enabled", true)
       .eq("rights_status", "open_data")
@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
     if (registryError) throw registryError;
 
     const body = await req.json();
-    // The exact-name + exact-URL + public-no-key allowlist is checked before any publisher request.
+    // The exact-name + exact-URL allowlist is checked before any publisher request.
     const approved = selectApprovedRemoteFeeds(registry || []);
     const feeds = await Promise.all(approved.map((row) => {
       if (row.source_name === "Jobicy") {
