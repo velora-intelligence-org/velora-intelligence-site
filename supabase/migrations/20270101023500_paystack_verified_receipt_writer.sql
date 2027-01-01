@@ -10,7 +10,7 @@ $role$;
 ALTER ROLE velora_paystack_receipt_writer NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
 REVOKE velora_paystack_receipt_writer FROM anon,authenticated,service_role;
 
-REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM public,anon,authenticated,service_role;
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER ON public.global_revenue_ledger FROM public,anon,authenticated,service_role;
 REVOKE INSERT,UPDATE,DELETE ON public.store_orders FROM public,anon,authenticated;
 
 GRANT USAGE ON SCHEMA public,auth,private TO velora_paystack_receipt_writer;
