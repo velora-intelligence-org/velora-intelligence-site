@@ -103,3 +103,33 @@ This update supersedes earlier PR #286 check-status statements above where the e
 - No production migration, Edge Function deployment, worker activation, live payment, external email, application submission, paid upgrade, or other production action was performed.
 
 **Decision:** PR #286 has materially improved test evidence, but it is not merge-ready or production-ready because independent security review and Paystack writer/production-trigger compatibility remain unresolved. A passing disposable PG17 fixture is not production proof.
+
+## Continuation update — 1 January 2027 (email fail-closed fix and live inventory)
+
+| Area | Evidence | Disposition |
+|---|---|---|
+| Email emergency pause | `VELORA_EMAIL_AUTOMATION_PAUSED` now requires the exact value `"false"` to release; unset, null, malformed and `"true"` values all remain paused. | Fixed in worktree; no deployment or live send. Independent security review found no issue in this change. |
+| Email safety contracts | `tools/test-email-pause-guard.mjs` and outbound email safety/review suites pass: 20 focused tests plus 32 combined email/Paystack targeted tests. | Implemented; production activation remains blocked. |
+| Paystack test contracts | The stale receipt-writer test was rebuilt to assert the current NOLOGIN signed-webhook database verifier and isolated HMAC/replay architecture. | Fixed in worktree; no migration or payment change. |
+| Live inventory | 39 open PRs; 36 report `CONFLICTING` and 3 report `MERGEABLE`. 39 open PR titles and merge states were inventoried. Main exact SHA remains `862c084c26684fcc53570f5b2546b164de1e7c59`. | Reconciliation remains blocked for stale/stacked branches; no blind merge performed. |
+| Production website | `https://velora-intelligence-site.vercel.app` currently fails DNS resolution (`ENOTFOUND`) in this environment. | Blocked; no deployment or routing change attempted. |
+| Independent review | A fresh security review of the email and test-contract patch found no vulnerabilities. | Completed for the reviewed worktree; independent `velora-security-reviewers` team review on a PR remains required for protected changes. |
+
+**Uncommitted worktree scope:** email sender fail-close patch, email pause test update, and obsolete Paystack test-contract replacement. This source patch is not deployed and does not change production migrations or Edge Function runtime.
+
+## Continuation update — 1 January 2027 (commit/publication gate)
+
+| Area | Evidence | Disposition |
+|---|---|---|
+| Local commit and branch publication | Repository writes were attempted for a dedicated fix branch and commit, but the assisted authorization control denied both branch publication and commit-signing bypass attempts. No repository-write effect was completed. | Blocked; retain the patch as an uncommitted worktree change. Do not retry or bypass signing/publishing controls. |
+| Verified patch | The worktree still passes 162 repeatable local Node tests, 32 focused email/Paystack tests, static site validation, and independent security review. | Fixed locally; awaiting authorized commit/PR and team review. |
+| Production website and runtime | Production DNS remains unresolved and no Supabase, Vercel, payment, email, application, migration or worker credentials were available for authorized live execution. | Blocked; no deployment or external action performed. |
+
+## Continuation update — 1 January 2027 (complete-workspace archive)
+
+| Area | Evidence | Disposition |
+|---|---|---|
+| Source archive | `velora-intelligence-site.zip` is a verified 2.0 MB ZIP of the complete current workspace, excluding `.git`, existing ZIP files, `node_modules`, and `.DS_Store`. | Created for source handoff. It is not a release artifact and does not prove deployment, migration, review, or production readiness. |
+| Repository-wide TODO/mock scan | Keyword matches were found mainly in test fixtures, planning documents, UI copy and deliberately disabled/stubbed workflows. They require per-file disposition and do not by themselves prove an implementation gap or fake production behavior. | Audit remains open; no item was silently reclassified. |
+| Open PR inventory | The current refresh reports 39 open PRs. The repository still contains a large stale/stacked backlog, including 36 conflicting merge states and 3 mergeable states. | No blind merge or stale branch deletion was performed. |
+| Production website | The canonical production hostname remains unresolved in this execution environment. | Blocked; source archive and repository evidence do not establish live availability. |

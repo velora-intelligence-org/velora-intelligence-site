@@ -146,8 +146,8 @@ function buildRaw(to:string,subject:string,body:string,attachment?:{name:string,
 export default { fetch: withSupabase({auth:"secret:velora_scheduler"}, async(req,ctx)=>{
   if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
   if(req.method!=="POST") return reply(405,{error:"POST required"});
-  // Server-side kill switch: automation remains paused unless an operator explicitly sets the secret to false.
-  if(env("VELORA_EMAIL_AUTOMATION_PAUSED") === "true") return reply(200,{ok:true,paused:true,sent:0,reason:"Email automation is paused by the server-side safety switch."});
+  // Server-side kill switch: fail closed unless an operator explicitly releases it.
+  if(env("VELORA_EMAIL_AUTOMATION_PAUSED") !== "false") return reply(200,{ok:true,paused:true,sent:0,reason:"Email automation is paused until explicitly released by the server-side safety switch."});
   const url=env("SUPABASE_URL"), service=env("SUPABASE_SERVICE_ROLE_KEY");
   if(!url||!service) return reply(503,{error:"Backend configuration unavailable."});
   const db=ctx.supabaseAdmin;

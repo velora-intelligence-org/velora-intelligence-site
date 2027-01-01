@@ -4,12 +4,12 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../supabase/functions/velora-email-auto-sender/index.ts", import.meta.url), "utf8");
 
-test("email sender runs by default with a server-side emergency pause before send processing", () => {
+test("email sender fails closed unless the server-side emergency pause is explicitly released", () => {
   const pause = source.indexOf('VELORA_EMAIL_AUTOMATION_PAUSED');
   const send = source.indexOf('gmail.googleapis.com/gmail/v1/users/me/messages/send');
   assert.ok(pause >= 0, "server-side emergency pause must exist");
   assert.ok(send > pause, "pause must run before Gmail send");
-  assert.ok(source.includes('if(env("VELORA_EMAIL_AUTOMATION_PAUSED") === "true")'), "only an explicit true value should pause the sender");
+  assert.ok(source.includes('if(env("VELORA_EMAIL_AUTOMATION_PAUSED") !== "false")'), "only an explicit false value should release the sender");
 });
 
 test("automatic email is restricted to verified low-risk business outreach", () => {
