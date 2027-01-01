@@ -2,6 +2,11 @@ import { withSupabase } from "npm:@supabase/server@1";
 import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 import { classifySectorOpportunityCurrentStatus, SECTOR_CURRENT_STATUS_METHOD, shouldRefreshSectorOpportunityStatus } from "../_shared/sector-current-status-evidence.ts";
 
+function toIsoTimestamp(value: unknown): string {
+  const parsed = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : "";
+}
+
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const MAX_BYTES = 262144;
 const TIMEOUT_MS = 12000;
@@ -230,9 +235,8 @@ async function inspect(row: any): Promise<Record<string, unknown>> {
   const priorSourceVerification = prior.source_verification && typeof prior.source_verification === "object"
     ? prior.source_verification : {};
   const priorCurrentStatusMethod = String(priorSourceVerification.current_status_method || "");
-  const priorGenericStatusCheckedAt = String(priorSourceVerification.current_status_checked_at || "");
-  const rowCurrentStatusCheckedAt = row.current_status_checked_at
-    ? new Date(String(row.current_status_checked_at)).toISOString() : "";
+  const priorGenericStatusCheckedAt = toIsoTimestamp(priorSourceVerification.current_status_checked_at);
+  const rowCurrentStatusCheckedAt = toIsoTimestamp(row.current_status_checked_at);
   const genericStatusStillOwns = priorCurrentStatusMethod === SECTOR_CURRENT_STATUS_METHOD &&
     !!priorGenericStatusCheckedAt && !!rowCurrentStatusCheckedAt &&
     priorGenericStatusCheckedAt === rowCurrentStatusCheckedAt;
@@ -378,7 +382,7 @@ export default {
           currentStatus: row.current_status_verification,
           currentStatusCheckedAt: row.current_status_checked_at,
           currentStatusMethod: sourceVerification?.current_status_method === SECTOR_CURRENT_STATUS_METHOD &&
-            String(sourceVerification?.current_status_checked_at || "") === String(row.current_status_checked_at || "")
+            toIsoTimestamp(sourceVerification?.current_status_checked_at) === toIsoTimestamp(row.current_status_checked_at)
             ? sourceVerification.current_status_method : null
         }, now);
         const sourceKey = String(row.source_name || "").trim().toLowerCase();
