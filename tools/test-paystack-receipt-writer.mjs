@@ -70,3 +70,10 @@ test("Paystack PG17 fixture seeds the seller identity and exact provider paid_at
   assert.doesNotMatch(sqlTest, /insert into public\.organizations\(id,owner_id\)\s+values\([^;]*'VELORA INTELLIGENCE'/);
   assert.doesNotMatch(sqlTest, /900001,25000,'NGN',now\(\)/);
 });
+
+test("Paystack writer rejects a null verification mode", async () => {
+  const writer = await readFile("supabase/migrations/20270101023500_paystack_verified_receipt_writer.sql", "utf8");
+  const sqlTest = await readFile("supabase/tests/paystack_verified_receipt_writer_test.sql", "utf8");
+  assert.match(writer, /p_verification is null\s+OR p_verification not in/);
+  assert.match(sqlTest, /null Paystack verification mode was accepted/);
+});
