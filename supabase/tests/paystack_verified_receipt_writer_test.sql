@@ -117,6 +117,21 @@ begin
   begin
     perform public.velora_record_verified_paystack_receipt(
       '22222222-2222-4222-8222-222222222222',
+      'VELORA-'||repeat('A',32),
+      900001,25000,'NGN',timestamptz '2027-01-01 00:00:00+00',
+      null,
+      'https://paystack.com/transactions/900001',
+      repeat('a',64),
+      timestamptz '2027-01-01 00:00:00+00'
+    );
+    raise exception 'FAIL: null Paystack verification mode was accepted';
+  exception
+    when sqlstate '22023' then null;
+  end;
+
+  begin
+    perform public.velora_record_verified_paystack_receipt(
+      '22222222-2222-4222-8222-222222222222',
       'VELORA-'||repeat('B',32),
       900002,25000,'NGN',now(),
       'server_to_server_success',
