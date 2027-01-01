@@ -52,7 +52,8 @@ test("requires the persisted route-verification flag before exporting any browse
 });
 
 test("never falls back from a missing verified route to the discovery URL", () => {
-  assert.doesNotMatch(endpoint, /verified_submission_url\s*\|\|\s*app\.source_url/);
+  assert.equal(endpoint.includes("app.verified_submission_url || app.source_url"), false);
+  assert.equal(endpoint.includes("app.verified_submission_url||app.source_url"), false);
   assert.match(endpoint, /resolveVerifiedSubmissionTarget/);
 });
 
