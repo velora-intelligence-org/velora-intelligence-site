@@ -74,3 +74,11 @@ This section supersedes earlier statements above where live API evidence differs
 - No production SQL, Edge Function deployment, worker activation, live email, payment, application submission, billing change, Vercel project deletion, or domain/routing change was performed.
 - Current production migration/schema parity, Paystack sandbox, provider-authorized submission receipts, and exact deployed Edge Function versions remain unverified.
 - The exact action needed to release the two GitHub Actions runs must be determined by an authorized repository/organization maintainer; the API data available here does not identify the gate.
+
+
+### Additional reconciliation — Paystack and dashboard PRs
+
+- PR #220 remains open but is based on older commit `033a7a1aa02f474b555f5ce4ab7731b62be5668a`. Its earlier Paystack design uses a dedicated NOLOGIN verifier, owner-registered Vault webhook secrets, timestamp/key-ID/HMAC validation in PostgreSQL, and private event idempotency records. It is materially different from the new shared-service-role RPC introduced by PR #286 and must be reviewed as a security architecture predecessor, not treated as safely superseded or merged blindly.
+- PR #286's new writer must not be considered a safe replacement for PR #220's verifier boundary while shared `service_role` can call it with caller-supplied verification claims. Reconcile both designs on a current-main branch and preserve the strongest independently testable controls.
+- PR #285 has been marked ready for review. Its exact head remains `8ad786364da9fcd3ada4634412bdff4fbaef75fd`; both source-validation and public-schema permission-boundary workflows passed on that head. `velora-security-reviewers` has now been requested. No merge was performed.
+- PR #284 was closed as a duplicate of #285 after confirming the same three changed files and equivalent dashboard implementation/test content. The close comment records the canonical PR.
