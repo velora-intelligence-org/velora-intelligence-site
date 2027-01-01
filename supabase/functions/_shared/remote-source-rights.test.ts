@@ -7,7 +7,7 @@ const jobicy = {
 };
 const himalayas = {
   source_name: "Himalayas", source_url: "https://himalayas.app/jobs/api?limit=20",
-  enabled: true, health_status: "healthy", rights_status: "open_data"
+  enabled: true, health_status: "healthy", rights_status: "open_data", access_mode: "public_no_key"
 };
 
 Deno.test("allows only exact enabled healthy open-data Jobicy and Himalayas registry entries", () => {
