@@ -354,6 +354,7 @@ DECLARE
   v_product_slug text;
   v_payload_hash text;
   v_order record;
+  v_org_owner uuid;
   v_paid_at timestamptz;
   v_event_id uuid;
   v_rows integer;
@@ -610,13 +611,20 @@ BEGIN
     RAISE EXCEPTION 'Store order paid transition did not update exactly one pending order.';
   END IF;
 
+  SELECT owner_id INTO v_org_owner
+  FROM public.organizations
+  WHERE id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid;
+  IF v_org_owner IS NULL THEN
+    RAISE EXCEPTION 'Velora seller workspace owner could not be resolved for Paystack receipt attribution.';
+  END IF;
+
   INSERT INTO public.global_revenue_ledger(
     organization_id,created_by,store_order_id,entry_type,title,amount,currency_code,status,
     event_date,payment_reference,evidence_notes,verified_at,verified_by,updated_at
   )
   VALUES(
     'fe577b61-ce5a-4a47-9663-32cf9a19b2d7'::uuid,
-    v_order.user_id,v_order.id,'receipt','Velora Store order payment',
+    v_org_owner,v_order.id,'receipt','Velora Store order payment',
     v_amount_minor::numeric/100,v_currency,'verified',v_paid_at::date,v_reference,
     jsonb_build_object(
       'provider','Paystack',
@@ -665,7 +673,7 @@ $function$;
 ALTER FUNCTION private.velora_process_paystack_webhook_core(text,text) OWNER TO velora_paystack_verifier;
 REVOKE CREATE ON SCHEMA private FROM velora_paystack_verifier;
 
-GRANT SELECT ON public.store_orders,public.store_products,public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
+GRANT SELECT ON public.organizations,public.store_orders,public.store_products,public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
 GRANT UPDATE(status,paid_at,updated_at) ON public.store_orders TO velora_paystack_verifier;
 GRANT INSERT ON public.global_revenue_ledger,public.store_order_fulfilments TO velora_paystack_verifier;
 GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text) TO velora_paystack_verifier;
