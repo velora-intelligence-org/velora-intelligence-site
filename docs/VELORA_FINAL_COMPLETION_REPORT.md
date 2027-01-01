@@ -119,3 +119,193 @@ These are repository CI results only. The Paystack fixture still does not reprod
 Vercel's canonical project remains connected to the correct repository/domain, but the latest READY production deployment remains at b57ae4abf0f287dba918da8f1273fef320277d45, behind current main. The project reports a canceled latest deployment and recent build-rate-limit failures. Current main is not confirmed deployed. No production actions or paid changes were made.
 
 **Readiness decision remains NOT PRODUCTION READY.**
+
+## Consolidated final report — 1 January 2027
+
+### Executive decision
+
+**NOT PRODUCTION READY — one or more acceptance criteria remain unmet.**
+
+This is the authoritative repository-state decision. Repository implementation and offline/isolated testing have progressed, but exact GitHub workflow approval, independent security review, production Supabase parity, production Vercel deployment identity, migration provenance, and provider staging/release authorization remain external blockers.
+
+### Repository and commit state
+
+| Item | Final value |
+|---|---|
+| Repository | `velora-intelligence-org/velora-intelligence-site` |
+| Primary branch | `main` |
+| Final main SHA | `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f` |
+| Main commit | `Merge pull request #317 from velora-intelligence-org/reconcile/email-route-tests` |
+| Final PR count | 300 PRs: 38 open, 170 merged, 92 closed/unmerged or closed non-merged |
+| Worktree | Clean in repository main state; a report branch is active for this handoff |
+| Migrations | 61 repository migration files |
+| Edge Functions | 62 `index.ts` entry points |
+| SQL tests | 27 repository SQL test files |
+| Workflows | 12 workflow files |
+
+### Original priority PR disposition
+
+| PR | Final disposition | Evidence and reason |
+|---|---|---|
+| #98 | Open, not merge-ready | Paystack revenue work remains divergent and critically dependent on independent review, exact deployed trigger/Vault behavior, and production-equivalent staging. |
+| #122 | Open, draft, stacked | TED/World Bank signing work has not been reconstructed as a current-main merge. |
+| #124 | Open, divergent | CanadaBuys rights preflight work remains based on a pre-current-main stack. |
+| #142 | Open, divergent | Source-run successful-run immutability overlaps newer source-run work and is not reconstructed onto a unique current-main branch. |
+| #148 | Open, divergent | Provider authorization is source-controlled at an old head, but exact current-main reconstruction and independent review remain incomplete. |
+| #150 | Open, divergent | Pinned transport is newly reconstructed as PR #318 against current main; the original remains open to avoid duplicate merge. |
+| #240 | Open, review-required | Production candidate is large and overlapping; not merged while review/CI gates remain unresolved. |
+| #312 | Closed, superseded | Closed in favor of focused World Bank work. |
+| #316 | Merged | Merged as `a27e6127425a64027343e12d64427c29d6069192`; exact-head CI passed and staging was skipped. |
+| #317 | Merged | Merged as `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f`; email route tests passed. |
+
+### Current open PR disposition
+
+| PR group | Final disposition |
+|---|---|
+| #318–#320 | Open focused follow-up work. Heads `6129c0f4a4141248e9c387bc8db9a5720fc9f478`, `73adb30cce39f92e09a4dc23a9ee4267dc3ab3a1`, and `2da320969da730da84c87472d6ca05b1546c89c1`. No merge. |
+| #252–#260 | Approved but divergent; AfDB/TED/World Bank/remote-work source-run lease work requires exact-current-main reconstruction. |
+| #240, #206, #170 | Open with `REVIEW_REQUIRED`; no blind merge. |
+| #203, #199, #196, #193, #187, #178, #167, #138, #117, #101, #98, #91, #88, #82, #7 | Approved but currently DIRTY or stacked; preserve-then-reconstruct classification, not merge-ready on exact current main. |
+| #186, #171, #128, #132 | Draft or unstable and not merge-ready. |
+| #150, #148, #142, #139, #124, #122, #102 | Security/source-run/coverage work requires focused reconstruction and exact-head independent review. |
+
+The 170 historical merged PRs are dispositioned as merged; no claim is made that each historical merge implies production deployment or provider activation.
+
+### Conflict files and resolutions
+
+| Change | Conflict state | Resolution |
+|---|---|---|
+| PR #318 SSRF fix | No conflict against current `main` at branch creation; 8 files changed | Reconstructed pinned transport and destination policy only, then wired the two active source-fetch endpoints. |
+| PR #319 Paystack fixture | No merge conflict with current `main` | Fixture-only correction; migration behavior unchanged. |
+| PR #320 report refresh | No merge conflict with current `main` | Documentation-only evidence refresh. |
+| Existing open PR stacks | DIRTY/UNSTABLE or stacked bases | Not merged or reconstructed by blind GitHub merge; requires per-PR replay against current `main`, exact-head CI, and independent review. |
+
+No branch was force-reset, rebased destructively, or deleted.
+
+### Canonical implementation dependency graph
+
+1. Static frontend and Vercel/GitHub Pages origins → exact-origin CORS and authenticated Supabase clients.
+2. Supabase Edge Functions → service-role isolation, organization membership, and RPC boundaries.
+3. Opportunity discovery/import → source registry rights → atomic ingestion reservation → source-run recorder → current-status verifier.
+4. Opportunity preparation → fresh verified-open gate → application provider authorization → human-ready draft.
+5. Submission case → creator-scoped membership → provider route verification → human authorization → browser handoff → receipt evidence.
+6. Browser extension → exact HTTPS host, per-site permission, explicit final submission, and unverified receipt candidates.
+7. Paystack initialize/verify/webhook → isolated HMAC/Vault/verifier role → idempotent event processing → verified ledger receipt only.
+8. Revenue dashboards → verified receipt read RPC; never infer collected cash from pending transactions, references, URLs, or manual entries.
+9. Gmail OAuth/outbound sender → pause guard, immutable approval, suppression, atomic reconciliation, uncertain-send review.
+10. Shopify/commerce → OAuth/Vault/merchant authorization → order/fulfilment reconciliation → digital delivery.
+
+### Exact commits and SHAs
+
+| Work | Commit / SHA | Result |
+|---|---|---|
+| Current main | `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f` | Repository baseline |
+| PR #318 head | `6129c0f4a4141248e9c387bc8db9a5720fc9f478` | Open, not merged |
+| PR #319 head | `73adb30cce39f92e09a4dc23a9ee4267dc3ab3a1` | Open, not merged |
+| PR #320 head | `2da320969da730da84c87472d6ca05b1546c89c1` | Open, not merged |
+| PR #316 merge | `a27e6127425a64027343e12d64427c29d6069192` | Merged |
+| PR #317 merge | `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f` | Merged |
+
+### Exact test results
+
+| Test | Result | Evidence |
+|---|---|---|
+| Full Node contract suite | 165 passed, 0 failed | Local `node --test tools/test-*.mjs` |
+| Focused Paystack Node suite | 17 passed, 0 failed | Local contract suite |
+| Site validation | Passed | 516 source/document files and 134 HTML pages |
+| Opportunity write guards | Passed | PostgreSQL 17, three clean databases |
+| Paystack webhook trust boundary | Passed | PostgreSQL 17 with disposable Supabase-style Vault/authenticator shim |
+| Paystack receipt writer | Passed | Disposable PostgreSQL 17 fixture |
+| Portal capture/confirmation | Passed | Disposable PostgreSQL 17 fixture |
+| Public-schema privileges and defaults | Passed | Exact setup/migration/test sequence |
+| Security-definer heartbeat ownership | Passed | Disposable PostgreSQL 17 fixture |
+| Source-run recorder ACL | Passed | Disposable PostgreSQL 17 fixture |
+| Fresh-status preparation/requeue | Passed | Disposable PostgreSQL 17 fixture |
+| Submission route verification | Passed | Disposable PostgreSQL 17 fixture |
+| Submission sync | Passed | Disposable PostgreSQL 17 fixture |
+| Heartbeat ownership | Passed | Disposable PostgreSQL 17 fixture |
+| CanadaBuys atomic finalization | Passed | Disposable PostgreSQL 17 fixture |
+| CanadaBuys claim recovery | Passed | Disposable PostgreSQL 17 fixture |
+| Legacy scheduler pause | Passed | Disposable PostgreSQL 17 fixture |
+| Manual revenue RPC | Passed | Disposable PostgreSQL 17 fixture |
+| Deno pinned transport tests | Not completed locally | JSR/npm/DNS certificate resolution blocked |
+
+### Exact workflow URLs
+
+- Main source validation: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53177792051
+- Main website health: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53177791946
+- PR #318 source validation: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53190864566
+- PR #318 action approval: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53190864579
+- PR #318 public schema: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53190864561
+- PR #318 Grants staging: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53190864620
+- PR #319 source validation: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194465087
+- PR #319 public schema: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194465031
+- PR #319 Grants staging: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194465139
+- PR #320 source validation: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194747632
+- PR #320 public schema: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194747629
+- PR #320 Grants staging: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194747617
+
+All exact-head workflow runs for PR #318/#319/#320 concluded `action_required`; no workflow was bypassed.
+
+### Independent security review
+
+The initial independent review identified one medium-severity SSRF finding: public-looking hostnames were not DNS/IP-pinned. PR #318 reconstructs the pinned HTTPS transport and strict destination policy and wires both source-fetch endpoints.
+
+A second independent security re-review found no vulnerabilities in the pinned transport patch. Code review found no significant issues. Independent `velora-security-reviewers` team review has been requested but has not submitted a review.
+
+### Database and Edge Function parity
+
+| Area | Evidence | Disposition |
+|---|---|---|
+| Repository migrations | 61 migration files; isolated PostgreSQL 17 fixtures pass critical boundaries | Source present; production ledger not reconciled |
+| Repository Edge Functions | 62 entry points; source-contract and focused Node/Deno tests exist | Source present; production deployed versions not inventoried |
+| Migration provenance | Repository migration history cannot reconstruct production ledger alone | Blocked externally |
+| Production schema/RLS/triggers/RPCs | No authorized production catalog access | Not verified |
+| Deployed Edge Function parity | No authorized production inventory/version access | Not verified |
+| Scheduler/cron ownership | No authorized production schedule inspection | Not verified |
+| Backup/restore and rollback | No fresh restore rehearsal | Not verified |
+
+No production migration or Edge Function deployment was performed.
+
+### Production deployment evidence
+
+GitHub Pages and static validation evidence exists, but local public DNS resolution was unavailable in this pass. Vercel preview status contexts are present, but exact production deployment SHA, canonical alias ownership, environment scopes, build logs, and build-rate-limit identity remain unverified from an authorized production session.
+
+No production Vercel deployment, production domain change, or paid Vercel action was performed.
+
+### Payment and revenue readiness
+
+Repository source and isolated PostgreSQL/Node fixtures support signed Paystack webhook replay protection and verified receipt authority. Actual deployed trigger/RPC parity, Supabase Vault secret presence, live/test separation, Paystack sandbox, order binding against production schema, refunds/reversals/disputes, and reconciled collected revenue remain unverified.
+
+No real charge, refund, transfer, or purchase was performed.
+
+### Application and opportunity readiness
+
+The source controls fresh-status verification, provider authorization, human review, route verification, receipt candidates, and uncertain outcomes. These remain not production-ready until exact production schema/function parity, independent route/receipt evidence, staging application-provider forms, and explicit user authorization are demonstrated.
+
+No real application was submitted.
+
+### Email and commerce readiness
+
+Email automation remains fail-closed and disabled. OAuth, suppression, reconciliation, and no-send safeguards are source-controlled but not production-proven. Shopify/commerce source requires test-merchant OAuth, Vault, order reconciliation, fulfilment, and delivery verification.
+
+No live email, outreach, negotiation, purchase, or merchant action was performed.
+
+### Outstanding blockers
+
+| Blocker | Responsible party | Next action |
+|---|---|---|
+| PR #318/#319/#320 GitHub workflow approval | Repository maintainer | Approve exact workflow runs under repository policy; do not bypass or weaken checks |
+| Independent security review | `velora-security-reviewers` / repository maintainers | Submit formal review for PR #318 and critical database/payment/application changes |
+| Production Vercel access | Vercel project/account owner | Provide read-only deployment/settings inventory and verify canonical alias and exact deployed SHA |
+| Production Supabase access | Supabase project owner | Provide read-only catalog access and explicitly approved staging-equivalent project |
+| Migration provenance | Database maintainers | Recover ledger history and rehearse migration/rollback on staging |
+| Grants.gov staging | Grants.gov/provider or network owner | Restore permitted staging connectivity and rerun exact-identity tests |
+| Paystack/commerce staging | Repository owner plus Paystack/Shopify | Run provider sandbox test mode only after reviewed migration/function deployment |
+| Email staging | Repository owner/provider | Validate OAuth, pagination, suppression and no-send controls with test fixtures |
+| End-to-end platform staging | Repository owner/release team | Run authenticated tenant, application, receipt, browser, email, Shopify and recovery tests |
+| Explicit release authorization | Production owner | Authorize migrations, function deployment, schedulers and domain changes separately |
+
+### Final readiness decision
+
+**NOT PRODUCTION READY — all acceptance criteria are not demonstrably satisfied.**
