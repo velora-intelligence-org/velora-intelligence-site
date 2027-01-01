@@ -7,7 +7,7 @@ const core = readFileSync("supabase/functions/_shared/grantsgov-current-status-p
 
 test("exact source-rights and permitted-field preflight occurs before publisher requests", () => {
   const preflight = source.indexOf("sector_source_registry");
-  const request = source.indexOf("verifyOneGrantsGovSourceRecord");
+  const request = source.indexOf("const verification = await verifyOneGrantsGovSourceRecord");
   assert.ok(preflight >= 0 && request > preflight);
   assert.match(source, /permission\?\.enabled !== true/);
   assert.match(source, /permission\?\.rights_status !== "open_data"/);
