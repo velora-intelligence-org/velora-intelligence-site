@@ -7,6 +7,7 @@ on:
       - feature/global-country-sector-platform-channel-coverage
       - reconcile/global-coverage-on-funding-registry
       - reconcile/source-inventory-on-global-coverage
+      - security/past-completion-attestation-vectors
     paths:
       - "supabase/functions/velora-discovery-dispatcher/index.ts"
       - "supabase/functions/velora-ted-procurement-import/index.ts"

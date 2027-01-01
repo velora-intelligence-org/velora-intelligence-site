@@ -71,8 +71,8 @@ declare
   ];
   v_now_ms bigint := floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint;
 begin
-  v_fields[11] := v_now_ms::text;
-  v_fields[12] := (v_now_ms + 3000)::text;
+  v_fields[11] := (v_now_ms - 3000)::text;
+  v_fields[12] := (v_now_ms - 1000)::text;
   begin
     perform public.record_source_run_attestation(v_fields,repeat('0',64));
     raise exception 'forged signature was accepted';
@@ -95,8 +95,8 @@ declare
   v_now_ms bigint := floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint;
   v_signature text;
 begin
-  v_fields[11] := v_now_ms::text;
-  v_fields[12] := (v_now_ms + 3000)::text;
+  v_fields[11] := (v_now_ms - 3000)::text;
+  v_fields[12] := (v_now_ms - 1000)::text;
 
   v_fields[8] := 'https://example.com/api';
   v_signature := public.test_source_run_attestation_signature(v_fields);
@@ -134,8 +134,8 @@ begin
   exception when invalid_parameter_value then null;
   end;
 
-  v_fields[11] := v_now_ms::text;
-  v_fields[12] := (v_now_ms + 3000)::text;
+  v_fields[11] := (v_now_ms - 3000)::text;
+  v_fields[12] := (v_now_ms - 1000)::text;
   v_fields[13] := '503';
   v_signature := public.test_source_run_attestation_signature(v_fields);
   begin
@@ -167,8 +167,8 @@ declare
   ];
   v_now_ms bigint := floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint;
 begin
-  v_fields[11] := v_now_ms::text;
-  v_fields[12] := (v_now_ms + 3000)::text;
+  v_fields[11] := (v_now_ms - 3000)::text;
+  v_fields[12] := (v_now_ms - 1000)::text;
   perform public.record_source_run_attestation(
     v_fields,
     public.test_source_run_attestation_signature(v_fields)
