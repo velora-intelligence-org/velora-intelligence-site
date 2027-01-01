@@ -348,6 +348,11 @@ check("sector source verifier refreshes stale verified and unverified rows with 
   assert.match(sectorVerifier, /current_status_method/);
   assert.match(sectorVerifier, /published_at/);
   assert.match(sectorVerifier, /\.eq\("source_verified", Boolean\(row\.source_verified\)\)/);
+  assert.match(sectorVerifier, /\.is\("current_status_verification", null\)/);
+  assert.match(sectorVerifier, /\.eq\("current_status_checked_at", row\.current_status_checked_at\)/);
+  assert.match(sectorVerifier, /perSourceRunLimit = 2/);
+  assert.match(sectorVerifier, /current_status_verified_open/);
+  assert.match(sectorVerifier, /current_status_verified_not_open/);
   assert.match(sectorVerifier, /maybeSingle/);
   assert.match(sectorVerifier, /concurrent_verification_changed/);
   assert.match(sectorVerifier, /!updatedOpportunity/);
