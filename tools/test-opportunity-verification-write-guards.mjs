@@ -62,6 +62,17 @@ test("member-created source registry entries cannot claim reuse rights", () => {
   assert.match(migration, /Source identity, access and reuse rights are controlled by trusted administrators/);
 });
 
+test("service-role importers cannot change source rights or reactivate disabled sources", () => {
+  assert.match(migration, /new\.rights_status := 'unreviewed'/);
+  assert.match(migration, /new\.rights_status := old\.rights_status/);
+  assert.match(migration, /new\.permitted_fields := old\.permitted_fields/);
+  assert.match(migration, /new\.enabled := old\.enabled/);
+  assert.match(migration, /workers may update operational health only/);
+  assert.match(legacyMigration, /enabled = false/);
+  assert.match(legacyMigration, /where enabled is true/);
+  assert.match(sqlTest, /service_role importer changed source rights or re-enabled an unapproved source/);
+});
+
 test("Discovery Quality Centre uses the owner evidence RPC, not direct flag writes", () => {
   assert.match(page, /db\.rpc\('velora_record_sector_opportunity_review'/);
   assert.doesNotMatch(page, /from\('sector_opportunities'\)\.update/);

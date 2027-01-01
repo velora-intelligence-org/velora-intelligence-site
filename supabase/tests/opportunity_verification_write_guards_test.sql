@@ -712,7 +712,22 @@ update public.sector_opportunities
  set source_verified=true
  where id='22222222-2222-4222-8222-222222222222';
 update public.sector_source_registry
- set rights_status='open_data',permitted_fields=array['title','deadline'],enabled=true,health_status='healthy',last_checked_at=now(),last_success_at=now()
+ set rights_status='open_data',permitted_fields=array['title','deadline'],
+     access_mode='public_no_key',enabled=true,health_status='healthy',
+     last_checked_at=now(),last_success_at=now()
+ where source_name='Member proposed source';
+do $service_role_rights$
+begin
+ if not exists(select 1 from public.sector_source_registry
+   where source_name='Member proposed source'
+   and rights_status='unreviewed' and cardinality(permitted_fields)=0
+   and access_mode='manual' and enabled is false) then
+   raise exception 'FAIL: service_role importer changed source rights or re-enabled an unapproved source';
+ end if;
+end $service_role_rights$;
+-- Operational health can be recorded without changing the rights or activation decision.
+update public.sector_source_registry
+ set health_status='healthy',last_checked_at=now(),last_success_at=now()
  where source_name='Member proposed source';
 reset role;
 
