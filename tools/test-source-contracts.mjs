@@ -54,6 +54,18 @@ const preparationGateMigration = read("supabase/migrations/20261224124000_applic
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const replyMonitor = read("supabase/functions/velora-email-reply-monitor/index.ts");
+const discoveryReliability = read("global-opportunity-discovery-source-reliability-engine.html");
+
+check("manual browser discovery activity cannot promote source health", () => {
+  const start = discoveryReliability.indexOf("async function logRun(");
+  const end = discoveryReliability.indexOf("async function runOne(", start);
+  assert.ok(start >= 0 && end > start, "manual discovery logger must remain identifiable");
+  const logger = discoveryReliability.slice(start, end);
+  assert.match(logger, /global_discovery_run_history.*insert/);
+  assert.doesNotMatch(logger, /global_discovery_sources.*update/);
+  assert.match(discoveryReliability, /origin is not yet recorded separately/);
+  assert.match(discoveryReliability, /not verified importer-health evidence/);
+});
 
 check("one automatic Pages deployment workflow", () => {
   assert.match(deploy, /push:\s*\n\s*branches:\s*\[main\]/);
@@ -142,6 +154,15 @@ check("Paystack connection test is owner-authenticated and read-only", () => {
   assert.doesNotMatch(paystackHealth, /transaction\/initialize/);
   assert.match(platformRegistry, /Test Paystack API \(no charge\)/);
   assert.match(supabaseConfig, /\[functions\.velora-paystack-health-check\]\s+verify_jwt = true/);
+});
+
+const legacyOpportunityVerifier = read("supabase/functions/velora-opportunity-source-verifier/index.ts");
+check("legacy Opportunity Desk verifier allows only exact production and legacy origins", () => {
+  assert.ok(legacyOpportunityVerifier.includes('"https://velora-intelligence-site.vercel.app"'));
+  assert.ok(legacyOpportunityVerifier.includes('"https://odorhenry002.github.io"'));
+  assert.ok(legacyOpportunityVerifier.includes("ALLOWED_ORIGINS.has(req.headers.get"));
+  assert.ok(legacyOpportunityVerifier.includes("corsHeaders(req)"));
+  assert.ok(!legacyOpportunityVerifier.includes('"Access-Control-Allow-Origin": "*"'));
 });
 
 check("Paystack initialization and verification allow the deployed origins", () => {
@@ -320,6 +341,7 @@ check("opportunity source controls remain visible to bounded quality review", ()
 
 
 const sectorVerifier = read("supabase/functions/velora-sector-opportunity-source-verifier/index.ts");
+const sectorStatusEvidence = read("supabase/functions/_shared/sector-current-status-evidence.ts");
 check("aggregate feed roots are deferred from per-listing source title verification", () => {
   for (const url of [
     "https://kadppa-backend-972168318932.us-central1.run.app/api/v1/exports/oc4ids",
@@ -331,10 +353,49 @@ check("aggregate feed roots are deferred from per-listing source title verificat
   assert.match(sectorVerifier, /Aggregate export\/list URLs remain in discovery/);
 });
 
+check("sector source verifier refreshes stale verified and unverified rows with compare-and-set", () => {
+  assert.match(sectorVerifier, /\.select\("id,title,source_url,source_name,source_verified,/);
+  assert.match(sectorVerifier, /\.in\("source_verified", \[false, true\]\)/);
+  assert.match(sectorVerifier, /shouldRefreshSectorOpportunityStatus/);
+  assert.match(sectorVerifier, /current_status_method/);
+  assert.match(sectorVerifier, /genericStatusStillOwns/);
+  assert.match(sectorVerifier, /toIsoTimestamp/);
+  assert.match(sectorVerifier, /published_at/);
+  assert.match(sectorVerifier, /\.eq\("source_verified", Boolean\(row\.source_verified\)\)/);
+  assert.match(sectorVerifier, /\.is\("current_status_verification", null\)/);
+  assert.match(sectorVerifier, /\.eq\("current_status_checked_at", row\.current_status_checked_at\)/);
+  assert.match(sectorVerifier, /perSourceRunLimit = 2/);
+  assert.match(sectorVerifier, /current_status_verified_open/);
+  assert.match(sectorVerifier, /current_status_verified_not_open/);
+  assert.match(sectorVerifier, /maybeSingle/);
+  assert.match(sectorVerifier, /concurrent_verification_changed/);
+  assert.match(sectorVerifier, /!updatedOpportunity/);
+});
+
+check("sector current status requires exact title, explicit publisher open signals and fresh date evidence", () => {
+  assert.match(sectorVerifier, /classifySectorOpportunityCurrentStatus/);
+  assert.match(sectorVerifier, /current_status_checked_at/);
+  assert.match(sectorVerifier, /current_status_evidence/);
+  assert.ok(sectorStatusEvidence.includes("verified_open"));
+  assert.ok(sectorStatusEvidence.includes("verified_not_open"));
+  assert.ok(sectorStatusEvidence.includes("SECTOR_STATUS_FRESHNESS_MS"));
+  assert.ok(sectorStatusEvidence.includes("SECTOR_STATUS_RETRY_BACKOFF_MS"));
+  assert.ok(sectorStatusEvidence.includes("hasFutureDeadline || hasRecentPublication"));
+  assert.ok(sectorStatusEvidence.includes("Reachability/title match alone"));
+});
 check("CanadaBuys is verified only against its official government source domain", () => {
   assert.ok(sectorVerifier.includes('"canadabuys": ["canadabuys.canada.ca"]'));
-  assert.match(sectorVerifier, /normalizeText\(text\)\.includes\(normalizedTitle\)/);
+  assert.match(sectorVerifier, /normalizedPage\.includes\(normalizedTitle\)/);
   assert.match(sectorVerifier, /titleMatch/);
+  assert.match(sectorVerifier, /assertScheduledSourceAllowed/);
+  assert.match(sectorVerifier, /sector_source_runs/);
+  assert.match(sectorVerifier, /const concurrency = 1/);
+  assert.match(sectorVerifier, /selectedSourceCounts\.get\(sourceKey\)/);
+  assert.match(sectorVerifier, /perSourceRunLimit = 2/);
+  assert.match(sectorVerifier, /closureSignals/);
+  assert.match(sectorVerifier, /classifySectorOpportunityCurrentStatus/);
+  assert.match(sectorVerifier, /canUpdateCurrentStatus/);
+  assert.match(sectorVerifier, /current_status_checked_at/);
 });
 
 const canadaBuysReconcile = read("supabase/functions/velora-canadabuys-official-reconcile/index.ts");
@@ -450,6 +511,62 @@ check("scheduled application preparation checks a service-role-only profile gate
   assert.match(preparationGateMigration, /set search_path to ''/i);
   assert.match(preparationGateMigration, /revoke all on function public\.velora_application_preparation_is_enabled\(\) from public, anon, authenticated/i);
   assert.match(preparationGateMigration, /grant execute on function public\.velora_application_preparation_is_enabled\(\) to service_role/i);
+});
+
+const authPage = read("auth.html");
+check("password reset redirects to the current deployment origin", () => {
+  const resetStart = authPage.indexOf("document.getElementById('reset')");
+  const resetEnd = authPage.indexOf("document.getElementById('create-org')", resetStart);
+  assert.ok(resetStart >= 0 && resetEnd > resetStart, "password reset handler must exist");
+  const resetHandler = authPage.slice(resetStart, resetEnd);
+  assert.match(resetHandler, /redirectTo:\s*new URL\('auth\.html',\s*location\.href\)\.href/);
+  assert.doesNotMatch(resetHandler, /odorhenry002\.github\.io/);
+});
+
+
+const corsHelper = read("supabase/functions/_shared/velora-cors.ts");
+const corsProtectedFunctions = [
+  "supabase/functions/velora-send-client-invite/index.ts",
+  "supabase/functions/velora-automation-approval/index.ts",
+  "supabase/functions/velora-portfolio-draft/index.ts",
+  "supabase/functions/store-admin-ops/index.ts",
+  "supabase/functions/velora-link-existing-client/index.ts",
+  "supabase/functions/velora-delivery-update/index.ts",
+  "supabase/functions/funding-discovery/index.ts",
+  "supabase/functions/freelance-discovery/index.ts",
+  "supabase/functions/velora-submission-agent-queue/index.ts",
+  "supabase/functions/store-digital-delivery/index.ts",
+  "supabase/functions/velora-task-queue-control/index.ts",
+  "supabase/functions/velora-supplier-candidate-promote/index.ts",
+  "supabase/functions/velora-discovery-dispatcher/index.ts",
+  "supabase/functions/velora-supplier-evidence-capture/index.ts",
+  "supabase/functions/velora-application-preparer/index.ts",
+  "supabase/functions/velora-browser-application-package/index.ts",
+];
+check("shared CORS helper allows only exact canonical origins and uses no wildcard", () => {
+  assert.match(corsHelper, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(corsHelper, /https:\/\/odorhenry002\.github\.io/);
+  assert.match(corsHelper, /https:\/\/velora-intelligence-site\.netlify\.app/);
+  assert.match(corsHelper, /isAllowedVeloraOrigin/);
+  assert.match(corsHelper, /: "null"/);
+  assert.doesNotMatch(corsHelper, /Access-Control-Allow-Origin["']?\s*:\s*["']\*["']/);
+});
+check("all production browser Edge Functions reject missing and untrusted origins", () => {
+  for (const path of corsProtectedFunctions) {
+    const source = read(path);
+    assert.match(source, /isAllowedVeloraOrigin\((?:origin|requestOrigin)\)/, path + " must enforce the shared allowlist");
+    assert.match(source, /veloraCorsHeaders\(/, path + " must return origin-aware CORS headers");
+    assert.doesNotMatch(source, /Access-Control-Allow-Origin["']?\s*:\s*["']\*["']/);
+  }
+  const preparer = read("supabase/functions/velora-application-preparer/index.ts");
+  assert.doesNotMatch(preparer, /if \(requestOrigin &&/);
+  const browserPackage = read("supabase/functions/velora-browser-application-package/index.ts");
+  assert.doesNotMatch(browserPackage, /allowedOrigins\.has\(origin\) \? origin : "https:\/\/odorhenry002\.github\.io"/);
+});
+check("customer invitation redirects follow the exact approved request origin", () => {
+  const invite = read("supabase/functions/velora-send-client-invite/index.ts");
+  assert.match(invite, /const pagesBasePath = origin === "https:\/\/odorhenry002\.github\.io" \? "\/velora-intelligence-site" : ""/);
+  assert.match(invite, /new URL\(pagesBasePath \+ "\/customer-portal\.html", origin\)\.href/);
 });
 
 check("AfDB procurement links enforce an exact hostname or true subdomain boundary", () => {

@@ -52,3 +52,14 @@ verify_jwt = true
 
 [functions.velora-action-dispatcher]
 verify_jwt = true
+
+# The endpoint validates the bearer session and workspace owner itself.
+[functions.velora-referral-revenue-engine]
+verify_jwt = false
+
+# Scheduler-secret endpoints; handlers independently validate the exact source scope.
+[functions.velora-grantsgov-readonly-status-verifier]
+verify_jwt = false
+
+[functions.velora-grantsgov-current-status-worker]
+verify_jwt = false

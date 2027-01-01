@@ -124,8 +124,51 @@ security invoker
 set search_path = ''
 as $$
 begin
-  if current_user in ('postgres', 'service_role')
+  if current_user in ('postgres', 'supabase_admin') then
+    return new;
+  end if;
+
+  if current_user = 'service_role'
      or coalesce(auth.role(), '') = 'service_role' then
+    if tg_op = 'INSERT' then
+      -- Importers may discover a source, but cannot approve its rights or activate it.
+      new.rights_status := 'unreviewed';
+      new.permitted_fields := array[]::text[];
+      new.access_mode := 'manual';
+      new.enabled := false;
+      new.health_status := 'not_tested';
+      new.last_checked_at := null;
+      new.last_success_at := null;
+      new.last_error := null;
+      new.coverage_scope := 'unspecified';
+      new.country_codes := array[]::text[];
+      new.language_codes := array[]::text[];
+      new.refresh_interval_minutes := null;
+      new.rate_limit_policy := null;
+      return new;
+    end if;
+
+    -- Shared service_role credentials are used by scheduled and user-triggered
+    -- importers. Preserve all source identity and permission fields on conflict;
+    -- workers may update operational health only.
+    new.id := old.id;
+    new.organization_id := old.organization_id;
+    new.sector := old.sector;
+    new.source_name := old.source_name;
+    new.source_type := old.source_type;
+    new.source_url := old.source_url;
+    new.access_mode := old.access_mode;
+    new.terms_url := old.terms_url;
+    new.rights_status := old.rights_status;
+    new.permitted_fields := old.permitted_fields;
+    new.enabled := old.enabled;
+    new.coverage_scope := old.coverage_scope;
+    new.country_codes := old.country_codes;
+    new.language_codes := old.language_codes;
+    new.refresh_interval_minutes := old.refresh_interval_minutes;
+    new.rate_limit_policy := old.rate_limit_policy;
+    new.created_by := old.created_by;
+    new.created_at := old.created_at;
     return new;
   end if;
 

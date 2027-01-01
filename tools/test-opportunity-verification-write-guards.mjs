@@ -62,6 +62,17 @@ test("member-created source registry entries cannot claim reuse rights", () => {
   assert.match(migration, /Source identity, access and reuse rights are controlled by trusted administrators/);
 });
 
+test("service-role importers cannot change source rights or reactivate disabled sources", () => {
+  assert.match(migration, /new\.rights_status := 'unreviewed'/);
+  assert.match(migration, /new\.rights_status := old\.rights_status/);
+  assert.match(migration, /new\.permitted_fields := old\.permitted_fields/);
+  assert.match(migration, /new\.enabled := old\.enabled/);
+  assert.match(migration, /workers may update operational health only/);
+  assert.match(legacyMigration, /enabled = false/);
+  assert.match(legacyMigration, /where enabled is true/);
+  assert.match(sqlTest, /service_role importer changed source rights or re-enabled an unapproved source/);
+});
+
 test("Discovery Quality Centre uses the owner evidence RPC, not direct flag writes", () => {
   assert.match(page, /db\.rpc\('velora_record_sector_opportunity_review'/);
   assert.doesNotMatch(page, /from\('sector_opportunities'\)\.update/);
@@ -78,11 +89,12 @@ test("PostgreSQL regression fixture covers forged insert, member denial, trusted
   assert.match(sqlTest, /owner review audit evidence missing/);
 });
 
-test("interactive importers use a service-role writer for trusted source-registry metadata", () => {
+test("interactive importers preflight reviewed source rights and never self-register or self-enable sources", () => {
   for (const source of registryWriters) {
     assert.match(source, /SUPABASE_SERVICE_ROLE_KEY/);
-    assert.match(source, /registryDb\.from\(["']sector_source_registry["']\)/);
-    assert.doesNotMatch(source, /\bdb\.from\(["']sector_source_registry["']\)/);
+    assert.match(source, /registryDb\s*=\s*createClient/);
+    assert.match(source, /assertScheduledSourceAllowed/);
+    assert.doesNotMatch(source, /\.from\(["']sector_source_registry["']\)\.(?:upsert|update|insert)/);
   }
 });
 
@@ -107,5 +119,7 @@ test("legacy verification values are snapshotted and reset without deleting oppo
   assert.match(legacyMigration, /sector_source_registry_legacy_snapshot/);
   assert.match(legacyMigration, /rights_status = case/);
   assert.match(legacyMigration, /health_status = 'not_tested'/);
+  assert.match(sqlTest, /Enabled-only legacy source/);
+  assert.match(sqlTest, /enabled-only legacy source was not disabled by reset/);
   assert.match(migration, /velora_guard_sector_source_registry_rights\(\)[\s\S]*?security invoker/i);
 });

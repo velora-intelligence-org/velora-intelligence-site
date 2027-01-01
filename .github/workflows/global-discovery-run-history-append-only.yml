@@ -1,0 +1,46 @@
+name: Global discovery run-history append-only tests
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/migrations/20261226234500_make_global_discovery_run_history_append_only.sql"
+      - "supabase/tests/global_discovery_run_history_append_only_setup.sql"
+      - "supabase/tests/global_discovery_run_history_append_only_test.sql"
+      - ".github/workflows/global-discovery-run-history-append-only.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  append-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.013
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+          POSTGRES_USER: supabase_admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Create disposable run-history fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/global_discovery_run_history_append_only_setup.sql
+      - name: Verify append-only runtime privileges and policies
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/global_discovery_run_history_append_only_test.sql

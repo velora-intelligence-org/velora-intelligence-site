@@ -161,12 +161,14 @@ from public.sector_source_registry s
 on conflict (source_registry_id) do nothing;
 
 update public.sector_source_registry
-set rights_status = case
+set enabled = false,
+    rights_status = case
       when rights_status in ('open_data','permission_granted','licensed') then 'unreviewed'
       else rights_status
     end,
     permitted_fields = array[]::text[],
     access_mode = 'manual',
+    enabled = false,
     health_status = 'not_tested',
     last_checked_at = null,
     last_success_at = null,
@@ -177,7 +179,8 @@ set rights_status = case
     refresh_interval_minutes = null,
     rate_limit_policy = null,
     updated_at = now()
-where rights_status in ('open_data','permission_granted','licensed')
+where enabled is true
+   or rights_status in ('open_data','permission_granted','licensed')
    or cardinality(permitted_fields) > 0
    or access_mode <> 'manual'
    or health_status <> 'not_tested'

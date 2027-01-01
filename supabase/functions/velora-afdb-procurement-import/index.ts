@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const SOURCE_NAME = "African Development Bank Project Procurement RSS";
@@ -72,31 +73,32 @@ export default {
   if(req.method!=="POST")return Response.json({error:"POST required."},{status:405,headers:cors});
   const db=ctx.supabaseAdmin;
   let runId:string|null=null;
+  const runKey=crypto.randomUUID();
+  let blocks:string[]=[];
+  const rows:any[]=[];
+  let fetchedCount=0,candidateCount=0,insertedCount=0,rejectedCount=0;
   const orgId=ORG_ID;
   try{
-   const {data:registry,error:re}=await db.from("sector_source_registry").upsert({
-   organization_id:orgId,created_by:null,sector:"public_sector",source_name:SOURCE_NAME,
-   source_type:"public_portal",source_url:FEED_URL,access_mode:"public_no_key",terms_url:DIRECTORY_URL,
-   enabled:false,health_status:"not_tested",
-   notes:"Scheduled official AfDB Project Procurement RSS import. Only solicitations and expressions of interest are ingested; awards and planning notices are excluded. Feed presence is not proof of current availability; original notice and eligibility review remain mandatory."
-  },{onConflict:"organization_id,source_name,source_url"}).select("id").single();
-  if(re)throw re;
+   const registryId=await assertScheduledSourceAllowed(db,orgId,SOURCE_NAME,FEED_URL,["title","description","source_url","deadline","notice_type","country"]);
   const started=new Date().toISOString();
   const {data:run,error:runErr}=await db.from("sector_source_runs").insert({
-   organization_id:orgId,source_registry_id:registry.id,source_name:SOURCE_NAME,
+   organization_id:orgId,source_registry_id:registryId,source_name:SOURCE_NAME,
    importer_key:"afdb_project_procurement_rss",trigger_type:"scheduled",status:"running",
-   idempotency_key:crypto.randomUUID(),attempt_number:1,started_at:started,created_by:null,
+   idempotency_key:runKey,lease_token:runKey,heartbeat_at:started,attempt_number:1,started_at:started,created_by:null,
    result_summary:{feed:FEED_URL,mode:"scheduled automatic",source:"African Development Bank"}
   }).select("id").single();
   if(runErr)throw runErr;runId=run.id;
   const response=await fetch(FEED_URL,{headers:{"Accept":"application/rss+xml, application/xml, text/xml","User-Agent":"Velora-Procurement-Monitor/1.0"},signal:AbortSignal.timeout(25000)});
   if(!response.ok)throw new Error("AfDB RSS returned HTTP "+response.status);
   const xml=await response.text();
+  const {data:fetchHeartbeatOk,error:fetchHeartbeatError}=await db.rpc("velora_heartbeat_source_run",{p_run_id:runId,p_lease_token:runKey});
+  if(fetchHeartbeatError)throw fetchHeartbeatError;
+  if(fetchHeartbeatOk!==true)throw new Error("AfDB importer lost ownership after fetching the procurement feed.");
   if(xml.length>5*1024*1024)throw new Error("AfDB RSS response exceeded 5 MB limit.");
   if(!/<(?:rss|feed|rdf:RDF)\b/i.test(xml))throw new Error("AfDB endpoint did not return a recognised RSS/Atom document.");
-  const blocks=[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>m[1]);
+  blocks=[...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(m=>m[1]);fetchedCount=blocks.length;
   if(!blocks.length)throw new Error("No RSS item entries were found in the AfDB feed.");
-  const rows:any[]=[];let skipped=0,invalid=0,old=0;
+  let skipped=0,invalid=0,old=0;
   for(const block of blocks.slice(0,100)){
    const title=tag(block,"title");
    const linkRaw=tag(block,"link");
@@ -128,30 +130,45 @@ export default {
     next_action:"Open the original AfDB notice and verify live status, deadline, country and bidder eligibility before pursuing."
    });
   }
+  candidateCount=rows.length;rejectedCount=skipped+invalid+old;
   let inserted=0;
   for(let i=0;i<rows.length;i+=40){
+   const {data:heartbeatOk,error:heartbeatError}=await db.rpc("velora_heartbeat_source_run",{p_run_id:runId,p_lease_token:runKey});
+   if(heartbeatError)throw heartbeatError;
+   if(heartbeatOk!==true)throw new Error("AfDB importer lost ownership before writing an opportunity batch.");
    const {data,error}=await db.from("sector_opportunities").upsert(rows.slice(i,i+40),{onConflict:"organization_id,duplicate_key",ignoreDuplicates:true}).select("id");
-   if(error)throw error;inserted+=data?.length??0;
+   if(error)throw error;inserted+=data?.length??0;insertedCount=inserted;
   }
   const summary={feed:FEED_URL,items_seen:blocks.length,items_processed:Math.min(blocks.length,100),candidate_notices:rows.length,inserted,duplicates_or_existing:Math.max(0,rows.length-inserted),skipped_non_solicitation_or_award:skipped,invalid_items:invalid,old_items:old,deadline_missing:rows.filter(r=>!r.deadline_at).length,mode:"scheduled automatic"};
-  const {error:regUpdate}=await db.from("sector_source_registry").update({
-   enabled:true,health_status:"healthy",last_checked_at:new Date().toISOString(),last_success_at:new Date().toISOString(),last_error:null,
-   notes:"Official AfDB Project Procurement RSS fetched successfully by scheduled importer. Candidate types are solicitations and expressions of interest; awards and planning notices excluded. RSS presence is not proof of current availability. Original notice and eligibility verification mandatory."
-  }).eq("id",registry.id);
-  if(regUpdate)throw regUpdate;
-  const {error:ledger}=await db.from("sector_source_runs").update({
-   status:"succeeded",fetched_count:blocks.length,candidate_count:rows.length,inserted_count:inserted,
-   duplicate_count:Math.max(0,rows.length-inserted),rejected_count:skipped+invalid+old,
-   completed_at:new Date().toISOString(),result_summary:summary
-  }).eq("id",runId);
+
+  const {data:finalized,error:ledger}=await db.rpc("velora_finalize_source_run",{
+   p_run_id:runId,p_lease_token:runKey,p_status:"succeeded",
+   p_fetched_count:blocks.length,p_candidate_count:rows.length,p_inserted_count:inserted,
+   p_duplicate_count:Math.max(0,rows.length-inserted),p_rejected_count:skipped+invalid+old,
+   p_error_count:0,p_error_summary:null,p_next_retry_at:null,p_result_summary:summary
+  });
   if(ledger)throw ledger;
+  if(finalized!==true)throw new Error("AfDB importer lost ownership before finalization.");
   return Response.json({ok:true,importer:SOURCE_NAME,run_id:runId,...summary,
    note:"Records remain source-unverified and eligibility-unknown. Confirm each original notice before action."},{headers:cors});
  }catch(e){
   const message=e instanceof Error?e.message:"AfDB import failed.";
-  if(runId)await db.from("sector_source_runs").update({status:"failed",error_count:1,error_summary:message.slice(0,1000),completed_at:new Date().toISOString(),next_retry_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",runId);
-  if(orgId)await db.from("sector_source_registry").update({enabled:false,health_status:"degraded",last_checked_at:new Date().toISOString(),last_error:message.slice(0,1000)}).eq("organization_id",orgId).eq("source_name",SOURCE_NAME);
-  return Response.json({ok:false,importer:SOURCE_NAME,error:message},{status:502,headers:cors});
+  let finalizationError:string|null=null;
+  if(runId){
+   const {data:finalized,error:finalizeError}=await db.rpc("velora_finalize_source_run",{
+    p_run_id:runId,p_lease_token:runKey,p_status:"failed",
+    p_fetched_count:fetchedCount,p_candidate_count:candidateCount,p_inserted_count:insertedCount,
+    p_duplicate_count:Math.max(0,candidateCount-insertedCount),p_rejected_count:rejectedCount,
+    p_error_count:1,p_error_summary:message.slice(0,1000),
+    p_next_retry_at:new Date(Date.now()+60*60*1000).toISOString(),
+    p_result_summary:{partial:true,fetched_count:fetchedCount,candidate_count:candidateCount,inserted_count:insertedCount,rejected_count:rejectedCount}
+   });
+   if(finalizeError)finalizationError=finalizeError.message;
+   else if(finalized!==true)finalizationError="Source-run failure finalization did not confirm lease ownership.";
+   if(finalizationError)console.error("AfDB importer failure finalization failed:",finalizationError);
+  }
+
+  return Response.json({ok:false,importer:SOURCE_NAME,error:message,finalization_error:finalizationError},{status:502,headers:cors});
  }
 
   })

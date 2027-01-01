@@ -1,0 +1,20 @@
+name: Grants.gov official staging contract
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  grantsgov-staging-contract:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/sector-current-status-open-evidence-2027-01-01')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v1
+        with:
+          deno-version: v2.x
+      - name: Verify against official Grants.gov staging only
+        run: deno run --allow-net=api.staging.grants.gov tools/test-grantsgov-staging-contract.mjs

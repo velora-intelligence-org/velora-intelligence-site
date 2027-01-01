@@ -100,8 +100,9 @@ test("browser execution requires a verified official HTTPS route and a prepared 
   assert.match(queueMigration, /status='Ready for review'/);
   assert.match(queueEndpoint, /permissionIsExplicit/);
   assert.match(queueEndpoint, /adapterPassed/);
-  assert.match(consolePage, /Save and verify this official route/);
-  assert.match(consolePage, /https:/);
+  assert.match(consolePage, /Save supporting documents \(route remains blocked\)/);
+  assert.match(consolePage, /submission_route_verified:false/);
+  assert.match(consolePage, /Human route verification required/);
 });
 test("application package includes private user-owned supporting documents", () => {
   assert.match(packageEndpoint, /supporting_document_ids/);
@@ -208,4 +209,18 @@ test("queue refuses to open an application without a verified official HTTPS sub
   assert.match(queueEndpoint, /submission_route_verified/);
   assert.match(queueEndpoint, /verified official HTTPS submission route/);
   assert.match(queueEndpoint, /lease_released:true/);
+});
+
+test("owner-facing browser console cannot self-certify a submission route", () => {
+  assert.match(consolePage, /submission_route_verified:false/);
+  assert.match(consolePage, /verified_submission_url:null/);
+  assert.doesNotMatch(consolePage, /submission_route_verified:true/);
+  assert.match(consolePage, /route remains blocked/i);
+});
+test("submission hub cannot self-certify a submission route", () => {
+  const hub = read("submission-hub.html");
+  assert.match(hub, /submission_route_verified:false/);
+  assert.match(hub, /verified_submission_url:null/);
+  assert.doesNotMatch(hub, /submission_route_verified:true/);
+  assert.match(hub, /route remains blocked/i);
 });
