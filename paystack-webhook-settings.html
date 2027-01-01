@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Paystack Webhook Security | Velora</title>
+<style>
+:root{color-scheme:dark;--bg:#07111f;--panel:#101f32;--ink:#edf4ff;--muted:#a9b9cc;--accent:#63e6be;--line:#263b52;--warn:#ffd38a;--danger:#ff9d9d}
+*{box-sizing:border-box}body{margin:0;padding:24px 14px;font:15px/1.55 system-ui,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:760px;margin:4vh auto}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:16px 0}
+h1{font-size:clamp(1.8rem,5vw,2.5rem);margin:10px 0}h2{font-size:1.15rem;margin:0 0 10px}
+p,.muted{color:var(--muted)}label{display:block;font-weight:650;margin:12px 0 5px}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:#07111f;color:var(--ink);font:inherit}
+button,a.button{display:inline-block;padding:10px 14px;border:0;border-radius:8px;background:var(--accent);color:#062018;font:inherit;font-weight:750;text-decoration:none;cursor:pointer;margin:10px 8px 0 0}
+button.secondary{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.status{padding:12px;border:1px solid var(--line);border-radius:8px;background:#07111f;white-space:pre-wrap}
+.warning{color:var(--warn)}.danger{color:var(--danger)}.small{font-size:.88rem}.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<p class="muted">VELORA INTELLIGENCE · PAYMENT SECURITY</p>
+<h1>Paystack webhook signing secret</h1>
+<p>Configure a separate live webhook signing secret for database-side verification. Do not use your Paystack API key. Shared Edge Functions cannot read this Vault secret.</p>
+<div id="status" class="status">Checking your signed-in workspace session…</div>
+<section id="app" class="hidden">
+  <div class="panel">
+    <h2>Add or rotate a signing secret</h2>
+    <p class="small warning">Use the Paystack webhook signing secret that starts with <code>whsec_</code>. Never paste your <code>sk_live_</code> API key. The workspace owner is checked again by PostgreSQL for every change.</p>
+    <form id="configure">
+      <label for="secretName">Secret label</label>
+      <input id="secretName" name="secretName" maxlength="76" pattern="VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET(_[A-Z0-9_]{1,40})?" value="VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET" autocomplete="off" spellcheck="false" required>
+      <label for="providerKeyId">Paystack webhook signing key ID (whk_…)</label>
+      <input id="providerKeyId" name="providerKeyId" maxlength="104" pattern="whk_[A-Za-z0-9_-]{1,100}" autocomplete="off" spellcheck="false" required>
+      <label for="secret">Paystack live webhook signing secret</label>
+      <input id="secret" name="secret" type="password" minlength="30" maxlength="1024" autocomplete="new-password" spellcheck="false" required>
+      <button id="save" type="submit">Store securely in Vault</button>
+    </form>
+    <p class="small muted">The secret is sent directly to Supabase over HTTPS, stored in Vault, and never returned to this page. It is cleared from the input after each attempt and is not saved in browser storage.</p>
+  </div>
+  <div class="panel">
+    <h2>Deactivate an old rotation label</h2>
+    <form id="deactivate">
+      <label for="oldName">Exact existing secret label</label>
+      <input id="oldName" name="oldName" maxlength="76" pattern="VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET(_[A-Z0-9_]{1,40})?" autocomplete="off" spellcheck="false" required>
+      <button class="secondary" id="deactivateButton" type="submit">Deactivate label</button>
+    </form>
+    <p class="small muted">Add and validate the new key first. Deactivate the old label only after Paystack is delivering signatures with the new key. A retired label cannot be reused.</p>
+  </div>
+</section>
+<p><a href="./global-revenue-intelligence-commission-reconciliation-engine.html">Return to Revenue Intelligence</a> · <a href="./dashboard.html">Command Centre</a></p>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
+const supabase=createClient('https://gecptrxvdjwdtlktmmry.supabase.co','sb_publishable_WrQjDmjWUQJBhOsvDK_jpg_gG_dIoJM');
+const status=document.getElementById('status'),app=document.getElementById('app');
+const show=(message,bad=false)=>{status.textContent=message;status.classList.toggle('danger',bad);};
+const {data:{session},error:sessionError}=await supabase.auth.getSession();
+if(sessionError||!session){show('Sign in with the Velora workspace owner account to configure payment security.');}
+else{
+  const {data:{user},error:userError}=await supabase.auth.getUser();
+  if(userError||!user)show('Your session is invalid. Sign in again.',true);
+  else{app.classList.remove('hidden');show('Signed in. PostgreSQL independently verifies workspace-owner authority for every change.');}
+}
+document.getElementById('configure').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const secretName=document.getElementById('secretName').value.trim();
+  const providerKeyId=document.getElementById('providerKeyId').value.trim();
+  const secret=document.getElementById('secret').value;
+  if(!/^VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET(_[A-Z0-9_]{1,40})?$/.test(secretName)||!/^whk_[A-Za-z0-9_-]{1,100}$/.test(providerKeyId)||!/^whsec_[!-~]{24,1018}$/.test(secret)){
+    show('Enter an allowed secret label and the matching Paystack whsec_ signing secret.',true);return;
+  }
+  const button=document.getElementById('save');button.disabled=true;show('Storing the signing secret in Vault…');
+  try{
+    const {data,error}=await supabase.rpc('velora_register_paystack_webhook_secret',{p_secret:secret,p_provider_key_id:providerKeyId,p_secret_name:secretName});
+    if(error)throw error;
+    show('Vault registration saved for '+String(data?.secret_name||secretName)+'. The secret value was not returned.');
+    document.getElementById('configure').reset();
+    document.getElementById('secretName').value='VELORA_PAYSTACK_LIVE_WEBHOOK_SECRET';
+  }catch(error){
+    show('Configuration was not saved: '+(error?.message||'Database rejected the request.'),true);
+  }finally{
+    document.getElementById('secret').value='';button.disabled=false;
+  }
+});
+document.getElementById('deactivate').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const secretName=document.getElementById('oldName').value.trim();
+  const button=document.getElementById('deactivateButton');button.disabled=true;show('Deactivating signing-secret label…');
+  try{
+    const {data,error}=await supabase.rpc('velora_retire_paystack_webhook_secret',{p_secret_name:secretName});
+    if(error)throw error;
+    show('Vault label deactivated: '+String(data?.retired_secret_name||secretName)+'.');
+    document.getElementById('deactivate').reset();
+  }catch(error){show('The label was not changed: '+(error?.message||'Database rejected the request.'),true);}
+  finally{button.disabled=false;}
+});
+</script>
+</main>
+</body>
+</html>
