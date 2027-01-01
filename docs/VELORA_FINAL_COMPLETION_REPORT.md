@@ -6,13 +6,15 @@
 **Production URL:** `https://velora-intelligence-site.vercel.app`  
 **Supabase project:** `gecptrxvdjwdtlktmmry` (`eu-west-1`, PostgreSQL 17)
 
+> **Historical snapshot warning:** Sections describing baseline `2a8a196f...` and older run IDs below are retained for audit history. The authoritative live repository/PR status is refreshed under “Current Vercel and repository refresh — 1 January 2027, 22:30 UTC.”
+
 ## Release decision
 
 **NOT READY FOR PRODUCTION GO-LIVE.** Repository-level checks pass on the current `main`, but production deployment freshness, database migration provenance, security review, and end-to-end provider workflows are not proven. No production database migration, Edge Function deployment, scheduler activation, payment, email, application submission, or domain-routing change was performed.
 
 The current-main source validation run `53072546796`, GitHub Pages deployment run `53072546871`, and website health run `53072583514` completed successfully for the exact baseline SHA above. The health workflow checked 16 critical Vercel pages (including `/`, `/auth.html`, `/dashboard.html`, `/opportunity-desk.html`, `/submission-operations.html`, and `/platform-connections.html`); each returned HTTP 200. Its live Supabase probes also confirmed canonical-origin CORS and HTTP 401 for unauthenticated Gmail OAuth and Paystack POST requests. This verifies reachable routes and unauthenticated rejection, not authenticated feature completion or the deployed code's SHA.
 
-## Exact work and verification in this completion pass
+## Historical work and verification (older baseline; superseded below)
 
 - Added an enabled-only legacy source registry fixture for #229. It verifies that the migration's archival snapshot preserves the original `enabled=true` state and that the fail-closed reset sets it to `false`, even when all other trust fields have reset defaults.
 - The SQL fixture passed against disposable PostgreSQL 17: `PASS: opportunity verification and source-rights write guards`.
@@ -29,17 +31,17 @@ The current-main source validation run `53072546796`, GitHub Pages deployment ru
 | Canonical domain's Vercel project ownership/alias | Vercel account/project metadata was not accessible from this session | Not verified |
 | Latest intended SHA deployed to Vercel | No authenticated Vercel deployment inventory/log access; GitHub health checks do not identify the serving build SHA | Not verified |
 | Vercel production deployment READY | No refreshed deployment record available | Not verified |
-| Vercel previews | PR checks for both `velora-intelligence-site` and `velora-intelligence-site-org` returned `build-rate-limit` | Blocked by account build quota |
+| Vercel previews | Current PR #318, #319, #321 and #322 status descriptions say “Canceled by Ignored Build Step” for both projects | No READY preview; canceled is not successful deployment evidence |
 | Current Vercel configuration/environment scopes | No `.vercel/project.json`; no Vercel CLI authentication | Not verified |
 | Supabase production runtime probes | Health run confirmed OAuth and Paystack CORS and unauthenticated 401 behavior | Narrow checks passed; full runtime state not verified |
 | Production schema/function/migration parity | Last checked drift report is dated 31 Dec 2026; no authorized fresh catalog access was available for this pass | Not verified; release blocker |
 | GitHub Pages | Deployment run `53072546871` succeeded on the baseline SHA | Verified separately from Vercel |
 
-The Vercel build-quota failure is explicitly reported by PR checks through the Vercel URL containing `upgradeToPro=build-rate-limit`. No paid upgrade or quota workaround is authorized. A successful GitHub Pages run or a historical READY Vercel deployment is not proof that current `main` is deployed to the canonical production domain.
+The earlier `build-rate-limit` observation is historical and is not the current reason shown by the refreshed PR statuses. Current deployment status descriptions report the ignored-build-step cancellation. No paid upgrade or quota workaround is authorized. A successful GitHub Pages run or a historical READY Vercel deployment is not proof that current `main` is deployed to the canonical production domain.
 
-## Current issue ledger
+## Historical issue ledger snapshot
 
-All 19 previously identified issues remain open in GitHub. Repository completion and production completion are tracked separately; issues stay open where deployment, independent evidence, schema provenance, or staging acceptance is unmet.
+At the earlier GitHub snapshot, 19 issues were listed in this ledger. Their individual states were not refreshed in this pass. Repository completion and production completion are tracked separately; the dispositions below are historical unless supported by the exact current evidence later in this report.
 
 | Issue | Current disposition |
 |---|---|
@@ -116,7 +118,7 @@ PR #286 head 77338dc47967f09231eb8684502a3eb9dadbc66c is based on current main 2
 
 These are repository CI results only. The Paystack fixture still does not reproduce the current production guard_global_revenue_verification() trigger or prove an unforgeable verifier principal. The shared-service-role-executable receipt RPC remains a critical security/compatibility blocker. Independent velora-security-reviewers review is requested but not submitted. PR #286 must not merge until the Paystack trust boundary is reconstructed and reviewed.
 
-Vercel's canonical project remains connected to the correct repository/domain, but the latest READY production deployment remains at b57ae4abf0f287dba918da8f1273fef320277d45, behind current main. The project reports a canceled latest deployment and recent build-rate-limit failures. Current main is not confirmed deployed. No production actions or paid changes were made.
+At the prior Vercel inspection, a READY deployment at `b57ae4abf0f287dba918da8f1273fef320277d45` was recorded. That is historical only. Current production deployment identity was not refreshed in this session; the latest PR previews are canceled by the ignored-build-step setting. No production actions or paid changes were made.
 
 **Readiness decision remains NOT PRODUCTION READY.**
 
@@ -212,8 +214,8 @@ This is the authoritative repository-state decision. Repository implementation a
 | Primary branch | `main` |
 | Final main SHA | `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f` |
 | Main commit | `Merge pull request #317 from velora-intelligence-org/reconcile/email-route-tests` |
-| Final PR count | 300 PRs: 38 open, 170 merged, 92 closed/unmerged or closed non-merged |
-| Worktree | Clean in repository main state; a report branch is active for this handoff |
+| Current PR count (22:30 UTC API refresh) | 303 total: 23 open, 170 merged, 110 closed unmerged |
+| Worktree | Main is clean; this report update is on PR #321 |
 | Migrations | 61 repository migration files |
 | Edge Functions | 62 `index.ts` entry points |
 | SQL tests | 27 repository SQL test files |
@@ -236,14 +238,33 @@ This is the authoritative repository-state decision. Repository implementation a
 
 ### Current open PR disposition
 
-| PR group | Final disposition |
-|---|---|
-| #318–#320 | Open focused follow-up work. Heads `6129c0f4a4141248e9c387bc8db9a5720fc9f478`, `73adb30cce39f92e09a4dc23a9ee4267dc3ab3a1`, and `2da320969da730da84c87472d6ca05b1546c89c1`. No merge. |
-| #252–#260 | Approved but divergent; AfDB/TED/World Bank/remote-work source-run lease work requires exact-current-main reconstruction. |
-| #240, #206, #170 | Open with `REVIEW_REQUIRED`; no blind merge. |
-| #203, #199, #196, #193, #187, #178, #167, #138, #117, #101, #98, #91, #88, #82, #7 | Approved but currently DIRTY or stacked; preserve-then-reconstruct classification, not merge-ready on exact current main. |
-| #186, #171, #128, #132 | Draft or unstable and not merge-ready. |
-| #150, #148, #142, #139, #124, #122, #102 | Security/source-run/coverage work requires focused reconstruction and exact-head independent review. |
+Live GitHub API inventory at 22:30 UTC returned the 23 open PRs below. Base SHAs are compared with current `main` `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f`; non-current or stacked bases require reconstruction/rebase before acceptance. This is a state inventory, not a claim that every diff received a fresh full review.
+
+| PR | Head SHA | Base ref @ SHA | Current disposition |
+|---|---|---|---|
+| #322 | `03961bae73be1458168c4b27ceff87449ebb1c4e` | `main` @ `eaeacc23...` | Exact-current-main Vercel skip fix; CI `action_required`, both previews canceled pending project setting. |
+| #321 | `aac5a1bd3354b4da02b6b77ba8d3b0e129b00c38` | `main` @ `eaeacc23...` | Exact-current-main report; CI `action_required`, both previews canceled. |
+| #319 | `73adb30cce39f92e09a4dc23a9ee4267dc3ab3a1` | `main` @ `eaeacc23...` | Exact-current-main Paystack fixture; CI `action_required`, both previews canceled. |
+| #318 | `6129c0f4a4141248e9c387bc8db9a5720fc9f478` | `main` @ `eaeacc23...` | Exact-current-main transport; CI `action_required`, both previews canceled; formal team security review pending. |
+| #240 | `27d5780f89069fe2a59741e694cc351b5a6bb8b1` | `main` @ `033a7a1...` | Stale base; large production candidate requires scoped reconstruction and current-head review. |
+| #206 | `b66dc89a1ca8af56a0ffc18a5047b237f27d813c` | `main` @ `033a7a1...` | Stale base; reconstruct targeted redaction changes if still unique. |
+| #199 | `3b58c39773dd2bc0d4db945696c830a88ac9c713` | `fix/grantsgov-field-scope-on-atomic-reservations` @ `ca0e93e...` | Stacked base; reconstruct required rights/worker changes onto current main. |
+| #193 | `7c74de5a148faa763f1de56bd35fae17a4ac1970` | `main` @ `033a7a1...` | Stale base; reconcile only if deployed/source drift remains. |
+| #178 | `d700e6db45ae2d045551162d448ea3ac55d44934` | `feat/velora-ai-trusted-revenue-context` @ `f80f771...` | Stacked base; preserve accepted-scope evidence behavior and reconstruct. |
+| #170 | `0bac63370034a3d2b581354b4be88e942715463f` | `main` @ `033a7a1...` | Stale base; geography provenance needs current-main review. |
+| #167 | `f8502de9dc44161ba94f8a30df735dbd0a720697` | `main` @ `033a7a1...` | Stale base; lifecycle specialists require current-main review and tests. |
+| #148 | `3d27c8d02b38fbc2572c3c57aefd76751301d5d3` | `main` @ `033a7a1...` | Stale base; exact-provider authorization needs current-main reconstruction and formal review. |
+| #142 | `662db78f902e83f3d6c29f3363a81166c107f02c` | `security/run-binding-regression-and-ci` @ `1b4bcd1...` | Stacked base; reconstruct source-run binding/immutability changes. |
+| #124 | `7dd7bf68c66c0a14f3de820f0928b5233fca1265` | `fix/scheduled-source-rights-preflight` @ `d9cf9c3...` | Stacked base; reconstruct CanadaBuys/verifier rights gates. |
+| #122 | `c06ba7c69b37495d21d1c1febd2bd6a4333bb202` | `security/past-completion-attestation-vectors` @ `de76055...` | Draft/stacked; signing work requires current-main reconstruction and formal review. |
+| #117 | `bffef0372cfe8a23aa52b011cf03bd01afad06f9` | `main` @ `033a7a1...` | Stale base; preserve provenance separation only if not already superseded. |
+| #102 | `9b59bb96d5acbfc2a73c3295dbc2da988aaab6c0` | `feature/global-funding-source-registry` @ `80ffdcb...` | Draft/stacked; reconcile with live coverage framework before reconstruction. |
+| #101 | `898c667aa77cc2ed28f91f7504f229536a3ac398` | `main` @ `033a7a1...` | Draft/stale; reconcile with current registry before any merge. |
+| #98 | `d0c0bc65d0f408d1f8982cb8b36f7977f42a7d83` | `main` @ `977bf603...` | Stale base; Paystack/revenue trust work requires current-main rebase and independent security review. |
+| #91 | `2d55316db93cd0a7c092fd2fc34455e3f7cd54de` | `main` @ `977bf603...` | Draft/stale; autonomous application controls require current-main reconstruction/review. |
+| #90 | `68d66b34eca90b8b7ad31611b658c0f3ebbb9a51` | `main` @ `977bf603...` | Draft/stale; rights gate work requires comparison with current importer controls. |
+| #88 | `4214a8d0cffbdf0ea4f56c17e88d1dea8399297e` | `main` @ `977bf603...` | Draft/stale; truthful preparation hardening requires current-main reconstruction. |
+| #7 | `1df78b2861c3dbe85fcea07df7dbe343b4daf110` | `main` @ `2061e33...` | Stale base; desktop-agent change requires platform-specific test/review before reconsideration. |
 
 The 170 historical merged PRs are dispositioned as merged; no claim is made that each historical merge implies production deployment or provider activation.
 
@@ -253,7 +274,8 @@ The 170 historical merged PRs are dispositioned as merged; no claim is made that
 |---|---|---|
 | PR #318 SSRF fix | No conflict against current `main` at branch creation; 8 files changed | Reconstructed pinned transport and destination policy only, then wired the two active source-fetch endpoints. |
 | PR #319 Paystack fixture | No merge conflict with current `main` | Fixture-only correction; migration behavior unchanged. |
-| PR #320 report refresh | No merge conflict with current `main` | Documentation-only evidence refresh. |
+| PR #321 report refresh | No merge conflict with current `main` | Documentation-only evidence refresh. |
+| PR #322 ignored-build-step repair | No merge conflict with current `main` | Repository-side path-aware replacement and tests; activation requires the external project settings update. |
 | Existing open PR stacks | DIRTY/UNSTABLE or stacked bases | Not merged or reconstructed by blind GitHub merge; requires per-PR replay against current `main`, exact-head CI, and independent review. |
 
 No branch was force-reset, rebased destructively, or deleted.
@@ -278,7 +300,8 @@ No branch was force-reset, rebased destructively, or deleted.
 | Current main | `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f` | Repository baseline |
 | PR #318 head | `6129c0f4a4141248e9c387bc8db9a5720fc9f478` | Open, not merged |
 | PR #319 head | `73adb30cce39f92e09a4dc23a9ee4267dc3ab3a1` | Open, not merged |
-| PR #320 head | `2da320969da730da84c87472d6ca05b1546c89c1` | Open, not merged |
+| PR #321 head | `aac5a1bd3354b4da02b6b77ba8d3b0e129b00c38` | Open, not merged |
+| PR #322 head | `03961bae73be1458168c4b27ceff87449ebb1c4e` | Open, not merged |
 | PR #316 merge | `a27e6127425a64027343e12d64427c29d6069192` | Merged |
 | PR #317 merge | `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f` | Merged |
 
@@ -288,7 +311,7 @@ No branch was force-reset, rebased destructively, or deleted.
 |---|---|---|
 | Full Node contract suite | 165 passed, 0 failed | Local `node --test tools/test-*.mjs` |
 | Focused Paystack Node suite | 17 passed, 0 failed | Local contract suite |
-| Site validation | Passed | 516 source/document files and 134 HTML pages |
+| Site validation | Passed | 512 source/document files and 134 HTML pages |
 | Opportunity write guards | Passed | PostgreSQL 17, three clean databases |
 | Paystack webhook trust boundary | Passed | PostgreSQL 17 with disposable Supabase-style Vault/authenticator shim |
 | Paystack receipt writer | Passed | Disposable PostgreSQL 17 fixture |
@@ -317,17 +340,18 @@ No branch was force-reset, rebased destructively, or deleted.
 - PR #319 source validation: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194465087
 - PR #319 public schema: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194465031
 - PR #319 Grants staging: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194465139
-- PR #320 source validation: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194747632
-- PR #320 public schema: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194747629
-- PR #320 Grants staging: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53194747617
+- PR #321 source validation: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53207312152
+- PR #321 public schema: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53207312141
+- PR #321 Grants staging: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53207312275
+- PR #322 source validation: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53209582810
+- PR #322 public schema: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53209582790
+- PR #322 Grants staging: https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53209582865
 
-All exact-head workflow runs for PR #318/#319/#320 concluded `action_required`; no workflow was bypassed.
+PR #318, #319, #321 and #322 exact-head workflows concluded `action_required`; PR #320 exact-head source, public-schema and Grants.gov workflows failed before it was closed. None is reported as passing. No workflow was bypassed.
 
 ### Independent security review
 
-The initial independent review identified one medium-severity SSRF finding: public-looking hostnames were not DNS/IP-pinned. PR #318 reconstructs the pinned HTTPS transport and strict destination policy and wires both source-fetch endpoints.
-
-A second independent security re-review found no vulnerabilities in the pinned transport patch. Code review found no significant issues. Independent `velora-security-reviewers` team review has been requested but has not submitted a review.
+The current `main` still has a **medium-severity SSRF gap** in `supabase/functions/velora-opportunity-source-verifier/index.ts`: it fetches stored HTTPS URLs without pinning the resolved address. PR #318 adds pinned transport/destination checks and wires the verifier, but it is unmerged. A local review of that PR found no critical/high issue in the patch; it did not demonstrate TLS hostname validation or redirect rejection end to end. The requested `velora-security-reviewers` team has not submitted a formal review. Keep this release blocker open until those tests, exact-head CI, and formal review pass.
 
 ### Database and Edge Function parity
 
@@ -345,7 +369,15 @@ No production migration or Edge Function deployment was performed.
 
 ### Production deployment evidence
 
-GitHub Pages and static validation evidence exists, but local public DNS resolution was unavailable in this pass. Vercel preview status contexts are present, but exact production deployment SHA, canonical alias ownership, environment scopes, build logs, and build-rate-limit identity remain unverified from an authorized production session.
+Current GitHub commit-status API records both project contexts as `success`, but their descriptions explicitly say “Canceled by Ignored Build Step.” Those contexts do not represent successful deployments. For PR #318, the deployment URLs are `https://vercel.com/odorhenry64-5242/velora-intelligence-site/21fQAMwTpghmu8TkuyT8MAzwxNCd` and `https://vercel.com/odorhenry64-5242/velora-intelligence-site-org/8jaKg2Pgii7WLvqvVKUCcjm2ZxoJ`; PR #319 and #321/#322 have the same canceled state in each project. No preview reached READY and no preview smoke test could be run.
+
+The Vercel settings UI/API could not be reached because Vercel DNS resolution fails in this environment, and no Vercel CLI authentication is configured. Prior repository evidence recorded the old ignored-build-step command as `if [ "$VERCEL_ENV" = "production" ]; then exit 1; else exit 0; fi`; it skips all non-production builds. The exact live setting and project root/repository configuration could not be re-read, so this historic command is not asserted as the present setting.
+
+PR #322 (`03961bae73be1458168c4b27ceff87449ebb1c4e`) adds a replacement command at `tools/vercel-ignore-build-step.sh` and a regression test. The command proposed for both project settings is `sh tools/vercel-ignore-build-step.sh`; it proceeds with a build for production, all relevant preview changes, and missing Git metadata, and skips only verified docs-only non-production diffs. The change is not active until the project owner confirms both projects’ linked repository/root settings and updates **Settings → Build and Deployment → Ignored Build Step**. Do not mark the Vercel blocker cleared until the exact PR head reaches READY in each applicable project and smoke tests pass. No production deployment or domain change was made.
+
+Main GitHub Pages/source validation/health workflows passed against exact SHA `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f` (runs `53177792035`, `53177792051`, and `53177791946`). The main source-validation run has eight successful jobs. Its log reports 512 source/document files and 134 HTML pages. The separate local Node suite reports 165/165 passing; those local results are not described as GitHub CI.
+
+The GitHub secret-scanning alert endpoint returned 403 to this session, so current repository alerts could not be refreshed. The code-scanning endpoint returned 404 (“no analysis found”). Local site validation's obvious-secret scan passed; it is not a substitute for repository secret scanning or CodeQL.
 
 No production Vercel deployment, production domain change, or paid Vercel action was performed.
 
@@ -371,7 +403,8 @@ No live email, outreach, negotiation, purchase, or merchant action was performed
 
 | Blocker | Responsible party | Next action |
 |---|---|---|
-| PR #318/#319/#320 GitHub workflow approval | Repository maintainer | Approve exact workflow runs under repository policy; do not bypass or weaken checks |
+| Vercel preview ignored-build-step setting | Vercel project owner | Confirm repository/root settings for both projects; set Ignored Build Step to `sh tools/vercel-ignore-build-step.sh`; trigger/retry exact PR heads; provide READY deployment IDs/URLs and passing smoke evidence. Do not disable SSO or other protections. |
+| PR #318/#319/#321/#322 GitHub workflow approval | Repository maintainer | Approve exact workflow runs under repository policy; do not bypass or weaken checks |
 | Independent security review | `velora-security-reviewers` / repository maintainers | Submit formal review for PR #318 and critical database/payment/application changes |
 | Production Vercel access | Vercel project/account owner | Provide read-only deployment/settings inventory and verify canonical alias and exact deployed SHA |
 | Production Supabase access | Supabase project owner | Provide read-only catalog access and explicitly approved staging-equivalent project |
