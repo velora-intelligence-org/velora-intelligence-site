@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import fontkit from "npm:@pdf-lib/fontkit@1.1.1";
-import { extractApplicationMessage } from "./core.mjs";
+import { extractApplicationMessage, resolveVerifiedSubmissionTarget } from "./core.mjs";
 import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 
 const cors = (origin: string) => ({
@@ -113,12 +113,8 @@ Deno.serve(async (req: Request) => {
   // A discovery/listing URL is never an application destination. The persisted
   // flag is a necessary gate, not proof of independent verification; the
   // database authorization boundary must separately prevent self-certification.
-  if (app.submission_route_verified !== true || !String(app.verified_submission_url || "").trim()) {
-    return reply({ error: "An independently verified official application route is required. Discovery URLs cannot be used as a fallback." }, 409, origin);
-  }
-  let target: URL;
-  try { target = new URL(String(app.verified_submission_url)); } catch { return reply({ error: "The verified official application URL is invalid." }, 422, origin); }
-  if (target.protocol !== "https:" || target.username || target.password) return reply({ error: "Only credential-free HTTPS application URLs are accepted." }, 422, origin);
+  const target = resolveVerifiedSubmissionTarget(app.submission_route_verified, app.verified_submission_url);
+  if (!target) return reply({ error: "A verified, credential-free HTTPS application route is required. Discovery URLs cannot be used as a fallback." }, 422, origin);
 
   const { data: doc, error: docError } = await db.from("application_documents")
     .select("id,user_id,document_type,title,storage_path,mime_type,file_size_bytes")
