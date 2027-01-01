@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { buildVeloraGoogleOAuthReturnUrl, encodeVeloraGoogleOAuthState } from "../_shared/google-oauth-return-target.ts";
 
 const env = (key: string) => Deno.env.get(key) || "";
 const secretKeys = (() => { try { return JSON.parse(env("SUPABASE_SECRET_KEYS") || "{}"); } catch { return {}; } })();
@@ -35,6 +36,10 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsFor(req) });
   if (req.method !== "POST") return json(req, 405, { error: "POST required" });
 
+  const requestOrigin = req.headers.get("Origin") || "";
+  const returnTo = buildVeloraGoogleOAuthReturnUrl(requestOrigin);
+  if (!returnTo) return json(req, 403, { error: "Origin not allowed" });
+
   const supabaseUrl = env("SUPABASE_URL");
   const googleClientId = env("GOOGLE_CLIENT_ID");
   if (!supabaseUrl || !publishableKey || !serviceKey || !googleClientId) {
@@ -65,8 +70,8 @@ Deno.serve(async (req: Request) => {
     return json(req, 403, { error: "Only the workspace owner can connect Gmail" });
   }
 
-  const stateBytes = crypto.getRandomValues(new Uint8Array(32));
-  const state = b64(stateBytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const nonce = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const state = encodeVeloraGoogleOAuthState(nonce, returnTo);
   const codeVerifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const challengeDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codeVerifier));
   const codeChallenge = b64url(new Uint8Array(challengeDigest));
