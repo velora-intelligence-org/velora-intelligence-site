@@ -154,7 +154,7 @@ begin
     perform public.velora_record_verified_paystack_receipt(
       '22222222-2222-4222-8222-222222222222',
       'VELORA-'||repeat('A',32),
-      900001,25000,'NGN',now(),
+      900001,25000,'NGN',timestamptz '2027-01-01 00:00:00+00',
       'server_to_server_success',
       'https://paystack.com/transactions/900001',
       null,null
