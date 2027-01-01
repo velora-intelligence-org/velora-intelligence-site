@@ -480,6 +480,32 @@ RESET request.jwt.claim.role;
 SELECT 1 / ((SELECT status='pending' FROM public.store_orders WHERE id=:'missing_paid_at_order_id')::int);
 SELECT 1 / ((SELECT count(*)=0 FROM public.global_revenue_ledger WHERE store_order_id=:'missing_paid_at_order_id')::int);
 
+-- A malformed paid_at is rejected and retained for manual review.
+INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'buyer@example.com',250000,'NGN','VELORA-66666666666666666666666666666666','pending')
+RETURNING id AS invalid_paid_at_order_id \gset
+WITH p AS (
+  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
+    'id',987650006,'status','success','domain','live','reference','VELORA-66666666666666666666666666666666',
+    'amount',250000,'currency','NGN','paid_at','not-a-provider-timestamp',
+    'customer',jsonb_build_object('email','buyer@example.com'),
+    'metadata',jsonb_build_object('order_id',:'invalid_paid_at_order_id','product_slug','velora-starter')
+  ))::text AS raw, extract(epoch FROM clock_timestamp())::bigint AS ts
+)
+SELECT encode(convert_to(raw,'UTF8'),'base64') AS invalid_paid_at_body,
+       't='||ts||',v1=whk_test:'||encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
+       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS invalid_paid_at_signature
+FROM p \gset
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT public.velora_process_paystack_webhook(:'invalid_paid_at_body',:'invalid_paid_at_signature')->>'reason' AS invalid_paid_at_reason \gset
+SELECT 1 / (:'invalid_paid_at_reason'='provider_paid_at_invalid')::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+SELECT 1 / ((SELECT status='pending' FROM public.store_orders WHERE id=:'invalid_paid_at_order_id')::int);
+SELECT 1 / ((SELECT count(*)=0 FROM public.global_revenue_ledger WHERE store_order_id=:'invalid_paid_at_order_id')::int);
+
 -- The stored order currency is authoritative; USD is not rejected by an NGN-only rule.
 INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
