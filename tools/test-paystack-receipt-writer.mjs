@@ -29,3 +29,26 @@ test("Paystack SQL fixture covers mismatch, direct write, and authenticated deni
   assert.match(sqlTest, /authenticated role invoked the Paystack writer/);
   assert.match(sqlTest, /duplicate Paystack receipt was not idempotent/);
 });
+
+
+test("Paystack webhook persists the validated signing timestamp and never invents paid time", async () => {
+  const webhook = await readFile("supabase/functions/paystack-webhook/index.ts", "utf8");
+  const verify = await readFile("supabase/functions/paystack-verify/index.ts", "utf8");
+  assert.match(webhook, /const timestampPart = signature\.split\(","\)/);
+  assert.match(webhook, /signatureTimestamp = timestampPart \? new Date\(Number\(timestampPart\.slice\(2\)\) \* 1000\)\.toISOString\(\) : null/);
+  assert.match(webhook, /!signatureTimestamp/);
+  assert.doesNotMatch(webhook, /tx\.paid_at \|\| new Date\(\)\.toISOString\(\)/);
+  assert.doesNotMatch(verify, /tx\.paid_at \|\| new Date\(\)\.toISOString\(\)/);
+  assert.match(webhook, /Number\.isSafeInteger\(Number\(tx\?\.amount\)\)/);
+  assert.match(verify, /Number\.isSafeInteger\(Number\(tx\?\.amount\)\)/);
+});
+
+test("Paystack receipt writer fails closed for ambiguous owner organizations and conflicting replays", async () => {
+  const writer = await readFile("supabase/migrations/20270101023500_paystack_verified_receipt_writer.sql", "utf8");
+  assert.match(writer, /SELECT count\(\*\), \(array_agg\(o\.id ORDER BY o\.id\)\)\[1\]/);
+  assert.match(writer, /v_org_count <> 1/);
+  assert.match(writer, /v_order\.paid_at <> p_paid_at/);
+  assert.match(writer, /global_revenue_ledger\.amount=excluded\.amount/);
+  assert.match(writer, /global_revenue_ledger\.currency_code=excluded\.currency_code/);
+  assert.match(writer, /global_revenue_ledger\.evidence_notes::jsonb->>'transaction_id'/);
+});
