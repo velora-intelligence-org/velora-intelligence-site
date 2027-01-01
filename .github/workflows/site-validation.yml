@@ -316,6 +316,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Test scheduled source-rights preflight contracts
         run: node tools/test-scheduled-source-rights-preflight.mjs
+      - name: Test World Bank rights-gated single-request importer
+        run: node --test tools/test-worldbank-single-request-contract.mjs
       - name: Test additional regional source import authorization contracts
         run: node --test tools/test-regional-source-import-contracts.mjs
       - name: Test submission reconciliation matching and duplicate safety
