@@ -69,3 +69,36 @@ This finding is based on the live trigger/function definitions and the deployed 
 ## Scope and safety
 
 This document records source and live ACL evidence only. It does not change Supabase, payment secrets, deployed Edge Functions, store orders, revenue rows, webhooks, or customer communications. It does not claim that any customer payment failed or that revenue was lost.
+
+
+## Source-controlled main reconciliation — 1 January 2027
+
+The production observations above describe the last read-only live audit and must not be confused with the current GitHub source. The source-controlled main branch has since changed through PRs #286 and #287. A further read-only Supabase MCP recheck was attempted on 1 January 2027 but timed out twice; no new production state is inferred from those failed reads.
+
+### Current main payment write path
+
+- `paystack-webhook` validates the modern timestamped `Paystack-Signature` against the exact raw request bytes and checks the timestamp window. It then reads the matching order and verifies the transaction server-to-server against the live Paystack API, including reference, stored amount, currency, transaction ID, and provider `paid_at`.
+- After those checks, the webhook still performs three separate privileged operations: it changes `store_orders` to paid, upserts `store_order_fulfilments`, and calls `velora_record_verified_paystack_receipt`. These operations are not one atomic transaction.
+- `paystack-verify` on main still performs its own order-paid update, calls the receipt writer, and upserts fulfilment after its server-to-server transaction verification. The customer-facing read-only replacement is in draft PR #288 and is not part of main.
+- Migration `20270101023500_paystack_verified_receipt_writer.sql` (PR #286, merged to main; not confirmed deployed) creates a NOLOGIN `velora_paystack_receipt_writer` SECURITY DEFINER owner for the RPC, revokes direct ledger DML from shared roles, and grants `EXECUTE` on the RPC to shared `service_role`.
+
+### Remaining source-level trust-boundary defect
+
+The isolated function owner protects the table trigger from arbitrary direct DML, but the RPC is still callable by any holder of the shared `service_role` credential. The caller supplies `p_verification`, `p_paid_at`, transaction ID, amount, currency, evidence URL, payload hash, and signature timestamp. The database function validates consistency against an already-paid order and metadata shape; it does not itself validate the raw webhook body, HMAC, timestamp window, or Paystack transaction API response. A caller with the shared service-role credential can therefore attempt to forge the caller-supplied proof fields (and the same credential has the order update path needed to satisfy the current paid-order precondition). The trigger's `current_user` check only sees the SECURITY DEFINER owner; it does not authenticate the original RPC caller as Paystack.
+
+This is the reason PR #288 remains draft and why PR #220 must be reconstructed rather than merged as-is. PR #220 is 449 commits behind current main and 184 commits ahead; its old approvals are not approval of a current-main reconstruction. Its SQL also needs corrections before reuse: reject missing/invalid provider `paid_at` rather than substituting `now()`, bind currency to the exact stored order rather than hard-code NGN, and reconcile metadata with current checkout fields.
+
+### Required final architecture
+
+1. The database-owned verifier receives the exact raw request bytes and modern `Paystack-Signature` header, resolves an owner-registered Vault secret by `whk_` key ID, validates timestamp and HMAC-SHA512 inside the database boundary, and does not accept caller-supplied booleans or verification labels as proof.
+2. It validates the event and exact order identity against current checkout state: order ID, Paystack reference, product ID/slug metadata, customer email, integer minor-unit amount, stored currency, live domain, successful status, positive transaction ID, and a valid provider `paid_at`. Missing or invalid `paid_at` is rejected; no synthetic timestamp is allowed.
+3. In one transaction, it records a replay/idempotency key, transitions the exact eligible order, inserts exactly one verified receipt, and creates the fulfilment queue row. A duplicate or concurrent delivery must return a stable idempotent result without creating a second receipt or fulfilment.
+4. Shared `service_role` cannot assume the verifier role, read the signing secret, invoke an internal core with fabricated arguments, or write verified receipts. Public RPC entrypoints must only accept raw provider evidence and must have explicit narrow grants.
+5. The customer verification endpoint remains read-only until it can rely on the same database-owned verifier contract. No callback or server-to-server response alone may bypass the signed-event reconciliation boundary.
+
+### Current verification and release state
+
+- PR #288 exact-head workflows passed on `c15a05bac1e999673ddb22eb00e81883cd0fd10e`; PR remains draft and independent security review is requested.
+- PR #220 is draft, stale, and has the independent security review request renewed. Its existing CI success is not evidence that a current-main reconstruction is safe.
+- No production migration, Vault registration, Edge Function deployment, payment, or live configuration change was made in this continuation.
+- The production Vercel daily deployment quota remains a separate blocker; no paid upgrade or workaround is authorized.
