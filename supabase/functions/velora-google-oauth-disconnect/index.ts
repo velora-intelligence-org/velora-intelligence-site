@@ -7,6 +7,7 @@ const publishableKey = env("SUPABASE_ANON_KEY") || env("SUPABASE_PUBLISHABLE_KEY
 const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY") || env("SUPABASE_SECRET_KEY") || secretKeys.default || "";
 const allowedOrigins = new Set([
   "https://odorhenry002.github.io",
+  "https://velora-intelligence-org.github.io",
   "https://velora-intelligence-site.netlify.app",
   "https://velora-intelligence-site.vercel.app"
 ]);
