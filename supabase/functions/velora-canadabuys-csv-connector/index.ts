@@ -42,6 +42,7 @@ async function loadExisting(db:any) {
 }
 
 async function assertSourceRightsAndClaim(db:any) {
+  const now=Date.now();
   const {data:intake,error:intakeError}=await db.from("velora_global_source_intake")
     .select("id,organization_id,source_name,source_url,source_kind,access_mode,auth_required,rights_status,automation_allowed,permitted_actions,refresh_interval_minutes,status,connector_state,consecutive_failures,last_checked_at,next_check_at")
     .eq("organization_id",ORG_ID).eq("source_name",SOURCE_NAME).eq("source_url",CSV_URL).maybeSingle();
