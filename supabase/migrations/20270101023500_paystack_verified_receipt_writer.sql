@@ -121,14 +121,13 @@ BEGIN
       'paid_at',p_paid_at,
       'signature_timestamp',p_signature_timestamp
     )::text,
-    p_paid_at,null,now()
+    now(),null,now()
   )
   ON CONFLICT (organization_id,store_order_id)
   DO UPDATE SET
     payment_reference=excluded.payment_reference,
     evidence_url=excluded.evidence_url,
     evidence_notes=excluded.evidence_notes,
-    verified_at=excluded.verified_at,
     status='verified',
     updated_at=now()
   WHERE global_revenue_ledger.payment_reference=excluded.payment_reference
