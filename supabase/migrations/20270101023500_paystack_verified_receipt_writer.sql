@@ -13,8 +13,9 @@ REVOKE velora_paystack_receipt_writer FROM anon,authenticated,service_role;
 REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM public,anon,authenticated,service_role;
 REVOKE INSERT,UPDATE,DELETE ON public.store_orders FROM public,anon,authenticated;
 
-GRANT USAGE ON SCHEMA public,auth TO velora_paystack_receipt_writer;
+GRANT USAGE ON SCHEMA public,auth,private TO velora_paystack_receipt_writer;
 GRANT EXECUTE ON FUNCTION auth.uid() TO velora_paystack_receipt_writer;
+GRANT EXECUTE ON FUNCTION private.is_org_member(uuid,text[]) TO velora_paystack_receipt_writer;
 GRANT SELECT(id,owner_id,name) ON public.organizations TO velora_paystack_receipt_writer;
 GRANT SELECT,UPDATE ON public.store_orders TO velora_paystack_receipt_writer;
 GRANT INSERT,UPDATE,SELECT ON public.global_revenue_ledger TO velora_paystack_receipt_writer;
