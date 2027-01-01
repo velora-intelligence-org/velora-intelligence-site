@@ -1,7 +1,7 @@
 # Velora master completion ledger
 
 **Refreshed:** 1 January 2027  
-**Repository baseline:** `main` at `2a8a196f050d570c2845a12c1d1d15308c0ab566`  
+**Repository baseline:** `main` at `462edffea7b7f11748c8c7b896384c18b9f29ce8`
 **Production-readiness decision:** not ready; see [`VELORA_FINAL_COMPLETION_REPORT.md`](VELORA_FINAL_COMPLETION_REPORT.md) and [`VELORA_REMAINING_BLOCKERS.md`](VELORA_REMAINING_BLOCKERS.md).
 
 This ledger is intentionally conservative. “Implemented on main” means source is present; it does not mean the migration/function is deployed, a production workflow passed, or the issue's full acceptance criteria are satisfied.
@@ -133,3 +133,15 @@ This update supersedes earlier PR #286 check-status statements above where the e
 | Repository-wide TODO/mock scan | Keyword matches were found mainly in test fixtures, planning documents, UI copy and deliberately disabled/stubbed workflows. They require per-file disposition and do not by themselves prove an implementation gap or fake production behavior. | Audit remains open; no item was silently reclassified. |
 | Open PR inventory | The current refresh reports 39 open PRs. The repository still contains a large stale/stacked backlog, including 36 conflicting merge states and 3 mergeable states. | No blind merge or stale branch deletion was performed. |
 | Production website | The canonical production hostname remains unresolved in this execution environment. | Blocked; source archive and repository evidence do not establish live availability. |
+
+## Continuation update — 1 January 2027 (audited main refresh and offline/live test separation)
+
+| Area | Evidence | Disposition |
+|---|---|---|
+| Audited baseline | `origin/main` now resolves to `462edffea7b7f11748c8c7b896384c18b9f29ce8`, merged as PR #313. This commit includes the email fail-closed fix, its test, the current Paystack test contracts, and the prior ledger refresh. | Reconciled; the original checkout began at `862c084` and local changes remain unpublished. The focused PR worktree is based on exact `462edff`; no force/reset was used. |
+| Main CI evidence | At exact SHA `462edff`, source validation run `53163345834`, GitHub Pages deployment run `53163345744`, and health run `53163389689` completed successfully. | Verified repository/Pages checks only; not Vercel deployment SHA or production backend parity. |
+| Grants.gov staging contract | The explicit live staging script was previously named `test-grantsgov-staging-contract.mjs`, so offline `node --test tools/test-*.mjs` invoked a real provider request and failed when `api.staging.grants.gov` did not resolve. It is now `tools/grantsgov-staging-contract.mjs`; the dedicated workflow still runs it only against official staging. | Fixed locally. Deno is unavailable here, and staging DNS is unresolved, so no provider response or staging pass is claimed. |
+| Offline test regression | Added a source-contract test that requires the explicit staging workflow to reference the renamed live-only script and excludes the old `test-` filename. | Implemented locally; verify with the full offline test glob. |
+| PR #281 | Current GitHub API reports PR #281 closed, unmerged. | Closed disposition verified; do not report staging evidence as passed. |
+| Archive | The prior source ZIP predates this staging-contract separation and ledger refresh. | Regenerate for source handoff after final local edits; keep the archive out of the code PR. It remains a source snapshot, not a release artifact. |
+| Focused PR | PR #314 at checked head `dd30700ffd22930e737be54d524c7d05b9aad450`, targeting `main`; `velora-security-reviewers` is requested and has not reviewed. Exact-head source-validation run `53170020403`, public-schema run `53170020394`, and Grants.gov staging run `53170020412` conclude `action_required`. Vercel `velora-intelligence-site` is successful; `velora-intelligence-site-org` failed with `build-rate-limit`; preview comments completed successfully. | Open and awaiting maintainer workflow approval plus independent review; do not merge or claim CI passed. Any newer PR head needs fresh exact-head checks. |

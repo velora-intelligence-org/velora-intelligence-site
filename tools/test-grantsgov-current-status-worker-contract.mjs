@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync("supabase/functions/velora-grantsgov-current-status-worker/index.ts", "utf8");
 const core = readFileSync("supabase/functions/_shared/grantsgov-current-status-persistence.ts", "utf8");
+const stagingWorkflow = readFileSync(".github/workflows/grantsgov-staging-contract.yml", "utf8");
 
 test("exact source-rights and permitted-field preflight occurs before publisher requests", () => {
   const preflight = source.indexOf("sector_source_registry");
@@ -43,4 +44,9 @@ test("only conclusive publisher status refreshes the current-status timestamp", 
 
 test("Grants.gov attribution is preserved with the verification evidence", () => {
   assert.match(core, /This product uses the Grants\.gov API but is not endorsed or certified/);
+});
+
+test("official live staging contract stays outside the offline Node test glob", () => {
+  assert.match(stagingWorkflow, /deno run .*tools\/grantsgov-staging-contract\.mjs/);
+  assert.doesNotMatch(stagingWorkflow, /tools\/test-grantsgov-staging-contract\.mjs/);
 });

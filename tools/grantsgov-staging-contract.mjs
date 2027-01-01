@@ -4,6 +4,7 @@ import {
   parseGrantsGovCloseDate,
 } from "../supabase/functions/_shared/grantsgov-status-verifier.ts";
 
+// Explicit live staging contract; intentionally excluded from offline node:test globs.
 const BASE = "https://api.staging.grants.gov";
 const SEARCH = BASE + "/v1/api/search2";
 const STATUSES = "posted|forecasted|closed|archived";
