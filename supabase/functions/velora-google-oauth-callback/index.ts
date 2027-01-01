@@ -1,12 +1,18 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { decodeVeloraGoogleOAuthState, validateVeloraGoogleOAuthReturnUrl } from "../_shared/google-oauth-return-target.ts";
 
 const env = (key: string) => Deno.env.get(key) || "";
 const secretKeys = (() => { try { return JSON.parse(env("SUPABASE_SECRET_KEYS") || "{}"); } catch { return {}; } })();
 const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY") || env("SUPABASE_SECRET_KEY") || secretKeys.default || "";
 const EXPECTED_GMAIL_ACCOUNT = "odorhenry56@gmail.com";
-const redirect = (status: string) => Response.redirect(
-  (env("VELORA_ACTION_CENTRE_URL") || "https://velora-intelligence-site.vercel.app/action-control-centre.html") + "?gmail_oauth=" + encodeURIComponent(status), 303
-);
+const redirect = (status: string, returnTo?: string | null) => {
+  const safeReturnTo = returnTo ? validateVeloraGoogleOAuthReturnUrl(returnTo) : null;
+  const target = new URL(safeReturnTo ||
+    env("VELORA_ACTION_CENTRE_URL") ||
+    "https://velora-intelligence-site.vercel.app/action-control-centre.html");
+  target.searchParams.set("gmail_oauth", status);
+  return Response.redirect(target.toString(), 303);
+};
 
 async function sha(value: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -29,7 +35,10 @@ Deno.serve(async (req: Request) => {
   const code = requestUrl.searchParams.get("code");
   const state = requestUrl.searchParams.get("state");
   const oauthError = requestUrl.searchParams.get("error");
-  if (oauthError || !code || !state) return redirect("failed");
+  const statePayload = state ? decodeVeloraGoogleOAuthState(state) : null;
+  if (oauthError || !code || !state) return redirect("failed", statePayload?.returnTo);
+  if (!statePayload) return new Response("OAuth state payload is invalid. Return to Velora and start again.", { status: 400 });
+  const returnTo = statePayload.returnTo;
 
   const supabaseUrl = env("SUPABASE_URL");
   const googleClientId = env("GOOGLE_CLIENT_ID");
@@ -46,9 +55,9 @@ Deno.serve(async (req: Request) => {
     .is("consumed_at", null)
     .gt("expires_at", new Date().toISOString())
     .maybeSingle();
-  if (stateError || !pending) return new Response("OAuth state is invalid, expired, or already used. Return to Velora and start again.", { status: 400 });
-  if (String(pending.expected_email || "").toLowerCase() !== EXPECTED_GMAIL_ACCOUNT) return new Response("OAuth state is not authorised for the configured Gmail account.", { status: 403 });
-  if (!pending.code_verifier || String(pending.code_verifier).length < 43 || String(pending.code_verifier).length > 128) return new Response("OAuth PKCE verifier is missing or invalid. Return to Velora and restart authorisation.", { status: 400 });
+  if (stateError || !pending) return redirect("state_invalid", returnTo);
+  if (String(pending.expected_email || "").toLowerCase() !== EXPECTED_GMAIL_ACCOUNT) return redirect("wrong_account", returnTo);
+  if (!pending.code_verifier || String(pending.code_verifier).length < 43 || String(pending.code_verifier).length > 128) return redirect("invalid_pkce", returnTo);
 
   // Atomically consume the one-time state before exchanging the authorization code.
   const { data: claimed, error: claimError } = await db.from("velora_google_oauth_states")
@@ -57,7 +66,7 @@ Deno.serve(async (req: Request) => {
     .is("consumed_at", null)
     .select("id")
     .maybeSingle();
-  if (claimError || !claimed) return new Response("OAuth state has already been used. Return to Velora and start again.", { status: 400 });
+  if (claimError || !claimed) return redirect("state_already_used", returnTo);
 
   const callback = env("GOOGLE_OAUTH_REDIRECT_URI") || `${supabaseUrl}/functions/v1/velora-google-oauth-callback`;
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
@@ -69,23 +78,23 @@ Deno.serve(async (req: Request) => {
     })
   });
   const tokenData = await tokenResponse.json();
-  if (!tokenResponse.ok || !tokenData.access_token) return redirect("token_exchange_failed");
+  if (!tokenResponse.ok || !tokenData.access_token) return redirect("token_exchange_failed", returnTo);
 
   const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
     headers: { Authorization: `Bearer ${tokenData.access_token}` }
   });
   const profile = await profileResponse.json();
   if (!profileResponse.ok || String(profile.email || "").toLowerCase() !== String(pending.expected_email).toLowerCase()) {
-    return redirect("wrong_account");
+    return redirect("wrong_account", returnTo);
   }
-  if (!tokenData.refresh_token) return redirect("missing_refresh_token");
+  if (!tokenData.refresh_token) return redirect("missing_refresh_token", returnTo);
 
   const granted = String(tokenData.scope || "").split(" ").filter(Boolean);
   const required = [
     "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/gmail.readonly"
   ];
-  if (!required.every(scope => granted.includes(scope))) return redirect("missing_scopes");
+  if (!required.every(scope => granted.includes(scope))) return redirect("missing_scopes", returnTo);
 
   let encrypted;
   try { encrypted = await encrypt(tokenData.refresh_token, encryptionKey); }
@@ -114,5 +123,5 @@ Deno.serve(async (req: Request) => {
   });
   if (auditError) console.error("Gmail connection audit insert failed:", auditError.message);
 
-  return redirect("connected");
+  return redirect("connected", returnTo);
 });
