@@ -23,7 +23,7 @@ export default {
         source_id: source.id,
         run_kind: "csv_reconcile",
         integration_method: "csv",
-        outcome: "error",
+        outcome: "blocked",
         http_status: null,
         content_type: null,
         probe_bytes: null,
