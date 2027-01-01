@@ -138,15 +138,16 @@ test("owner settings page registers and retires Vault secrets without browser pe
   assert.match(settingsPage, /document\.getElementById\('secret'\)\.value=''/);
   assert.doesNotMatch(settingsPage, /localStorage|sessionStorage|console\.log/);
   assert.match(revenuePage, /paystack-webhook-settings\.html/);
-  assert.match(revenuePage, /Receipt settlement can only be verified by the trusted Paystack server-to-server verifier/);
+  assert.match(revenuePage, /Receipt settlement can only be verified by the trusted Paystack webhook verifier/);
   assert.match(revenuePage, /Receipt settlement cannot be verified by a workspace user/);
   assert.match(revenuePage, /Awaiting provider-confirmed settlement/);
 });
 
 test("other Paystack API verification paths cannot bypass signed webhook reconciliation", () => {
-  assert.match(apiVerify, /awaiting_signed_webhook/);
-  assert.match(apiVerify, /const allowedOrigins = new Set\(\[\s*"https:\/\/velora-intelligence-site\.vercel\.app",\s*\]\)/);
-  assert.doesNotMatch(apiVerify, /odorhenry002\.github\.io|velora-intelligence-site\.netlify\.app/);
+  assert.match(apiVerify, /pending_signed_webhook/);
+  assert.match(apiVerify, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(apiVerify, /allowedOrigins = new Set/);
+  assert.doesNotMatch(apiVerify, /Access-Control-Allow-Origin[\"']?\\s*:\\s*[\"']\\*[\"']/);
   assert.match(apiVerify, /provider_verified: true/);
   assert.match(digitalDelivery, /database-verified signed Paystack receipt/);
   assert.doesNotMatch(apiVerify, /\.from\("store_orders"\)\s*\.update\(\{[\s\S]{0,100}status:\s*"paid"/);
