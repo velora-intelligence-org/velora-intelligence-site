@@ -95,8 +95,8 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Webhook signing secret is not configured." }, 503);
       }
       signatureValid = await validPaystackSignature(rawBytes, signature, signingSecret);
-      const timestampMatch = signature.match(/(?:^|,)\\s*t=(\d{10})/);
-      signatureTimestamp = timestampMatch?.[1] ? new Date(Number(timestampMatch[1]) * 1000).toISOString() : null;
+      const timestampPart = signature.split(",").map((part) => part.trim()).find((part) => /^t=\d{10}$/.test(part));
+      signatureTimestamp = timestampPart ? new Date(Number(timestampPart.slice(2)) * 1000).toISOString() : null;
     }
 
     if (!signatureValid) return json({ error: "Invalid webhook signature." }, 401);
@@ -140,7 +140,12 @@ Deno.serve(async (req: Request) => {
       tx?.status !== "success" ||
       tx?.domain !== "live" ||
       tx?.reference !== order.paystack_reference ||
-      Number(tx?.amount) !== Number(order.amount_kobo) ||
+      !Number.isSafeInteger(Number(order.amount_kobo)) ||
+      !Number.isSafeInteger(Number(tx?.amount)) ||
+      Number(tx.amount) !== Number(order.amount_kobo) ||
+      !Number.isSafeInteger(Number(tx?.id)) || Number(tx.id) <= 0 ||
+      typeof tx?.paid_at !== "string" || !Number.isFinite(Date.parse(tx.paid_at)) ||
+      !signatureTimestamp ||
       tx?.currency !== order.currency_code
     ) {
       console.error("Paystack webhook did not match a successful verified order:", reference);
@@ -152,7 +157,7 @@ Deno.serve(async (req: Request) => {
         .from("store_orders")
         .update({
           status: "paid",
-          paid_at: tx.paid_at || new Date().toISOString(),
+          paid_at: tx.paid_at,
           updated_at: new Date().toISOString(),
         })
         .eq("id", order.id)
@@ -184,7 +189,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Payment is verified, but delivery queue creation is pending webhook retry." }, 500);
     }
 
-    const paidAt = tx.paid_at || new Date().toISOString();
+    const paidAt = tx.paid_at;
     const fractionDigits = new Intl.NumberFormat("en", {
       style: "currency",
       currency: order.currency_code,
