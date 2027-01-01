@@ -63,3 +63,10 @@ test("owner-operated store reconciliation uses the same live-transaction receipt
   assert.match(adminOps, /p_transaction_id:transactionId/);
   assert.doesNotMatch(adminOps, /tx\.paid_at\s*\|\|\s*new Date\(\)/);
 });
+
+test("Paystack PG17 fixture seeds the seller identity and exact provider paid_at", async () => {
+  const sqlTest = await readFile("supabase/tests/paystack_verified_receipt_writer_test.sql", "utf8");
+  assert.match(sqlTest, /insert into public\.organizations\(id,owner_id,name\)/);
+  assert.doesNotMatch(sqlTest, /insert into public\.organizations\(id,owner_id\)\s+values\([^;]*'VELORA INTELLIGENCE'/);
+  assert.doesNotMatch(sqlTest, /900001,25000,'NGN',now\(\)/);
+});
