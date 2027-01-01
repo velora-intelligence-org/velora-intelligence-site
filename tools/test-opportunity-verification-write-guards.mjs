@@ -108,5 +108,7 @@ test("legacy verification values are snapshotted and reset without deleting oppo
   assert.match(legacyMigration, /sector_source_registry_legacy_snapshot/);
   assert.match(legacyMigration, /rights_status = case/);
   assert.match(legacyMigration, /health_status = 'not_tested'/);
+  assert.match(sqlTest, /Enabled-only legacy source/);
+  assert.match(sqlTest, /enabled-only legacy source was not disabled by reset/);
   assert.match(migration, /velora_guard_sector_source_registry_rights\(\)[\s\S]*?security invoker/i);
 });

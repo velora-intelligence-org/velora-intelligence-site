@@ -209,6 +209,20 @@ insert into public.sector_source_registry(
  array[]::text[],'unspecified',array[]::text[],array[]::text[],null,null
 );
 
+-- Regression for the enabled-only reset case: enabled is the sole non-default
+-- trust field, so the reset predicate must include it explicitly.
+insert into public.sector_source_registry(
+ id,organization_id,sector,source_name,source_type,source_url,access_mode,enabled,
+ health_status,rights_status,permitted_fields,coverage_scope,country_codes,language_codes,
+ refresh_interval_minutes,rate_limit_policy
+) values (
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+ '11111111-1111-4111-8111-111111111111',
+ 'technology','Enabled-only legacy source','public_feed','https://example.org/enabled-only',
+ 'manual',true,'not_tested','unreviewed',array[]::text[],'unspecified',
+ array[]::text[],array[]::text[],null,null
+);
+
 \ir ../migrations/20261226200000_protect_opportunity_verification_and_source_rights.sql
 \ir ../migrations/20261226210000_snapshot_and_reset_unproven_opportunity_verification.sql
 
@@ -245,6 +259,24 @@ begin
      and cardinality(permitted_fields)=0 and coverage_scope='unspecified'
      and cardinality(country_codes)=0 and cardinality(language_codes)=0) then
    raise exception 'FAIL: clean source negative control changed during reset';
+ end if;
+ if not exists(select 1 from public.sector_source_registry_legacy_snapshot
+   where source_registry_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
+     and enabled is true and access_mode='manual'
+     and rights_status='unreviewed' and health_status='not_tested'
+     and cardinality(permitted_fields)=0 and coverage_scope='unspecified'
+     and cardinality(country_codes)=0 and cardinality(language_codes)=0
+     and refresh_interval_minutes is null and rate_limit_policy is null) then
+   raise exception 'FAIL: enabled-only legacy source state was not preserved in the snapshot';
+ end if;
+ if not exists(select 1 from public.sector_source_registry
+   where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
+     and enabled is false and access_mode='manual'
+     and rights_status='unreviewed' and health_status='not_tested'
+     and cardinality(permitted_fields)=0 and coverage_scope='unspecified'
+     and cardinality(country_codes)=0 and cardinality(language_codes)=0
+     and refresh_interval_minutes is null and rate_limit_policy is null) then
+   raise exception 'FAIL: enabled-only legacy source was not disabled by reset';
  end if;
 end $reset_negative_controls$;
 

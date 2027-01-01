@@ -1,0 +1,50 @@
+# Velora remaining blockers
+
+**Updated:** 1 January 2027  
+**Baseline:** `main` at `2a8a196f050d570c2845a12c1d1d15308c0ab566`
+
+These are verified or unverified release blockers, not claims that a provider or production workflow has failed. No production changes are authorized by this register.
+
+## User-, account-, or provider-only actions
+
+| Blocker | Evidence | Required action | Responsible party |
+|---|---|---|---|
+| Vercel production identity and latest build | Main health run `53072583514` returned HTTP 200 for 16 canonical routes, but GitHub health does not identify the serving deployment SHA. Authenticated Vercel inventory/settings were unavailable. Recent project checks failed with `build-rate-limit`. | Provide authorized read-only Vercel project/deployment access; verify project `velora-intelligence-site`, canonical alias ownership, root/build settings, variable scopes (presence only), deployment SHA/logs, preview behavior, and exact quota reason. Do not move domains or buy a plan without authorization. | Vercel project/account owner |
+| Supabase production drift | The latest repository snapshot is dated 31 Dec 2026 and reports substantial migration/function drift. No fresh authorized production catalog access was available in this pass. | Provide read-only catalog access and identify an explicitly approved production-equivalent staging project; preserve migration ledger/schema/function fingerprints before planning any migration. Do not use the empty project as staging by assumption. | Supabase project owner |
+| Migration provenance | Issue #212 remains open; production ledger history cannot be reconstructed safely from the repository folder alone. | Recover immutable historical SQL artifacts and ledger evidence, map schema objects and dependencies, and rehearse the canonical sequence plus rollback on staging. | Repository/database maintainers |
+| Security review | Security-sensitive ACL, Vault, payments, submission and worker boundaries still require independent review. | Request review from the authorized security reviewers after current-head implementation and tests are ready; do not merge before required approval. | Repository maintainers / `velora-security-reviewers` |
+| Grants.gov staging access | PR #281's staging run `53071234408` failed with “request failed before a trustworthy response was received.” | Restore permitted official staging connectivity or obtain provider guidance; rerun exact-identity tests without weakening trust checks. | Grants.gov/provider or network owner |
+| Release permissions | Production migrations, Supabase function deployments, scheduling and domain changes were not authorized in this session. | After all review/staging gates pass, obtain the explicit release authorization required for each production operation. | Production owner |
+
+## Engineering and verification still required
+
+| Area | Remaining work |
+|---|---|
+| Receipt verification and Paystack | Reconcile deployed webhook and verification functions, exact evidence types, order binding, ledger ACL/trigger behavior and read RPC. Build a narrow, independently reviewed writer boundary; test retries, duplicate callbacks, concurrent webhook/verify, mismatches and forged evidence in PostgreSQL 17 plus Paystack sandbox. No live charge/refund/transfer. |
+| Submission execution | Enforce approval/provider authorization at claim time and database boundary; preserve task creator and tenant identity; bind heartbeats to the creator; independently verify destination receipt evidence; preserve uncertain outcomes without automatic retry. |
+| Portal questions | Recover and source-control the actual schema first. Make capture atomic/idempotent, bind confirmation to applicant identity, and persist provenance. Test concurrent/replayed requests and cross-tenant denial. |
+| Opportunity geography | Normalize ISO 3166 geography while preserving raw location, issuer, applicant eligibility and unknown provenance separately. Never infer eligibility from source geography. |
+| Source-run accounting | Verify all caller paths and trust boundaries prevent a caller from forging source-run result counts/status. Test direct writes, RPCs, service-role callers, retries and partial failures. |
+| Supplier/tender review | Reconstruct production table, role, policy, trigger and RPC definitions before designing PostgreSQL-enforced review authority. Test member/owner/admin and cross-tenant access. |
+| OAuth Vault RPCs | Inventory actual SECURITY DEFINER definitions, owners, ACLs and shared service-role callers. Establish least-privilege token access without breaking legitimate OAuth flows. |
+| Email release controls | Keep senders disabled. Complete durable event pagination/reconciliation, suppression and uncertain-send handling; validate OAuth owner/scopes and no-send behavior with fixtures. |
+| Shopify and commerce | Complete safe OAuth/Vault/token refresh/revocation and product/order tests in a provider test environment. Do not authorize merchants or make purchases. |
+| End-to-end testing | Run registration/session expiry, tenant isolation, discovery, preparation, verified-route gates, portal confirmation, uncertain submission, independent receipts, sandbox payment, email fixtures, Shopify test mode, admin/audit and desktop/mobile flows against approved staging. |
+| Recovery and operations | Run backup/restore and migration rollback rehearsals; verify alerts, queue lease/retry behavior, dead-letter/reconciliation handling and incident procedures. |
+
+## Issue disposition
+
+All 19 currently open findings remain open until their own acceptance criteria are evidenced:
+
+- **Source implementation present, production verification outstanding:** #69, #161, #163, #221, #222, #223, #224, #225 and #229.
+- **Still needs repository/security/test work or production-boundary reconstruction:** #74, #160, #162, #180, #183, #212, #217, #219, #227 and #231.
+
+The current-main verifier's provider staging result, route/receipt limitations, and exact implementation status are recorded in [`VELORA_FINAL_COMPLETION_REPORT.md`](VELORA_FINAL_COMPLETION_REPORT.md). Do not close any item solely because a source file, migration, successful CI run, HTTP 200, or historical production deployment exists.
+
+## Safe operating state
+
+- Keep outbound email and auto-negotiation disabled.
+- Keep automatic application submission and submission workers disabled.
+- Do not enable schedulers to drain queues or override deferred tasks.
+- Do not treat pending orders, references, URLs, provider acceptance, source provenance, or estimates as verified revenue, submission, delivery, or eligibility.
+- Do not apply production migrations or deploy Edge Functions until exact-head review, staging evidence, rollback planning, and release authorization are complete.
