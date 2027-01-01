@@ -8,6 +8,25 @@ values
   ('test-key-2026-01',pg_catalog.decode(repeat('11',32),'hex'),true,
    '2026-01-01T00:00:00Z','2028-01-01T00:00:00Z');
 
+-- Test-only SECURITY DEFINER helper keeps dynamic timestamps and their HMACs in sync.
+create or replace function public.test_source_run_attestation_signature(p_fields text[])
+returns text
+language sql
+security definer
+set search_path = ''
+as $function$
+  select pg_catalog.encode(
+    extensions.hmac(
+      velora_private.canonical_source_run_manifest(p_fields),
+      pg_catalog.decode(repeat('11',32),'hex'),
+      'sha256'
+    ),
+    'hex'
+  );
+$function$;
+revoke all on function public.test_source_run_attestation_signature(text[]) from public, anon, authenticated;
+grant execute on function public.test_source_run_attestation_signature(text[]) to service_role;
+
 do $privileges$
 begin
   if has_table_privilege('service_role','velora_private.source_attestation_keys','SELECT')
@@ -34,7 +53,7 @@ insert into public.sector_source_runs(
  'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
  '123e4567-e89b-42d3-a456-426614174000',
  'TED Europe public procurement Search API','ted','running',
- '2026-12-26T12:00:00Z'
+ pg_catalog.clock_timestamp() - interval '1 minute'
 );
 
 set role service_role;
@@ -47,10 +66,13 @@ declare
     '123e4567-e89b-42d3-a456-426614174000','223e4567-e89b-42d3-a456-426614174000',
     'ted','TED Europe public procurement Search API',
     'https://api.ted.europa.eu/v3/notices/search','ted-notices-v1',repeat('a',64),
-    '1798286400000','1798286403000','200','10','10','8','5','3','2','0',
+    '0','0','200','10','10','8','5','3','2','0',
     'abcdefghijklmnopqrstuv'
   ];
+  v_now_ms bigint := floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint;
 begin
+  v_fields[11] := (v_now_ms - 3000)::text;
+  v_fields[12] := (v_now_ms - 1000)::text;
   begin
     perform public.record_source_run_attestation(v_fields,repeat('0',64));
     raise exception 'forged signature was accepted';
@@ -67,72 +89,92 @@ declare
     '123e4567-e89b-42d3-a456-426614174000','223e4567-e89b-42d3-a456-426614174000',
     'ted','TED Europe public procurement Search API',
     'https://api.ted.europa.eu/v3/notices/search','ted-notices-v1',repeat('a',64),
-    '1798286400000','1798286403000','200','10','10','8','5','3','2','0',
+    '0','0','200','10','10','8','5','3','2','0',
     'abcdefghijklmnopqrstuv'
   ];
+  v_now_ms bigint := floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint;
+  v_signature text;
 begin
+  v_fields[11] := (v_now_ms - 3000)::text;
+  v_fields[12] := (v_now_ms - 1000)::text;
+
   v_fields[8] := 'https://example.com/api';
+  v_signature := public.test_source_run_attestation_signature(v_fields);
   begin
-    perform public.record_source_run_attestation(v_fields,'b52d838e0d15b0ca122ace74df3d099ebc394b20da0cfc15395fedc6efc16592');
+    perform public.record_source_run_attestation(v_fields,v_signature);
     raise exception 'signed but unapproved endpoint was accepted';
   exception when insufficient_privilege then null;
   end;
 
   v_fields[8] := 'https://api.ted.europa.eu/v3/notices/search';
   v_fields[3] := 'fe577b61-ce5a-4a47-9663-32cf9a19b2d8';
+  v_signature := public.test_source_run_attestation_signature(v_fields);
   begin
-    perform public.record_source_run_attestation(v_fields,'ca13bc0baaed3f5d32476bca047fc1328eec8ed0d6947701e32ae14b005a5408');
+    perform public.record_source_run_attestation(v_fields,v_signature);
     raise exception 'signed cross-tenant manifest was accepted';
   exception when sqlstate '55000' then null;
   end;
 
   v_fields[3] := 'fe577b61-ce5a-4a47-9663-32cf9a19b2d7';
   v_fields[4] := '323e4567-e89b-42d3-a456-426614174000';
+  v_signature := public.test_source_run_attestation_signature(v_fields);
   begin
-    perform public.record_source_run_attestation(v_fields,'36aeed83574da356872189599199693d9991eb557890fe138cce3fafb4deb408');
+    perform public.record_source_run_attestation(v_fields,v_signature);
     raise exception 'signed mismatched registry identity was accepted';
   exception when sqlstate '55000' then null;
   end;
 
   v_fields[4] := '123e4567-e89b-42d3-a456-426614174000';
-  v_fields[11] := '1798200000000';
-  v_fields[12] := '1798200003000';
+  v_fields[11] := (v_now_ms - 90000000)::text;
+  v_fields[12] := (v_now_ms - 89997000)::text;
+  v_signature := public.test_source_run_attestation_signature(v_fields);
   begin
-    perform public.record_source_run_attestation(v_fields,'4001622a8b10d45cbd56cb4d1d1239dbf829b7e6e4ab71c0975fc7247db43201');
+    perform public.record_source_run_attestation(v_fields,v_signature);
     raise exception 'stale signed manifest was accepted';
   exception when invalid_parameter_value then null;
   end;
 
-  v_fields[11] := '1798286400000';
-  v_fields[12] := '1798286403000';
+  v_fields[11] := (v_now_ms - 3000)::text;
+  v_fields[12] := (v_now_ms - 1000)::text;
   v_fields[13] := '503';
+  v_signature := public.test_source_run_attestation_signature(v_fields);
   begin
-    perform public.record_source_run_attestation(v_fields,'5f1eee86d697c4cd7d685d0908d84d626be9fadeee3736f168dbe07762cf239c');
+    perform public.record_source_run_attestation(v_fields,v_signature);
     raise exception 'non-2xx signed response was accepted';
   exception when invalid_parameter_value then null;
   end;
 
   v_fields[13] := '200';
   v_fields[16] := '4';
+  v_signature := public.test_source_run_attestation_signature(v_fields);
   begin
-    perform public.record_source_run_attestation(v_fields,'ce7113b93cd560bdcd086f034a94e052534434e74ae36b4aa2e26a017ee12aad');
+    perform public.record_source_run_attestation(v_fields,v_signature);
     raise exception 'inconsistent signed outcome counts were accepted';
   exception when invalid_parameter_value then null;
   end;
 end
 $signed_negative_cases$;
 
-select public.record_source_run_attestation(
-  array[
+do $positive$
+declare
+  v_fields text[] := array[
     '1','test-key-2026-01','fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
     '123e4567-e89b-42d3-a456-426614174000','223e4567-e89b-42d3-a456-426614174000',
     'ted','TED Europe public procurement Search API',
     'https://api.ted.europa.eu/v3/notices/search','ted-notices-v1',repeat('a',64),
-    '1798286400000','1798286403000','200','10','10','8','5','3','2','0',
+    '0','0','200','10','10','8','5','3','2','0',
     'abcdefghijklmnopqrstuv'
-  ]::text[],
-  '1103ecd12b5233d8e806e729ca11f57a5daf42b5c67a62487e01552943cac5d7'
-) as evidence_id \gset
+  ];
+  v_now_ms bigint := floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint;
+begin
+  v_fields[11] := (v_now_ms - 3000)::text;
+  v_fields[12] := (v_now_ms - 1000)::text;
+  perform public.record_source_run_attestation(
+    v_fields,
+    public.test_source_run_attestation_signature(v_fields)
+  );
+end
+$positive$;
 
 do $replay$
 declare
@@ -141,13 +183,24 @@ declare
     '123e4567-e89b-42d3-a456-426614174000','223e4567-e89b-42d3-a456-426614174000',
     'ted','TED Europe public procurement Search API',
     'https://api.ted.europa.eu/v3/notices/search','ted-notices-v1',repeat('a',64),
-    '1798286400000','1798286403000','200','10','10','8','5','3','2','0',
+    '0','0','200','10','10','8','5','3','2','0',
     'abcdefghijklmnopqrstuv'
   ];
+  v_fetched_ms bigint;
+  v_completed_ms bigint;
 begin
+  select floor(extract(epoch from fetched_at) * 1000)::bigint,
+         floor(extract(epoch from completed_at) * 1000)::bigint
+    into v_fetched_ms,v_completed_ms
+    from public.sector_source_verification_evidence
+   where source_run_id='223e4567-e89b-42d3-a456-426614174000';
+
+  v_fields[11] := v_fetched_ms::text;
+  v_fields[12] := v_completed_ms::text;
   begin
     perform public.record_source_run_attestation(
-      v_fields,'1103ecd12b5233d8e806e729ca11f57a5daf42b5c67a62487e01552943cac5d7'
+      v_fields,
+      public.test_source_run_attestation_signature(v_fields)
     );
     raise exception 'attestation replay was accepted';
   exception when unique_violation then
@@ -165,7 +218,6 @@ begin
         and organization_id='fe577b61-ce5a-4a47-9663-32cf9a19b2d7'
         and source_registry_id='123e4567-e89b-42d3-a456-426614174000'
         and importer_key='ted'
-        and attestation_signature='1103ecd12b5233d8e806e729ca11f57a5daf42b5c67a62487e01552943cac5d7'
         and http_status=200 and fetched_count=10 and parsed_count=10
         and candidate_count=8 and inserted_count=5 and duplicate_count=3
         and rejected_count=2 and error_count=0) <> 1 then
@@ -176,7 +228,7 @@ begin
     update public.sector_source_runs
        set status='succeeded',fetched_count=10,candidate_count=8,
            inserted_count=4,duplicate_count=3,rejected_count=2,
-           completed_at='2026-12-26T12:00:03Z'
+           completed_at=pg_catalog.clock_timestamp()
      where id='223e4567-e89b-42d3-a456-426614174000';
     raise exception 'success guard accepted mismatched counts';
   exception when check_violation then
@@ -186,7 +238,7 @@ begin
   update public.sector_source_runs
      set status='succeeded',fetched_count=10,candidate_count=8,
          inserted_count=5,duplicate_count=3,rejected_count=2,
-         completed_at='2026-12-26T12:00:03Z'
+         completed_at=pg_catalog.clock_timestamp()
    where id='223e4567-e89b-42d3-a456-426614174000';
 
   if (select status from public.sector_source_runs
@@ -212,7 +264,7 @@ insert into public.sector_source_runs(
  'fe577b61-ce5a-4a47-9663-32cf9a19b2d7',
  '123e4567-e89b-42d3-a456-426614174000',
  'TED Europe public procurement Search API','ted','running',
- '2026-12-26T12:00:00Z'
+ pg_catalog.clock_timestamp() - interval '1 minute'
 );
 
 do $no_evidence$
