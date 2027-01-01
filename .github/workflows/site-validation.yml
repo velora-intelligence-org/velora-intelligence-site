@@ -185,6 +185,10 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/grantsgov-status-verifier.test.ts supabase/functions/_shared/grantsgov-readonly-api-adapter.test.ts supabase/functions/_shared/grantsgov-current-status-persistence.test.ts
       - name: Test Grants.gov verifier and writer safety contracts
         run: node --test tools/test-grantsgov-verifier-contract.mjs tools/test-grantsgov-current-status-worker-contract.mjs
+
+      - name: Verify Grants.gov candidate against official staging only
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/grantsgov-staging-contract-run'
+        run: deno run --allow-net=api.staging.grants.gov tools/test-grantsgov-staging-contract.mjs
       - name: Test Velora production CORS origin allowlist
         run: deno test --no-check supabase/functions/_shared/velora-cors.test.ts
       - name: Test fail-closed Shopify authorization audit writes
