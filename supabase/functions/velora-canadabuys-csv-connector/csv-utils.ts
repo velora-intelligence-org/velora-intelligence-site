@@ -151,7 +151,10 @@ export function evaluateCanadaBuysSourceRights(
     missingActions.length === 0;
   const validRegistry =
     registry.enabled === true &&
+    registry.health_status === "healthy" &&
     registry.rights_status === "open_data" &&
+    new URL(String(registry.terms_url || "")).hostname.toLowerCase() === "open.canada.ca" &&
+    String(registry.rate_limit_policy || "").toLowerCase().includes("24 hours") &&
     registry.access_mode === "public_no_key" &&
     registry.source_url === expectedUrl &&
     registryHost === "canadabuys.canada.ca" &&
