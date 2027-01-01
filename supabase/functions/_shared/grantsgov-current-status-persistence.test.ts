@@ -26,6 +26,8 @@ function result(status: "verified_open" | "verified_not_open" | "unverified"): G
     result: {
       verification: status,
       sourceStatus: status === "verified_open" ? "posted" : status === "verified_not_open" ? "closed" : null,
+      sourceOpenDate: "2026-12-01",
+      sourceCloseDate: "2027-02-01",
       reason: "Official Grants.gov identity and status evidence.",
       checkedAt: now,
       sourceRevision: "12",
