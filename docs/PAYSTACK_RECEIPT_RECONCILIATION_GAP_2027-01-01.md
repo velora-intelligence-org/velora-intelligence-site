@@ -12,6 +12,7 @@ A read-only query against Supabase project `gecptrxvdjwdtlktmmry` reported the f
 
 - `service_role`: no table-level SELECT, INSERT, or UPDATE.
 - `authenticated`: table-level SELECT, INSERT, and UPDATE are present in the ACL snapshot.
+- A separate column-privilege query found only `REFERENCES` privileges for `service_role` on ledger columns; no column-level INSERT, UPDATE, or SELECT grants were present.
 - `velora_manual_revenue_executor`: role does not exist in production.
 - Migrations `20261229210000` and `20261229220000` are not recorded in the live migration ledger.
 
