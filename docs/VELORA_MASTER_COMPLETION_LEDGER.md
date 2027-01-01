@@ -35,7 +35,7 @@ payment, database, deployment, independent-review, and provider gates remain ext
 
 - Repository status: clean
 - Static validator: passed
-- Node test suite: 92 passed, 0 failed
+- Node test suite: 99 passed, 0 failed
 - PostgreSQL 17 fixtures: opportunity verification, provider access, manual revenue, and public schema permission boundaries passed
 - Recent `main` Actions: source validation and website health passed for SHA `6825a9257643199342f99dcdba6e3e5ea7d7c507`
 - Vercel HTTP baseline: could not be evaluated because DNS resolution failed in this environment

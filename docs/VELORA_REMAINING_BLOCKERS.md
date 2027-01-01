@@ -14,3 +14,7 @@ Only evidence-backed external blockers are listed.
 | Migration authorization | Database owner approval | Apply only rehearsed reviewed migrations |
 | Email activation | Workspace owner authorization | Preserve disabled policy until staged review passes |
 | Application submission activation | Provider route evidence, security review, user authorization | Preserve human handoff and no-submit behavior |
+| Pull request review gate | Independent required review on PR #283 | Obtain the required reviewer approval; do not bypass branch protection |
+| Vercel deployment quota | Account-level build-rate limit on both Vercel projects | Retry after the 24-hour limit or obtain explicit account/quota authorization |
+| Supabase deployment credentials | Supabase access token and database access are absent from this session | Supply an authorized CI credential or perform deployment through an authorized owner session |
+| Paystack staged credentials | No sandbox/live transaction or webhook credentials are available | Run a sandbox transaction and signed webhook retries in staging |

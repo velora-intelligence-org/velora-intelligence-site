@@ -8,7 +8,7 @@
 | Check | Result |
 |---|---|
 | `node tools/validate-site.mjs` | Passed |
-| `node --test tools/test-*.mjs` | 92 passed, 0 failed |
+| `node --test tools/test-*.mjs` | 99 passed, 0 failed |
 | PostgreSQL 17 opportunity verification fixture | Passed |
 | PostgreSQL 17 provider access migration fixture | Passed |
 | PostgreSQL 17 manual revenue RPC fixture | Passed |
