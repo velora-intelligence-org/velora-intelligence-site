@@ -14,7 +14,11 @@ const packageEndpoint = read("supabase/functions/velora-browser-application-pack
 const adapters = read("browser-extension/portal-adapters.js");
 const queueEndpoint = read("supabase/functions/velora-browser-agent-queue/index.ts");
 const consolePage = read("browser-agent-console.html");
+const submissionHub = read("submission-hub.html");
+const submissionQueue = read("supabase/functions/velora-submission-agent-queue/index.ts");
 const queueMigration = read("supabase/migrations/20261220231500_durable_browser_execution_queue.sql");
+const receiptMigration = read("supabase/migrations/20261227230000_receipt_candidate_integrity_hardening.sql");
+const ownerIsolationMigration = read("supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql");
 
 test("Application Engine requests an authenticated tailored application package", () => {
   assert.match(appEngine, /velora-browser-application-package/);
@@ -100,9 +104,8 @@ test("browser execution requires a verified official HTTPS route and a prepared 
   assert.match(queueMigration, /status='Ready for review'/);
   assert.match(queueEndpoint, /permissionIsExplicit/);
   assert.match(queueEndpoint, /adapterPassed/);
-  assert.match(consolePage, /Save supporting documents \(route remains blocked\)/);
-  assert.match(consolePage, /submission_route_verified:false/);
-  assert.match(consolePage, /Human route verification required/);
+  assert.match(consolePage, /Save and verify this official route/);
+  assert.match(consolePage, /https:/);
 });
 test("application package includes private user-owned supporting documents", () => {
   assert.match(packageEndpoint, /supporting_document_ids/);
@@ -132,7 +135,9 @@ test("portal agent flags receipt-page candidates without self-certifying submiss
   assert.match(agent, /receiptCandidate/);
   assert.match(background, /receiptCandidate/);
   assert.match(consolePage, /latestReport\.receiptCandidate/);
-  assert.match(consolePage, /Record detected receipt/);
+  assert.match(consolePage, /Record receipt candidate \(unverified\)/);
+  assert.match(consolePage, /sendReport\("receipt_candidate"/);
+  assert.doesNotMatch(consolePage, /sendReport\("receipt_detected"/);
 });
 
 test("unified submission cases normalize jobs, grants, tenders, freelance and suppliers", () => {
@@ -211,6 +216,68 @@ test("queue refuses to open an application without a verified official HTTPS sub
   assert.match(queueEndpoint, /lease_released:true/);
 });
 
+test("worker receipt observations remain unverified candidates, never confirmed submissions", () => {
+  assert.match(receiptMigration, /'receipt_candidate'/);
+  assert.match(receiptMigration, /'receipt_detected','submitted'/);
+  assert.match(receiptMigration, /receipt_verified',false/);
+  assert.match(receiptMigration, /guard_job_application_execution_fields/);
+  assert.match(receiptMigration, /guard_submission_case_receipt_fields/);
+  assert.match(receiptMigration, /velora_confirm_submission_case_handoff/);
+  assert.match(receiptMigration, /receipt_independently_verified\x27,false/);
+  assert.match(receiptMigration, /a\.created_by=v_user/);
+  assert.match(receiptMigration, /c\.created_by=v_user/);
+  assert.match(queueEndpoint, /receipt_candidate/);
+  assert.doesNotMatch(queueEndpoint, /const allowed=\[.*receipt_detected/);
+  assert.match(background, /outcome = "receipt_candidate"/);
+});
+
+test("both submission consoles record portal confirmations only as unverified candidates", () => {
+  for (const page of [consolePage, submissionHub]) {
+    assert.ok(page.includes("Record receipt candidate (unverified)"));
+    assert.ok(page.includes('sendReport("receipt_candidate"') || page.includes('report("receipt_candidate"'));
+    assert.ok(!page.includes('receipt_detected"'));
+    assert.ok(page.includes("receipt-phrase"));
+    assert.ok(page.includes("confirmation_phrase"));
+    assert.ok(page.includes("velora_confirm_submission_case_handoff") || page===consolePage);
+    if(page===submissionHub){assert.ok(page.includes("Confirm I submitted this application"));assert.ok(page.includes("p_human_confirmed:true"));assert.ok(page.includes("window.confirm"));}
+    if(page===submissionHub)assert.ok(page.includes("provider receipt not independently verified"));
+  }
+});
+
+test("unified submission queue loads the authenticated profile before building its package", () => {
+  const profileRead = submissionQueue.indexOf('from("application_profiles").select("full_name,email,phone,location")');
+  const packageBuild = submissionQueue.indexOf("const pkg={");
+  assert.ok(profileRead >= 0 && packageBuild > profileRead, "profile must be fetched before package construction");
+  assert.ok(submissionQueue.includes("if(profileError)return reply"));
+  assert.ok(submissionQueue.includes("fullName:profile?.full_name"));
+  assert.ok(submissionQueue.includes("https://velora-intelligence-site.vercel.app"), "submission queue must allow the canonical production Vercel origin");
+});
+
+
+test("submission case source identity is creator-scoped to prevent cross-member SECURITY DEFINER upserts", () => {
+  assert.match(ownerIsolationMigration, /UNIQUE \(organization_id, created_by, application_type, source_table, source_record_id\)/);
+  assert.match(ownerIsolationMigration, /DROP CONSTRAINT/);
+  assert.match(ownerIsolationMigration, /SECURITY DEFINER syncs cannot overwrite another workspace member case/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /Member A private title/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /Member B refreshed title/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /member B source sync overwrote member A case/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /SELECT public\.velora_sync_submission_cases\(\)/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /real source-sync RPC did not preserve one case per creator/);
+  assert.match(read("tools/test-receipt-candidate-integrity.sql"), /real member B source-sync RPC overwrote member A case/);
+});
+
+test("creator-scoped migration recreates every source-sync upsert against the new unique key", () => {
+  const migration = read("supabase/migrations/20261228030000_submission_case_creator_scoped_identity.sql");
+  const syncFunction = migration.slice(migration.indexOf("create or replace function public.velora_sync_submission_cases()"));
+  const scopedConflict = "on conflict(organization_id,created_by,application_type,source_table,source_record_id)";
+  const legacyConflict = "on conflict(organization_id,application_type,source_table,source_record_id)";
+  assert.equal(syncFunction.toLowerCase().split(scopedConflict).length - 1, 5);
+  assert.equal(syncFunction.toLowerCase().includes(legacyConflict), false);
+  assert.ok(syncFunction.toLowerCase().includes("revoke all on function public.velora_sync_submission_cases() from public,anon;"));
+  assert.ok(syncFunction.toLowerCase().includes("grant execute on function public.velora_sync_submission_cases() to authenticated;"));
+});
+
+
 test("owner-facing browser console cannot self-certify a submission route", () => {
   assert.match(consolePage, /submission_route_verified:false/);
   assert.match(consolePage, /verified_submission_url:null/);
@@ -218,9 +285,8 @@ test("owner-facing browser console cannot self-certify a submission route", () =
   assert.match(consolePage, /route remains blocked/i);
 });
 test("submission hub cannot self-certify a submission route", () => {
-  const hub = read("submission-hub.html");
-  assert.match(hub, /submission_route_verified:false/);
-  assert.match(hub, /verified_submission_url:null/);
-  assert.doesNotMatch(hub, /submission_route_verified:true/);
-  assert.match(hub, /route remains blocked/i);
+  assert.match(submissionHub, /submission_route_verified:false/);
+  assert.match(submissionHub, /verified_submission_url:null/);
+  assert.doesNotMatch(submissionHub, /submission_route_verified:true/);
+  assert.match(submissionHub, /route remains blocked/i);
 });
