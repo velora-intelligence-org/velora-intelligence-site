@@ -118,6 +118,9 @@ test("signed events are bound to a real pending or failed order and idempotent t
   assert.match(migration, /WHERE id=v_order\.id AND status IN \('pending','failed'\)/);
   assert.match(migration, /legacy_state_guard/);
   assert.match(migration, /coalesce\(v_data->>'domain',''\)<>'live'/);
+  assert.match(migration, /provider_paid_at_missing/);
+  assert.match(migration, /provider_paid_at_invalid/);
+  assert.doesNotMatch(migration, /coalesce\(nullif\(v_data->>'paid_at',''\)::timestamptz,now\(\)/);
   assert.match(migration, /coalesce\(v_data->>'currency',''\) !~ '\^\[A-Z\]\{3\}\
   assert.match(migration, /ON CONFLICT \(organization_id,store_order_id\) DO NOTHING/);
 });
