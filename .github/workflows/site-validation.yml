@@ -84,6 +84,10 @@ jobs:
         run: node --check tools/validate-site.mjs
       - name: Type-check Velora lifecycle AI agent
         run: deno check --no-lock supabase/functions/velora-agent/index.ts
+      - name: Type-check referral revenue engine
+        run: deno check --no-lock supabase/functions/velora-referral-revenue-engine/index.ts
+      - name: Test manual receipt verification boundary
+        run: deno test --no-check supabase/functions/_shared/velora-revenue-evidence.test.ts
       - name: Test Velora AI lifecycle stage contracts
         run: deno test --no-check supabase/functions/_shared/velora-ai-stage-contract.test.ts
       - name: Type-check production Edge Function sources
