@@ -149,6 +149,10 @@ test("other Paystack API verification paths cannot bypass signed webhook reconci
   assert.doesNotMatch(apiVerify, /Access-Control-Allow-Origin.*\*/);
   assert.match(apiVerify, /provider_verified: true/);
   assert.match(digitalDelivery, /database-verified signed Paystack receipt/);
+  assert.match(digitalDelivery, /from\("global_revenue_ledger"\)/);
+  assert.match(digitalDelivery, /payment_reference === order\.paystack_reference/);
+  assert.match(digitalDelivery, /verification === "paystack_webhook_signature"/);
+  assert.match(digitalDelivery, /blocked_orders: blockedOrders/);
   assert.doesNotMatch(apiVerify, /\.from\("store_orders"\)\s*\.update\(\{[\s\S]{0,100}status:\s*"paid"/);
   assert.doesNotMatch(apiVerify, /\.from\("global_revenue_ledger"\)/);
   assert.doesNotMatch(apiVerify, /\.from\("store_order_fulfilments"\)/);
