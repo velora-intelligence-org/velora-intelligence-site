@@ -455,6 +455,57 @@ SELECT 1 / (:'stale_timestamp_status'::int=401)::int;
 RESET ROLE;
 RESET request.jwt.claim.role;
 
+-- Missing provider paid_at must be acknowledged for manual review, never synthesized.
+INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'buyer@example.com',250000,'NGN','VELORA-55555555555555555555555555555555','pending')
+RETURNING id AS missing_paid_at_order_id \gset
+WITH p AS (
+  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
+    'id',987650005,'status','success','domain','live','reference','VELORA-55555555555555555555555555555555',
+    'amount',250000,'currency','NGN','customer',jsonb_build_object('email','buyer@example.com'),
+    'metadata',jsonb_build_object('order_id',:'missing_paid_at_order_id','product_slug','velora-starter')
+  ))::text AS raw, extract(epoch FROM clock_timestamp())::bigint AS ts
+)
+SELECT encode(convert_to(raw,'UTF8'),'base64') AS missing_paid_at_body,
+       't='||ts||',v1=whk_test:'||encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
+       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS missing_paid_at_signature
+FROM p \gset
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT public.velora_process_paystack_webhook(:'missing_paid_at_body',:'missing_paid_at_signature')->>'reason' AS missing_paid_at_reason \gset
+SELECT 1 / (:'missing_paid_at_reason'='provider_paid_at_missing')::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+SELECT 1 / ((SELECT status='pending' FROM public.store_orders WHERE id=:'missing_paid_at_order_id')::int);
+SELECT 1 / ((SELECT count(*)=0 FROM public.global_revenue_ledger WHERE store_order_id=:'missing_paid_at_order_id')::int);
+
+-- The stored order currency is authoritative; USD is not rejected by an NGN-only rule.
+INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'buyer@example.com',12345,'USD','VELORA-77777777777777777777777777777777','pending')
+RETURNING id AS usd_order_id \gset
+WITH p AS (
+  SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
+    'id',987650007,'status','success','domain','live','reference','VELORA-77777777777777777777777777777777',
+    'amount',12345,'currency','USD','paid_at','2026-12-29T08:00:00Z',
+    'customer',jsonb_build_object('email','buyer@example.com'),
+    'metadata',jsonb_build_object('order_id',:'usd_order_id','product_slug','velora-starter')
+  ))::text AS raw, extract(epoch FROM clock_timestamp())::bigint AS ts
+)
+SELECT encode(convert_to(raw,'UTF8'),'base64') AS usd_body,
+       't='||ts||',v1=whk_test:'||encode(extensions.hmac(convert_to(ts::text||'.','UTF8')||convert_to(raw,'UTF8'),
+       convert_to(('whsec_' || 'test_live_signing_secret_for_ci_only_0123456789'),'UTF8'),'sha512'),'hex') AS usd_signature
+FROM p \gset
+SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
+SELECT (public.velora_process_paystack_webhook(:'usd_body',:'usd_signature')->>'processed')::boolean AS usd_processed \gset
+SELECT 1 / (:'usd_processed'::boolean)::int;
+RESET ROLE;
+RESET request.jwt.claim.role;
+SELECT 1 / ((SELECT status='paid' AND currency_code='USD' FROM public.store_orders WHERE id=:'usd_order_id')::int);
+SELECT 1 / ((SELECT count(*)=1 AND min(currency_code)='USD' AND min(amount)=123.45 FROM public.global_revenue_ledger WHERE store_order_id=:'usd_order_id')::int);
+
 -- A correctly signed test-mode event must never credit a live order.
 INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
