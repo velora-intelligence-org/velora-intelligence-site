@@ -466,11 +466,11 @@ RESET request.jwt.claim.role;
 -- Missing provider paid_at must be acknowledged for manual review, never synthesized.
 INSERT INTO public.store_orders(user_id,product_id,customer_email,amount_kobo,currency_code,paystack_reference,status)
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-        'buyer@example.com',250000,'NGN','VELORA-55555555555555555555555555555555','pending')
+        'buyer@example.com',250000,'NGN','VELORA-88888888888888888888888888888888','pending')
 RETURNING id AS missing_paid_at_order_id \gset
 WITH p AS (
   SELECT jsonb_build_object('event','charge.success','data',jsonb_build_object(
-    'id',987650005,'status','success','domain','live','reference','VELORA-55555555555555555555555555555555',
+    'id',987650008,'status','success','domain','live','reference','VELORA-88888888888888888888888888888888',
     'amount',250000,'currency','NGN','customer',jsonb_build_object('email','buyer@example.com'),
     'metadata',jsonb_build_object('order_id',:'missing_paid_at_order_id','product_slug','velora-starter')
   ))::text AS raw, extract(epoch FROM clock_timestamp())::bigint AS ts
