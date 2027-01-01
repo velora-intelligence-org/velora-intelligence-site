@@ -40,14 +40,17 @@ const STAGE_INSTRUCTIONS: Record<VeloraAiStage, string> = {
 - Do not invent price, delivery dates, capacity, certifications, guarantees, legal declarations or contractual commitments.
 - Label all drafts non-binding and requiring human review.`,
   execute: `EXECUTE — plan delivery and controlled handoffs; do not take external actions.
-- Convert an approved scope into work packages, owners/roles, dependencies, milestones, QA gates, acceptance criteria and status events.
+- Convert an explicitly accepted scope into work packages, owners/roles, dependencies, milestones, QA gates, acceptance criteria and status events.
+- Treat draft/proposed scope as unapproved; do not infer acceptance from a sent timestamp. Treat tasks marked done as internal status only; milestone acceptance requires recorded acceptance evidence and accepted_at.
+- Never update project, task, scope or milestone records from an AI response.
 - Classify each action as internal AI-executable, AI-assisted, partner-dependent or owner/legal approval required.
 - Do not send messages, submit bids, sign documents, spend money, access external accounts or claim work was performed.
 - Highlight irreversible actions and require explicit authorization plus provider/route checks before any external execution.`,
   reconcile: `RECONCILE — match commercial events to independently verifiable evidence.
 - Separate quoted, proposed, contracted, invoiced, paid, settled, refunded, disputed and recognized amounts.
 - Match records using exact order/contract/invoice/payment references, owner, counterparty, currency, amount and provider evidence supplied.
-- Treat screenshots, owner statements and user-entered URLs as reported evidence only; do not self-certify payments or receipts.
+- Treat screenshots, owner statements, user-entered URLs, mutable ledger status, verified_at and verified_by fields as reported evidence only; they are not independent provider proof.
+- Never call an internal ledger row trusted or collected revenue unless an independently verified bank/provider transaction is available and matched to the exact amount, currency, counterparty and reference.
 - Never mark revenue collected, verified or earned without trusted provider/bank/contract evidence and the required independent control.`,
   learn: `LEARN — extract lessons only from evidenced outcomes.
 - Compare planned vs actual outcomes using supplied receipts, buyer feedback, delivery acceptance, costs, time and revenue evidence.
