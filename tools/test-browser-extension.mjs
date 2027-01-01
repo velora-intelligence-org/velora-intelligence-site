@@ -199,7 +199,8 @@ test("authenticated queue worker uses alarms, short-lived session sync, heartbea
   assert.match(background, /submission_unknown/);
   assert.match(bridge, /VELORA_QUEUE_SESSION/);
   assert.match(queueEndpoint, /register_worker/);
-  assert.match(queueEndpoint, /https:\/\/velora-intelligence-site\.vercel\.app/);
+  assert.match(queueEndpoint, /isAllowedVeloraOrigin\(origin\)/);
+  assert.match(queueEndpoint, /veloraCorsHeaders\(/);
   assert.match(queueEndpoint, /pause_requested/);
   assert.match(consolePage, /syncExtensionSession/);
 });
