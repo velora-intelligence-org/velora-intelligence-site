@@ -62,6 +62,8 @@ export function buildGrantsGovCurrentStatusPatch(
     opportunity_number: result?.identity.opportunityNumber ?? null,
     matched_title: result?.identity.title ?? null,
     source_status: result?.sourceStatus ?? null,
+    source_open_date: result?.sourceOpenDate ?? null,
+    source_close_date: result?.sourceCloseDate ?? null,
     source_revision: result?.sourceRevision ?? null,
     detail_endpoint: verification.ok ? verification.evidence.detailEndpoint : null,
     search_endpoint: verification.ok ? verification.evidence.searchEndpoint : null,
