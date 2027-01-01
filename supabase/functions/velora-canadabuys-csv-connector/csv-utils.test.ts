@@ -1,4 +1,4 @@
-import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords, isCanadaBuysClaimDue } from "./csv-utils.ts";
+import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords, isCanadaBuysClaimDue, evaluateCanadaBuysSourceRights, CANADABUYS_REQUIRED_ACTIONS, CANADABUYS_REQUIRED_FIELDS } from "./csv-utils.ts";
 
 Deno.test("parses bilingual CanadaBuys headers and quoted CSV fields",()=>{
   const csv=[
