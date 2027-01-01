@@ -346,6 +346,8 @@ check("sector source verifier refreshes stale verified and unverified rows with 
   assert.match(sectorVerifier, /\.in\("source_verified", \[false, true\]\)/);
   assert.match(sectorVerifier, /shouldRefreshSectorOpportunityStatus/);
   assert.match(sectorVerifier, /current_status_method/);
+  assert.match(sectorVerifier, /genericStatusStillOwns/);
+  assert.match(sectorVerifier, /toIsoTimestamp/);
   assert.match(sectorVerifier, /published_at/);
   assert.match(sectorVerifier, /\.eq\("source_verified", Boolean\(row\.source_verified\)\)/);
   assert.match(sectorVerifier, /\.is\("current_status_verification", null\)/);
