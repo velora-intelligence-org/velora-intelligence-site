@@ -13,7 +13,7 @@ export default {
     const db = ctx.supabaseAdmin;
     const { data: permission, error: permissionError } = await db
       .from("sector_source_registry")
-      .select("enabled,rights_status,health_status,access_mode,permitted_fields")
+      .select("enabled,rights_status,health_status,access_mode,permitted_fields,terms_url")
       .eq("organization_id", ORG_ID)
       .eq("source_name", SOURCE)
       .eq("source_url", SOURCE_URL)
@@ -29,6 +29,7 @@ export default {
         permission?.rights_status !== "open_data" ||
         permission?.health_status !== "healthy" ||
         permission?.access_mode !== "public_no_key" ||
+        permission?.terms_url !== "https://www.grants.gov/api/terms-conditions" ||
         requiredFields.some(field => !permittedFields.includes(field))) {
       return Response.json({
         ok: true,
