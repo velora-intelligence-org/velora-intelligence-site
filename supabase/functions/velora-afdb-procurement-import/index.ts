@@ -37,7 +37,7 @@ function tag(block:string,name:string){
  const m=block.match(re);return m?decodeXml(m[1]):"";
 }
 function httpsAfdb(value:string){
- try{const u=new URL(value);return u.protocol==="https:"&&u.hostname.toLowerCase().endsWith("afdb.org")?u.toString():null}catch{return null}
+ try{const u=new URL(value);const host=u.hostname.toLowerCase();const trusted=host==="afdb.org"||host.endsWith(".afdb.org");return u.protocol==="https:"&&trusted?u.toString():null}catch{return null}
 }
 function dateValue(value:string):string|null{
  if(!value)return null;const d=new Date(value);if(Number.isNaN(d.getTime()))return null;

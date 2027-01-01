@@ -569,5 +569,12 @@ check("customer invitation redirects follow the exact approved request origin", 
   assert.match(invite, /new URL\(pagesBasePath \+ "\/customer-portal\.html", origin\)\.href/);
 });
 
+check("AfDB procurement links enforce an exact hostname or true subdomain boundary", () => {
+  const afdb = read("supabase/functions/velora-afdb-procurement-import/index.ts");
+  assert.match(afdb, /host\s*===\s*"afdb\.org"\s*\|\|\s*host\.endsWith\("\.afdb\.org"\)/);
+  assert.doesNotMatch(afdb, /hostname\.toLowerCase\(\)\.endsWith\("afdb\.org"\)/);
+  assert.match(afdb, /u\.protocol\s*===\s*"https:"/);
+});
+
 console.log("Velora source contract checks passed: " + checks.length);
 for (const name of checks) console.log("PASS " + name);
