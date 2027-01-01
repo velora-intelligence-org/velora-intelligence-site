@@ -216,7 +216,7 @@ jobs:
       - name: Check validator syntax
         run: node --check tools/validate-site.mjs
       - name: Type-check scheduled source-rights gated importers
-        run: deno check --no-lock supabase/functions/velora-scheduled-grantsgov-discovery/index.ts supabase/functions/velora-scheduled-ted-discovery/index.ts supabase/functions/velora-scheduled-ustda-discovery/index.ts supabase/functions/velora-afdb-procurement-import/index.ts supabase/functions/velora-afdb-corporate-solicitations-import/index.ts supabase/functions/velora-grantsgov-detail-enrichment/index.ts supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-scheduled-worldbank-discovery/index.ts supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-scheduled-remote-work-discovery/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
+        run: deno check --no-lock supabase/functions/velora-scheduled-grantsgov-discovery/index.ts supabase/functions/velora-scheduled-ted-discovery/index.ts supabase/functions/velora-scheduled-ustda-discovery/index.ts supabase/functions/velora-afdb-procurement-import/index.ts supabase/functions/velora-afdb-corporate-solicitations-import/index.ts supabase/functions/velora-grantsgov-detail-enrichment/index.ts supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-scheduled-worldbank-discovery/index.ts supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-scheduled-remote-work-discovery/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts supabase/functions/velora-scheduled-freetender-discovery/index.ts supabase/functions/velora-nigeria-open-contracting-discovery/index.ts supabase/functions/velora-south-africa-etenders-discovery/index.ts
       - name: Type-check production Edge Function sources
         run: deno check --no-lock supabase/functions/velora-grantsgov-readonly-status-verifier/index.ts supabase/functions/velora-grantsgov-current-status-worker/index.ts supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-referral-revenue-engine/index.ts
       - name: Type-check sector opportunity current-status verifier
@@ -255,6 +255,8 @@ jobs:
         run: node tools/test-source-contracts.mjs
       - name: Test scheduled source-rights preflight contracts
         run: node tools/test-scheduled-source-rights-preflight.mjs
+      - name: Test additional regional source import authorization contracts
+        run: node --test tools/test-regional-source-import-contracts.mjs
       - name: Test submission reconciliation matching and duplicate safety
         run: node --test tools/test-submission-reconciler.mjs
       - name: Test uncertain email reconciliation remains review-only
