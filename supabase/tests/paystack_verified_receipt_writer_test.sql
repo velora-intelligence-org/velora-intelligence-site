@@ -53,7 +53,7 @@ insert into public.store_orders(id,user_id,status,paystack_reference,amount_kobo
 values(
  '22222222-2222-4222-8222-222222222222',
  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
- 'paid','VELORA-'||repeat('A',32),25000,'NGN',now()
+ 'paid','VELORA-'||repeat('A',32),25000,'NGN',timestamptz '2027-01-01 00:00:00+00'
 );
 
 \ir ../migrations/20261229210000_manual_revenue_owner_rpc.sql
@@ -70,7 +70,7 @@ begin
     'paystack_webhook_signature',
     'https://paystack.com/transactions/900001',
     repeat('a',64),
-    now()
+    timestamptz '2027-01-01 00:00:00+00'
   );
   if v_result->>'status' <> 'verified' then
     raise exception 'FAIL: signed Paystack receipt was not verified';
@@ -82,11 +82,29 @@ begin
     'paystack_webhook_signature',
     'https://paystack.com/transactions/900001',
     repeat('a',64),
-    now()
+    timestamptz '2027-01-01 00:00:00+00'
   );
   if v_result->>'status' <> 'verified' then
     raise exception 'FAIL: duplicate Paystack receipt was not idempotent';
   end if;
+
+  insert into public.organizations(id,owner_id)
+  values('33333333-3333-4333-8333-333333333333','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  begin
+    perform public.velora_record_verified_paystack_receipt(
+      '22222222-2222-4222-8222-222222222222',
+      'VELORA-'||repeat('A',32),
+      900001,25000,'NGN',timestamptz '2027-01-01 00:00:00+00',
+      'paystack_webhook_signature',
+      'https://paystack.com/transactions/900001',
+      repeat('a',64),
+      timestamptz '2027-01-01 00:00:00+00'
+    );
+    raise exception 'FAIL: ambiguous owner organization was accepted';
+  exception
+    when sqlstate '22023' then
+      if sqlerrm not like 'Verified payment does not resolve to exactly one workspace owner%' then raise; end if;
+  end;
 
   begin
     perform public.velora_record_verified_paystack_receipt(
