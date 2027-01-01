@@ -11,6 +11,7 @@ const _secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPAB
 
 const allowedOrigins = new Set([
   "https://odorhenry002.github.io",
+  "https://velora-intelligence-org.github.io",
   "https://velora-intelligence-site.vercel.app",
   "https://velora-intelligence-site.netlify.app",
 ]);
@@ -80,7 +81,7 @@ Deno.serve(async (req: Request) => {
     }).select("id").single();
     if (orderError || !order) throw new Error("Could not create a secure order. Please try again.");
 
-    const origin = requestOrigin + (requestOrigin === "https://odorhenry002.github.io" ? "/velora-intelligence-site" : "");
+    const origin = requestOrigin + (requestOrigin === "https://odorhenry002.github.io" || requestOrigin === "https://velora-intelligence-org.github.io" ? "/velora-intelligence-site" : "");
     const paystackResponse = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
       headers: { Authorization: "Bearer " + paystackKey, "Content-Type": "application/json" },
