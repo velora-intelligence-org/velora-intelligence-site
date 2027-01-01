@@ -120,6 +120,60 @@ Vercel's canonical project remains connected to the correct repository/domain, b
 
 **Readiness decision remains NOT PRODUCTION READY.**
 
+## Authoritative live refresh — 1 January 2027
+
+### Repository state
+
+- The authoritative `main` branch is aligned with `origin/main` at
+  `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f`.
+- The worktree is clean.
+- Static validation passed: 512 source/document files and 134 HTML pages.
+- The complete Node contract suite passed: 165 tests passed, 0 failed, 0 skipped.
+- The latest main commit is merge commit
+  `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f`,
+  `Merge pull request #317 from velora-intelligence-org/reconcile/email-route-tests`.
+
+### GitHub evidence
+
+- Main source validation run
+  [`53177792051`](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53177792051)
+  passed.
+- Main website health run
+  [`53177791946`](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53177791946)
+  passed.
+- Main GitHub Pages deployment run
+  [`53177792035`](https://github.com/velora-intelligence-org/velora-intelligence-site/actions/runs/53177792035)
+  passed.
+- Repository secret-scanning reports no open alerts.
+- Code-scanning is not configured or has no analysis for `main`; no CodeQL result is claimed.
+
+### Open pull-request disposition
+
+- PR #318, pinned HTTPS/source destination security work, remains open and is waiting for exact-head independent security review and workflow approval.
+- PR #319, Paystack Vault fixture isolation, remains open and is waiting for exact-head review.
+- PR #321 is the consolidated documentation report; it remains open and is not release evidence.
+- Stale and stacked source-rights, importer, provider-authorisation, and Paystack branches remain open for focused current-main reconstruction. Their historical approvals do not replace exact-head CI or independent review.
+
+No stale branch was wholesale merged, no branch protection rule was bypassed, and no production action was taken.
+
+### External access and live runtime
+
+- This session has no authenticated Supabase CLI access. Supabase database,
+  migration ledger, ACL, RLS, trigger, Edge Function, Vault, storage, and
+  scheduled-job parity therefore remain **blocked externally**.
+- This session has no authenticated Vercel deployment access and no usable
+  production deployment inventory. Canonical URL DNS resolution failed in the
+  execution environment, so live HTTP smoke tests and exact deployed SHA
+  verification could not be completed here.
+- Grants.gov, Paystack sandbox, Gmail test fixtures, Shopify test mode, provider
+  route authorisations, and browser-provider staging remain unverified or
+  externally blocked.
+- No migration, Edge Function deployment, worker activation, email send,
+  payment, application submission, receipt creation, billing change, or domain
+  change was performed.
+
+**Final live decision: NOT PRODUCTION READY.**
+
 ## Consolidated final report — 1 January 2027
 
 ### Executive decision
