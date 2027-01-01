@@ -42,7 +42,4 @@ BEGIN
 END;
 $migration$;
 
-COMMENT ON TABLE public.sector_source_registry IS
-  'Source rights and field scopes are explicit. The Grants.gov current-status worker requires the exact public API fields id, number, title, oppStatus, openDate and closeDate; this migration does not enable sources or change rights status.';
-
 COMMIT;
