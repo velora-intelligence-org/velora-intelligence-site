@@ -1,3 +1,5 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { selectApprovedRemoteFeeds } from "../_shared/remote-source-rights.ts";
 import { isAllowedVeloraOrigin, veloraCorsHeaders } from "../_shared/velora-cors.ts";
 const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
 
@@ -58,45 +60,6 @@ function rssTag(item: string, name: string) {
   if (!match) return "";
   return decodeXml(match[1].trim()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
-async function fetchWeWorkRemotely() {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
-  try {
-    const response = await fetch("https://weworkremotely.com/remote-jobs.rss", {
-      headers: { "Accept": "application/rss+xml, application/xml, text/xml", "User-Agent": "VeloraOpportunityDesk/1.0 (+https://odorhenry002.github.io/velora-intelligence-site/)" },
-      signal: controller.signal
-    });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const xml = await response.text();
-    const jobs = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => {
-      const item = match[1];
-      const rawTitle = rssTag(item, "title");
-      const split = rawTitle.match(/^(.+?):\s+(.+)$/);
-      const region = rssTag(item, "region");
-      const country = rssTag(item, "country");
-      const state = rssTag(item, "state");
-      const location = [region, country, state].filter(Boolean).join(", ") || "Remote — verify eligible countries";
-      const category = rssTag(item, "category");
-      const skills = rssTag(item, "skills");
-      const link = rssTag(item, "link");
-      return {
-        title: split ? split[2] : rawTitle,
-        company: split ? split[1] : "",
-        location,
-        url: link,
-        tags: [category, skills].filter(Boolean).join(", "),
-        date: rssTag(item, "pubDate"),
-        source: "We Work Remotely",
-        source_url: "https://weworkremotely.com"
-      };
-    }).filter((job: any) => job.title && /^https?:\/\//i.test(job.url));
-    return { source: "We Work Remotely", jobs };
-  } catch (e) {
-    return { source: "We Work Remotely", jobs: [], error: e instanceof Error ? e.message : String(e) };
-  } finally {
-    clearTimeout(timeout);
-  }
-}
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin") || "";
   const cors = veloraCorsHeaders(origin, "POST, OPTIONS");
@@ -104,42 +67,84 @@ Deno.serve(async (req: Request) => {
   if (!isAllowedVeloraOrigin(origin)) return json({ error: "Origin not allowed" }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  
+
   const auth = req.headers.get("Authorization") || "";
   if (!auth.startsWith("Bearer ")) return json({ error: "Sign in is required." }, 401);
   const url = Deno.env.get("SUPABASE_URL");
   const anon = _publishable;
   if (!url || !anon) return json({ error: "Function configuration unavailable." }, 503);
+
   try {
-    const verify = await fetch(url + "/auth/v1/user", { headers: { apikey: anon, Authorization: auth } });
-    if (!verify.ok) return json({ error: "Session invalid or expired. Sign in again." }, 401);
+    const db = createClient(url, anon, {
+      global: { headers: { Authorization: auth } },
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const { data: userData, error: userError } = await db.auth.getUser();
+    if (userError || !userData.user) return json({ error: "Session invalid or expired. Sign in again." }, 401);
+
+    const { data: memberships, error: membershipError } = await db
+      .from("organization_members")
+      .select("organization_id,organizations(name)")
+      .eq("user_id", userData.user.id)
+      .order("created_at", { ascending: true });
+    if (membershipError) throw membershipError;
+    if (!memberships?.length) return json({ error: "No workspace membership found." }, 403);
+    const membership = memberships.find((x: any) =>
+      String(x.organizations?.name || "").trim() === "VELORA INTELLIGENCE"
+    );
+    if (!membership) return json({ error: "VELORA INTELLIGENCE workspace membership required." }, 403);
+
+    const { data: registry, error: registryError } = await db
+      .from("sector_source_registry")
+      .select("source_name,source_url,enabled,health_status,rights_status")
+      .eq("organization_id", membership.organization_id)
+      .eq("enabled", true)
+      .eq("rights_status", "open_data")
+      .eq("health_status", "healthy");
+    if (registryError) throw registryError;
+
     const body = await req.json();
+    // The exact-name + exact-URL allowlist is checked before any publisher request.
+    const approved = selectApprovedRemoteFeeds(registry || []);
+    const feeds = await Promise.all(approved.map((row) => {
+      if (row.source_name === "Jobicy") {
+        return fetchFeed("Jobicy", row.source_url, (payload) =>
+          Array.isArray(payload.jobs) ? payload.jobs : Array.isArray(payload.data) ? payload.data : []
+        );
+      }
+      return fetchFeed("Himalayas", row.source_url, (payload) =>
+        Array.isArray(payload.jobs) ? payload.jobs : []
+      );
+    }));
+
+    const all = feeds.flatMap((feed) => feed.jobs);
+    const sourceOrdered: any[] = [];
+    const maxFeedLength = Math.max(0, ...feeds.map((feed) => feed.jobs.length));
+    for (let i = 0; i < maxFeedLength; i++) {
+      for (const feed of feeds) if (feed.jobs[i]) sourceOrdered.push(feed.jobs[i]);
+    }
+
     const keyword = String(body.keyword || "").trim().toLowerCase().slice(0, 100);
     const location = String(body.location || "").trim().toLowerCase().slice(0, 80);
     const limit = Math.min(100, Math.max(10, Number(body.limit || 60)));
-    const feeds = await Promise.all([
-      fetchFeed("Remote OK", "https://remoteok.com/api", d => Array.isArray(d) ? d.slice(1) : []),
-      fetchFeed("Jobicy", "https://jobicy.com/api/v2/remote-jobs?count=50", d => Array.isArray(d.jobs) ? d.jobs : []),
-      fetchFeed("Arbeitnow", "https://www.arbeitnow.com/api/job-board-api?page=1", d => Array.isArray(d.data) ? d.data.filter((x: any) => x.remote === true) : []),
-      fetchFeed("Himalayas", "https://himalayas.app/jobs/api?limit=20", d => Array.isArray(d.jobs) ? d.jobs : []),
-      fetchWeWorkRemotely()
-    ]);
-    const all = feeds.flatMap(x => x.jobs);
     const seen = new Set<string>();
-    const filtered = all.filter((j: any) => {
-      const canonical = canonicalJobUrl(j.url);
+    const filtered = sourceOrdered.filter((job: any) => {
+      const canonical = canonicalJobUrl(job.url);
       if (!canonical || seen.has(canonical)) return false;
       seen.add(canonical);
-      j.url = canonical;
-      const haystack = [j.title, j.company, j.location, j.tags, j.source].join(" ").toLowerCase();
-      return (!keyword || keyword.split(/\s+/).every(term => haystack.includes(term))) &&
-        (!location || haystack.includes(location) || /worldwide|anywhere|global/i.test(j.location));
+      job.url = canonical;
+      const haystack = [job.title, job.company, job.location, job.tags, job.source].join(" ").toLowerCase();
+      return (!keyword || keyword.split(/\\s+/).every((term) => haystack.includes(term))) &&
+        (!location || haystack.includes(location) || /worldwide|anywhere|global/i.test(job.location));
     }).slice(0, limit);
+
     return json({
-      count: filtered.length, total_before_filters: all.length, results: filtered,
-      feeds: feeds.map(x => ({ source: x.source, count: x.jobs.length, error: x.error || null })),
+      count: filtered.length,
+      total_before_filters: all.length,
+      results: filtered,
+      feeds: feeds.map((feed) => ({ source: feed.source, count: feed.jobs.length, error: feed.error || null })),
       retrieved_at: new Date().toISOString(),
-      note: "Public listings only. Himalayas results use their applicationLink. We Work Remotely items come from its public RSS feed; show source attribution and link back to We Work Remotely and the original listing. Listings must not be republished as original content. Confirm country eligibility explicitly: generic remote labels do not prove the role accepts the searched country. Keyword terms are matched together. Confirm deadlines, pay and employer on the original page. No applications are submitted."
+      note: "Only exact Jobicy and Himalayas feed URLs with current registry state enabled, healthy and open_data are queried. Remote OK, Arbeitnow and We Work Remotely are excluded until their exact source permissions are separately reviewed and approved. Confirm country eligibility, current availability, deadlines, pay and the official application route on the original listing. No applications are submitted."
     });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "Discovery failed." }, 502);
