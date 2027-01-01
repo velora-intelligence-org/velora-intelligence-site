@@ -54,6 +54,7 @@ const preparationGateMigration = read("supabase/migrations/20261224124000_applic
 const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const replyMonitor = read("supabase/functions/velora-email-reply-monitor/index.ts");
+const referralRevenueEngine = read("supabase/functions/velora-referral-revenue-engine/index.ts");
 
 check("one automatic Pages deployment workflow", () => {
   assert.match(deploy, /push:\s*\n\s*branches:\s*\[main\]/);
@@ -290,6 +291,20 @@ check("portal submission confirmation requires human attestation and evidence", 
   assert.match(applicationCommand, /velora_confirm_portal_submission/);
 });
 
+
+
+check("owner-facing revenue engine cannot fabricate verified receipts or count forecasts as collected cash", () => {
+  const start = referralRevenueEngine.indexOf('if (action === "record_revenue")');
+  const end = referralRevenueEngine.indexOf('return reply(400, { error: "Unsupported action.', start);
+  assert.ok(start >= 0 && end > start, "record_revenue action must exist");
+  const block = referralRevenueEngine.slice(start, end);
+  assert.match(block, /const allowedTypes = \["expected_commission", "commission_agreement", "invoice"\]/);
+  assert.doesNotMatch(block, /"receipt"/);
+  assert.match(block, /if \(paymentRef \|\| evidenceUrl\) return reply\(409/);
+  assert.match(block, /velora_record_manual_revenue/);
+  assert.match(block, /counted_as_collected: false/);
+  assert.doesNotMatch(block, /global_revenue_ledger/);
+});
 
 check("uncertain Gmail reconciliation remains human-review only", () => {
   const start = replyMonitor.indexOf("for (const action of uncertainActions || [])");
