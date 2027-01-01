@@ -5,6 +5,7 @@ const _publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE
 
 const ALLOWED_ORIGINS = new Set([
   "https://odorhenry002.github.io",
+  "https://velora-intelligence-org.github.io",
   "https://velora-intelligence-site.vercel.app",
   "https://velora-intelligence-site.netlify.app"
 ]);
