@@ -237,7 +237,7 @@ export default {
             if (leaseLost || fatalWorkerError) throw e;
             errors++;
             const message = safeErrorSummary(e);
-            if (errorSamples.length < 5) errorSamples.push(txt(row.source_record_id) + ": " + message);
+            if (errorSamples.length < 5) errorSamples.push(message);
             const priorEvidence = clean(row.evidence_excerpt, 3000);
             await assertLease();
             const { error: markerError } = await db.from("sector_opportunities").update({
