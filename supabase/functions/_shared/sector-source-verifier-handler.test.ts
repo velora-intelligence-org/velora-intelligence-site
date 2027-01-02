@@ -64,40 +64,33 @@ class FakeDb {
   }
 }
 
-async function withPublisherPage<T>(fn: () => Promise<T>): Promise<T> {
-  const originalFetch = globalThis.fetch;
+async function withPublisherPage<T>(fn: (fetcher: typeof fetch) => Promise<T>): Promise<{ result: T; calls: number }> {
   let calls = 0;
-  globalThis.fetch = (async () => {
+  const fetcher = (async () => {
     calls++;
     return new Response(
       "<html><title>Senior Product Analyst Position</title><body>Applications are open. Apply now.</body></html>",
       { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
     );
   }) as typeof fetch;
-  try {
-    const result = await fn();
-    return result;
-  } finally {
-    globalThis.fetch = originalFetch;
-    (globalThis as any).__veloraTestFetchCalls = calls;
-  }
+  return { result: await fn(fetcher), calls };
 }
 
 Deno.test("source-rights denial prevents publisher fetch and source-run creation", async () => {
   const db = new FakeDb();
   db.reserveDenied = true;
-  const result = await withPublisherPage(() => inspect({ ...row, db }));
+  const { result, calls } = await withPublisherPage((fetcher) => inspect({ ...row, db }, fetcher));
   assertEquals(result.outcome, "source_rights_preflight_denied");
   assertEquals(result.source_verified, false);
   assertEquals(db.rpcCalls.includes("velora_heartbeat_source_run"), false);
   assertEquals(db.updates.length, 0);
-  assertEquals((globalThis as any).__veloraTestFetchCalls, 0);
+  assertEquals(calls, 0);
 });
 
 Deno.test("lost source-run lease prevents the opportunity compare-and-set write", async () => {
   const db = new FakeDb();
   db.heartbeatOwned = false;
-  const result = await withPublisherPage(() => inspect({ ...row, db }));
+  const { result } = await withPublisherPage((fetcher) => inspect({ ...row, db }, fetcher));
   assertEquals(result.outcome, "source_run_lease_lost");
   assertEquals(db.updates.length, 0);
   assertEquals(db.finalizations.length, 0);
