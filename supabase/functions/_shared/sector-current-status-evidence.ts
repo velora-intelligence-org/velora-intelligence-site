@@ -14,8 +14,8 @@ export type SectorCurrentStatusDecision = {
 };
 
 function normalize(value: string): string {
-  return value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ").replace(/\\s+/g, " ").trim();
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function timestamp(value: unknown): number {
