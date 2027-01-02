@@ -69,3 +69,31 @@ This is not a complete independent security review of every function branch or e
 ## Non-actions
 
 This inspection executed read-only catalog queries only. It did not change tables, policies, grants, functions, data, secrets, schedules, Edge Functions, provider settings, or production configuration. No source fetch, application submission, outreach, payment, paid upgrade, or deployment was performed.
+
+
+## Migration-set reconciliation — exact version comparison
+
+A follow-up comparison enumerated the current `main` migration directory and the live `supabase_migrations.schema_migrations` ledger:
+
+- Current repository: **62** timestamped migration files.
+- Production ledger: **154** applied versions.
+- Repository migration files whose exact version appears in the live ledger: **4**.
+- Repository migration files whose exact version is absent from the live ledger: **58**.
+
+This is a version-set comparison, not proof that all 58 files are safe or intended to apply. Some repository files are later corrections; some historical/manual migrations have timestamp/path discrepancies; and production contains applied versions whose authoritative SQL bodies/checksums are not present in the current migration directory. Do not replay all 58 blindly or assume simple timestamp ordering resolves dependencies.
+
+Particularly relevant repository migrations not present in the live ledger include:
+
+- `20261226220000_harden_public_schema_privileges_and_funding_authorizations.sql`
+- `20261226233000_restrict_private_uk_procurement_worker_exec.sql`
+- `20261227233000_restrict_source_run_recorder.sql`
+- `20261229100000_revoke_authenticated_source_run_recorder.sql`
+- `20261230210000_reconcile_stale_source_runs.sql`
+- `20261230230000_prevent_reconciled_source_run_overwrite.sql`
+- `20261231010000_add_source_run_lease_heartbeats.sql`
+
+The live UK worker function grants match the concern addressed by `20261226233000`: both private worker functions still have EXECUTE for API roles, while the migration revokes API-role execution because the routines are intended for postgres-owned pg_cron jobs. This is a pending release correction, not evidence that the functions are currently reachable through PostgREST; actual API schema exposure remains unverified.
+
+The public privilege-hardening migration also changes non-row privileges and default ACLs. It must not be applied without exact owner/default-ACL rehearsal and compatibility checks. It does not justify blanket revocation of ordinary CRUD grants.
+
+**Decision:** the migration gap is larger and more structurally complex than a small handful of pending files. The required owner-authorized schema-only export and exact migration artifact provenance remain mandatory before any production migration.
