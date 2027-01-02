@@ -59,6 +59,7 @@ const opportunitySourceVerifier = read("supabase/functions/velora-opportunity-so
 const sourceRegistryHealthCheck = read("supabase/functions/velora-source-registry-health-check/index.ts");
 const pinnedTransport = read("supabase/functions/_shared/pinned-https-transport.ts");
 const destinationPolicy = read("supabase/functions/_shared/global-source-destination-policy.ts");
+const southAfricaEtenders = read("supabase/functions/velora-south-africa-etenders-discovery/index.ts");
 
 check("source fetch endpoints use DNS-pinned HTTPS and reject private destinations", () => {
   assert.match(opportunitySourceVerifier, /fetchPinnedHttps/);
@@ -71,6 +72,12 @@ check("source fetch endpoints use DNS-pinned HTTPS and reject private destinatio
   assert.match(destinationPolicy, /192\.168\.0\.0\/16/);
   assert.match(destinationPolicy, /169\.254\.0\.0\/16/);
   assert.match(destinationPolicy, /fc00::\/7/);
+});
+
+check("South Africa eTenders uses bounded DNS-pinned HTTPS for publisher pages", () => {
+  assert.match(southAfricaEtenders, /fetchPinnedHttps/);
+  assert.doesNotMatch(southAfricaEtenders, /await fetch\\(url,/);
+  assert.match(southAfricaEtenders, /fetchPinnedHttps\\(url, "application\\/json", \\{\\}, AbortSignal\\.timeout\\(30000\\)\\)/);
 });
 
 check("manual browser discovery activity cannot promote source health", () => {
