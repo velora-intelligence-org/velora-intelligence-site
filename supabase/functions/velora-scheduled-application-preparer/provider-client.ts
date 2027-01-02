@@ -33,6 +33,22 @@ class ProviderError extends Error {
   ) { super(code); }
 }
 
+async function readWithAbort(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal) {
+  if (signal.aborted) throw new ProviderError("provider_timeout", true);
+  let onAbort: (() => void) | undefined;
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(new ProviderError("provider_timeout", true));
+        signal.addEventListener("abort", onAbort, { once: true });
+      }),
+    ]);
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+}
+
 async function readJsonBounded(response: Response, limit: number, signal: AbortSignal): Promise<any> {
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > limit) {
@@ -46,7 +62,7 @@ async function readJsonBounded(response: Response, limit: number, signal: AbortS
   try {
     while (true) {
       if (signal.aborted) throw new ProviderError("provider_timeout", true);
-      const { done, value } = await reader.read();
+      const { done, value } = await readWithAbort(reader, signal);
       if (done) break;
       total += value.byteLength;
       if (total > limit) {
@@ -56,8 +72,8 @@ async function readJsonBounded(response: Response, limit: number, signal: AbortS
       chunks.push(value);
     }
   } catch (error) {
-    if (error instanceof ProviderError) throw error;
-    if (signal.aborted) throw new ProviderError("provider_timeout", true);
+    if (error instanceof ProviderError) { if (signal.aborted) await reader.cancel().catch(() => {}); throw error; }
+    if (signal.aborted) { await reader.cancel().catch(() => {}); throw new ProviderError("provider_timeout", true); }
     throw new ProviderError("provider_network_error", true);
   } finally {
     try { reader.releaseLock(); } catch (_) {}
