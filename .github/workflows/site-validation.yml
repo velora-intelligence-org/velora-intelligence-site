@@ -286,6 +286,8 @@ jobs:
         run: node --check tools/validate-site.mjs
       - name: Verify Deno Ed25519 WebCrypto runtime against RFC 8032 vectors
         run: deno test tools/test-source-run-ed25519-webcrypto.ts
+      - name: Verify RFC 8785 JCS canonicalization vectors
+        run: deno test --no-lock tools/test-source-run-jcs-canonicalize.ts
       - name: Type-check scheduled source-rights gated importers
         run: deno check --no-lock supabase/functions/velora-scheduled-grantsgov-discovery/index.ts supabase/functions/velora-scheduled-ted-discovery/index.ts supabase/functions/velora-scheduled-ustda-discovery/index.ts supabase/functions/velora-afdb-procurement-import/index.ts supabase/functions/velora-afdb-corporate-solicitations-import/index.ts supabase/functions/velora-grantsgov-detail-enrichment/index.ts supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-scheduled-worldbank-discovery/index.ts supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-scheduled-remote-work-discovery/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts supabase/functions/velora-scheduled-freetender-discovery/index.ts supabase/functions/velora-nigeria-open-contracting-discovery/index.ts supabase/functions/velora-south-africa-etenders-discovery/index.ts
       - name: Type-check Paystack signed webhook handlers
