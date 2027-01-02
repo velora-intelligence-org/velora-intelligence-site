@@ -1,4 +1,4 @@
--- Velora AI Agent v1: authenticated run history
+-- Velora AI Agent v1: authenticated, creator-scoped run history
 create table if not exists public.agent_runs (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
@@ -13,7 +13,7 @@ create index if not exists agent_runs_org_created_idx on public.agent_runs(organ
 alter table public.agent_runs enable row level security;
 drop policy if exists agent_runs_select_member on public.agent_runs;
 create policy agent_runs_select_member on public.agent_runs for select to authenticated
-using (private.is_org_member(organization_id));
+using (user_id = (select auth.uid()) and private.is_org_member(organization_id));
 drop policy if exists agent_runs_insert_self on public.agent_runs;
 create policy agent_runs_insert_self on public.agent_runs for insert to authenticated
 with check (user_id = (select auth.uid()) and private.is_org_member(organization_id));
