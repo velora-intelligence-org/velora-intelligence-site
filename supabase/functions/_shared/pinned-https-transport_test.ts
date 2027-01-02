@@ -726,10 +726,12 @@ Deno.test("DNS resolver failure in either address family blocks connection", asy
 
 Deno.test("a genuinely absent AAAA record is tolerated when A answers are public", async () => {
   let connectCount = 0;
+  let readCount = 0;
   const tls = {
     close: () => {},
     write: async (bytes: Uint8Array) => bytes.length,
     read: async (buffer: Uint8Array) => {
+      if (readCount++) return null;
       const response = encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
       buffer.set(response);
       return response.length;
