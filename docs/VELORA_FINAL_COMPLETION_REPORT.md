@@ -597,7 +597,7 @@ Main-commit status contexts: the `velora-intelligence-site` project failed with 
 - PR #101 closed as superseded, not merged. Its global coverage standard, funding-source directory and static registry were ported to current-main draft PR #328.
 - PR #328 is exactly four commits ahead of main, zero behind. Its exact-head source-validation and public-schema permission workflows passed; the unrelated Grants.gov staging contract was skipped. Both Vercel preview checks are blocked by the Hobby build-rate limit. It remains draft pending review and deployment verification.
 - PRs #148, #167 and #170 remain open and unmerged. #148 retains provider-attestation issuer/provenance and migration/rebase blockers; #167 retains the workspace-wide private AI-context history exposure; #170 retains the missing canonical migration dependency for `velora_country_catalog`. All three branches require selective current-main reconstruction; historical CI does not clear these issues.
-- PR #326 and PR #321 are competing documentation-only updates to this same report. This refresh should be the single current-main reporting path; close stale duplicate report branches only after this replacement is created and its exact-head checks are recorded.
+- PR #326 and PR #321 were competing documentation-only updates to this same report. Both were closed as superseded after this clean current-main replacement PR #329 was created; neither was merged. Their historical branches remain available. Exact-head CI for #329 is pending in this refresh.
 
 ### Production safety and readiness
 
