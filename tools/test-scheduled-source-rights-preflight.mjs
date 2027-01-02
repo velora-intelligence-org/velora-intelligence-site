@@ -34,6 +34,8 @@ assert.match(helper, /p_organization_id/);
 assert.match(helper, /p_source_name/);
 assert.match(helper, /p_source_url/);
 assert.match(helper, /p_required_fields/);
+assert.doesNotMatch(helper, /error\.message/, "source reservation errors must not expose database details");
+assert.match(helper, /SOURCE_RESERVATION_DENIED/, "source reservation failures use a bounded error code");
 assert.match(migration, /security definer/i);
 assert.match(migration, /coalesce\(auth\.role\(\), ''\) <> 'service_role'/);
 assert.match(migration, /s\.enabled is true/);
