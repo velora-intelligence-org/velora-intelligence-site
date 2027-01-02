@@ -41,6 +41,20 @@ These are inventory counts, not evidence that the SQL in any file matches the SQ
 
 The table is a candidate crosswalk only. Even exact version matches need content-hash and applied-history verification. Same-description/different-version pairs must not be silently renamed or marked applied: they may represent renumbered migrations, altered SQL, or separate migration events.
 
+## Other SQL artifacts and tracked history
+
+A recursive read-only repository tree scan found **127 SQL files in total**, but only 62 are versioned under `supabase/migrations`. The remaining SQL files are not an ordered migration history:
+
+- 22 files under `backend/supabase/`, including `schema.sql` and standalone scripts with comments such as “Apply in a new Supabase project's SQL Editor” or “Run once in the existing Supabase SQL Editor”.
+- 29 SQL test files under `supabase/tests/`.
+- 12 SQL audit/test helpers under `tools/`.
+- One recovered production function definition under `docs/recovered-db/`, explicitly labelled archival source recovery only and not a migration.
+- One rollback SQL file under `docs/rollback/`.
+
+These artifacts may help explain schema provenance, but must be classified individually. A consolidated schema file, setup script, test fixture, rollback, or recovered function definition must not be replayed as a production migration.
+
+The GitHub commit history for the `supabase/migrations` path contains 163 commits in the inspected history. Its earliest inspected commit (2026-12-17) contains only one migration file; the 2026-12-18 tree contains seven. This tracked path history does not contain the 154 migration SQL artifacts corresponding to the production ledger as of 2026-12-25. This is evidence that the original applied migration history is not present in the currently tracked migration-path history examined here; it does not prove the SQL was never stored elsewhere or applied through another controlled route.
+
 ## Why the mismatch is a release blocker
 
 - 146 production ledger versions have no same-version SQL file in the current repository.
