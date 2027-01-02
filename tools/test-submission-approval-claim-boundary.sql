@@ -297,9 +297,14 @@ END
 $new_task$;
 
 -- Rejection is also atomic and leaves the task non-claimable.
+RESET ROLE;
+SELECT id AS rejected_job_id
+FROM public.automation_jobs
+WHERE idempotency_key='submission-execution:55555555-5555-4555-8555-555555555555'
+\gset
 SET ROLE service_role;
 SELECT public.velora_decide_automation_job_approval(
-  (SELECT id FROM public.automation_jobs WHERE idempotency_key='submission-execution:55555555-5555-4555-8555-555555555555'),
+  :'rejected_job_id'::uuid,
   '11111111-1111-4111-8111-111111111111',
   false,
   'Rejected in isolated test'
