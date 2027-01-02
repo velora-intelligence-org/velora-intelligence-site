@@ -1,7 +1,12 @@
 // Runtime-only compatibility proof. This does not define or authorize the
 // production source-run attestation protocol.
-const hex = (value: string): Uint8Array =>
-  new Uint8Array(value.match(/.{2}/g)!.map((byte) => Number.parseInt(byte, 16)));
+const hex = (value: string): Uint8Array<ArrayBuffer> => {
+  const bytes = new Uint8Array(new ArrayBuffer(value.length / 2));
+  value.match(/.{2}/g)!.forEach((byte, index) => {
+    bytes[index] = Number.parseInt(byte, 16);
+  });
+  return bytes;
+};
 
 const publicKey = hex(
   "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
