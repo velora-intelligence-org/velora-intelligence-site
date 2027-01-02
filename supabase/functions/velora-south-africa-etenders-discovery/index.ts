@@ -1,3 +1,4 @@
+import { fetchPinnedHttps } from "../_shared/pinned-https-transport.ts";
 import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 import { withSupabase } from "npm:@supabase/server@1";
 
@@ -66,11 +67,7 @@ export default {
       let pagesFetched = 0;
       for (let page = 1; page <= maxPages; page++) {
         const url = API + "?PageNumber=" + page + "&PageSize=" + pageSize + "&dateFrom=" + date + "&dateTo=" + date;
-        const response = await fetch(url, {
-          method: "GET",
-          headers: { "Accept": "application/json" },
-          signal: AbortSignal.timeout(30000)
-        });
+        const response = await fetchPinnedHttps(url, "application/json", {}, AbortSignal.timeout(30000));
         const raw = await response.text();
         if (!response.ok) throw new Error("South Africa eTenders API HTTP " + response.status + " page " + page + ": " + raw.slice(0, 500));
         const payload = JSON.parse(raw) as Record<string, unknown>;
