@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(path, "utf8");
 const manual = read("supabase/functions/velora-application-preparer/index.ts");
 const scheduled = read("supabase/functions/velora-scheduled-application-preparer/index.ts");
+const providerClient = read("supabase/functions/velora-scheduled-application-preparer/provider-client.ts");
 const migration = read("supabase/migrations/20270101021000_require_fresh_verified_open_status_for_preparation.sql");
 
 test("manual preparation blocks stale or future source status before CV download and provider calls", () => {
@@ -22,8 +23,10 @@ test("manual preparation blocks stale or future source status before CV download
 test("scheduled preparation requires the same non-future 24-hour status gate before CV access", () => {
   const gate = scheduled.indexOf("const listingIsCurrentAndOpen");
   const download = scheduled.indexOf("db.storage.from(\"velora-private-applications\").download");
-  const groq = scheduled.indexOf("api.groq.com/openai/v1/chat/completions");
-  assert.ok(gate >= 0 && download > gate && groq > gate);
+  const providerCall = scheduled.indexOf("generateDraft(");
+  assert.ok(gate >= 0 && download > gate && providerCall > download);
+  assert.match(providerClient, /api\\.groq\\.com\\/openai\\/v1\\/chat\\/completions/);
+  assert.match(providerClient, /generativelanguage\\.googleapis\\.com/);
   assert.match(scheduled, /Date\.now\(\) - checkedAt >= 0/);
   assert.match(scheduled, /Date\.now\(\) - checkedAt <= 24 \* 60 \* 60 \* 1000/);
   assert.match(scheduled, /WAITING_FOR_SOURCE_VERIFICATION: listing is not confirmed open within the last 24 hours/);
