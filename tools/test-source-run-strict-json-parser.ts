@@ -83,7 +83,7 @@ Deno.test("preserves and rejects duplicate decoded object members", () => {
 
 Deno.test("rejects nested duplicates, comments, trailing commas, and trailing data", () => {
   for (const input of [
-    '{"outer":{"id":1,"\\u0069d":2}', '{"a":1,}', '{"a":1} // comment', '{"a":1} trailing', "{'a':1}",
+    '{"outer":{"id":1,"\\u0069d":2}}', '{"a":1,}', '{"a":1} // comment', '{"a":1} trailing', "{'a':1}",
   ]) {
     let rejected = false;
     try { parseStrict(utf8(input)); } catch { rejected = true; }
