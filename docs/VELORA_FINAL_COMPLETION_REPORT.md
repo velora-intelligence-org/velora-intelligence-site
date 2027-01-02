@@ -461,3 +461,33 @@ No live email, outreach, negotiation, purchase, or merchant action was performed
 ### Final readiness decision
 
 **NOT PRODUCTION READY — all acceptance criteria are not demonstrably satisfied.**
+
+
+## Exact-head refresh — 2 January 2027, 06:15 UTC
+
+This section supersedes earlier PR #206 and Vercel statements where they conflict.
+
+### PR #206 current-main reconstruction
+
+PR #206 remains open and mergeable, targeting `main` at `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f`. Its current head is `a3c77405e93305dc033677b8ee448b2c0eb4aba0`. The branch rejects array-shaped Grants.gov detail payloads, exposes only bounded error categories, and no longer includes source-record identifiers in returned or persisted error samples. A focused regression assertion checks that identifiers are not added to error samples.
+
+Exact-head GitHub Actions now show **Velora source validation: success** and **Public schema permission boundary tests: success**. The **Grants.gov official staging contract was skipped**, so this head has not passed that provider contract. Existing PR #206 review submissions include approvals, but the latest recorded approval predates this 2 January head; the requested `velora-security-reviewers` review remains outstanding for the current head. Both Vercel project deployments for this exact SHA were canceled by Ignored Build Step. Thus the PR is not cleared for merge or deployment.
+
+### Current Vercel check for PR #206
+
+| Project | Exact SHA deployment | State |
+|---|---|---|
+| `velora-intelligence-site` | `dpl_MUd9CCEpATnTWJtjabZCZyUnUiFa` | CANCELED by Ignored Build Step |
+| `velora-intelligence-site-org` | `dpl_dtUaP5FCBrGPwLRM6V8PjqqcaAw4` | CANCELED by Ignored Build Step |
+
+The associated GitHub status contexts report `success` while their descriptions explicitly say `Canceled by Ignored Build Step`. This is not a successful preview build. The current Vercel project inventory still reports `live: false` for both projects; the project configuration and production deployment identity remain unverified. No Vercel project setting or production deployment was changed.
+
+### Remaining exact-head gates
+
+- PR #318: four exact-head GitHub Actions runs remain `action_required`; no submitted formal security-team review is recorded.
+- PR #319: remains open and mergeable; its latest commit has no associated pull-request workflow runs returned by the exact-SHA query. The previously reported disposable PostgreSQL 17 fixture and Node contract results are local evidence, not a current GitHub CI pass. No submitted formal security-team review is recorded.
+- PR #321: report-only work; its earlier exact-head runs were `action_required`, and its Vercel previews were canceled. This report update is not a release gate pass.
+- PR #322: exact-head workflows remain `action_required`; its Vercel previews were canceled. The ignored-build replacement is not active in either project until the owner updates project settings.
+- PR #206: source validation and public-schema permission tests passed on the current head; Grants.gov staging was skipped; current-head independent review and READY previews remain outstanding.
+
+No PR was merged, no workflow approval gate was bypassed, and no production migration, deployment, email, payment, application submission, or outreach was performed. **Release decision remains NOT PRODUCTION READY.**
