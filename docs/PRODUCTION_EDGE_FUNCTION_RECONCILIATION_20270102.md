@@ -94,3 +94,18 @@ The main `supabase/config.toml` sets `verify_jwt = false` for `paystack-webhook`
 ## Out of scope / not claimed
 
 This report does not prove the entire Supabase project is secure, that all 72 functions are aligned, that any payment was received, that opportunities are currently open, that submissions succeeded, or that the website is deployed from this main commit. It is limited to the three named functions and source-level dependencies listed above.
+
+
+## Production RPC catalog follow-up — 2027-01-02
+
+The project was rechecked and reported `ACTIVE_HEALTHY`. A bounded, read-only `pg_proc` catalog query scoped to schema `public` and the five exact RPC names listed below returned **zero rows**:
+
+- `velora_heartbeat_source_run`
+- `velora_finalize_source_run`
+- `velora_list_verified_revenue_receipts`
+- `velora_record_manual_revenue`
+- `velora_process_paystack_webhook`
+
+A separate single-name lookup for `velora_finalize_source_run` also returned zero rows. This is a successful catalog query with an empty result, not a connection timeout. Therefore these exact public RPC names are absent from the current production catalog snapshot. This does not rule out differently named legacy functions or RPCs in another schema, and does not by itself prove the migration ledger is complete or incomplete.
+
+**Release consequence:** the main entrypoints that depend on these RPCs cannot safely replace the deployed versions yet. First reconstruct and review the required migrations, verify all dependencies and grants in an isolated PostgreSQL 17/Supabase-equivalent environment, then obtain independent security review and explicit production authorization. No production mutation was performed for this check.
