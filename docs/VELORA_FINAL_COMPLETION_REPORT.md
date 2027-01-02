@@ -519,3 +519,24 @@ The Vercel status contexts on this exact main SHA both say “Deployment has com
 The production frontend deployment is now current on the exact main SHA, but Velora is not fully production-ready. Production Supabase schema/function/migration parity and runtime authorization remain unverified; provider staging and end-to-end application submission/receipt evidence remain incomplete; email and automated submission remain disabled; independent security review and exact-head gates remain outstanding on other security-sensitive PRs. PRs #318, #319 and #322 became non-mergeable after main advanced and need clean current-main reconstruction/rebase before further review. PR #321 remains open as a documentation-only report branch and should be refreshed against the new main before merge.
 
 No production database migration, Edge Function rollout, scheduler activation, email send, payment, application submission or outreach was performed. **Release decision remains NOT PRODUCTION READY**, notwithstanding the now-confirmed READY frontend deployments.
+
+
+## Latest exact-main verification and clean PR reconstructions — 2 January 2027, 06:17 UTC
+
+### Current-main CI completed
+
+The exact-main source-validation workflow `53258693619` has now completed successfully. All eight jobs passed: source validation, Shopify Vault runtime, PostgreSQL migration tests, CanadaBuys migration tests, Shopify migration, portal-capture PostgreSQL 17, Shopify OAuth E2E, and Paystack receipt PostgreSQL 17. The exact-main website health check `53258693551` and GitHub Pages deployment `53258693507` also passed. This is repository and frontend health evidence; it does not prove production Supabase migration parity, live provider authorization, or end-to-end user transactions.
+
+### Clean current-main security/deployment PRs
+
+- **PR #323** — current-main replacement for stale PR #322. It adds `tools/vercel-ignore-build-step.sh`, its shell regression test, and CI integration. The test passed locally in a temporary Git repository. Exact-head CI has started; the Grants.gov staging contract is skipped by design for this change. Vercel project settings are unchanged and still require owner activation after merge.
+- **PR #324** — current-main replacement for stale PR #318. It ports the pinned HTTPS transport, conservative global destination policy, transport and destination regression tests, source verifier and source health-check integration, and CI contracts. It is mergeable and has requested `velora-security-reviewers` review. Exact-head CI has started; do not merge until all checks pass and independent security review is complete.
+- **PR #325** — current-main replacement for stale PR #319. It ports the Paystack ledger privilege revocation and fixture legacy-grant assertions. It is mergeable and has requested `velora-security-reviewers` review. Exact-head PostgreSQL/CI has started; do not apply the migration to production.
+
+The older PRs #318, #319 and #322 are now stale/non-mergeable after main advanced. The replacement PRs above are the current review targets; no production database change or Vercel setting change has been made.
+
+### Vercel state distinction
+
+The exact current-main SHA `8c481b015703add43af010df05dec58b583ff28b` has READY production deployments in both projects, with the canonical production alias `velora-intelligence-site.vercel.app` assigned by the `velora-intelligence-site` deployment. The earlier preview cancellations remain a separate issue. PR previews will remain canceled until the project owner verifies project repository/root settings and installs the tested fail-open command. Do not confuse the READY main production deployments with READY PR previews.
+
+**Release decision remains NOT PRODUCTION READY** because production backend/schema parity, source/provider verification, application submission/receipt proof, and remaining independent security gates are still incomplete. No outbound email, payment, application submission, scheduler activation, or production migration was performed.
