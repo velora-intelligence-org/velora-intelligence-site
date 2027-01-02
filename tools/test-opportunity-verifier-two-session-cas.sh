@@ -32,25 +32,25 @@ SQL
 
 # Session A wins the compare-and-set and holds its row lock long enough for
 # Session B to issue a competing update from the same stale snapshot.
-psql -v ON_ERROR_STOP=1 -At -c "
-  begin;
-  update public.opportunity_verifier_cas_test
-  set source_verified = true,
-      current_status_verification = 'verified_open',
-      current_status_checked_at = now()
-  where id = 'opportunity-1'
-    and organization_id = 'organization-1'
-    and source_verified = false
-    and current_status_verification = 'unverified'
-    and current_status_checked_at is null;
-  select 'CAS_SESSION_A_LOCKED';
-  select pg_sleep(5);
-  commit;
-" >"$tmp_dir/session-a.log" 2>&1 &
+psql -v ON_ERROR_STOP=1 -At >"$tmp_dir/session-a.log" 2>&1 <<SQL &
+begin;
+update public.opportunity_verifier_cas_test
+set source_verified = true,
+    current_status_verification = 'verified_open',
+    current_status_checked_at = now()
+where id = 'opportunity-1'
+  and organization_id = 'organization-1'
+  and source_verified = false
+  and current_status_verification = 'unverified'
+  and current_status_checked_at is null;
+\\! touch "$tmp_dir/session-a-locked"
+select pg_sleep(5);
+commit;
+SQL
 a_pid=$!
 
 for attempt in $(seq 1 100); do
-  if grep -q 'CAS_SESSION_A_LOCKED' "$tmp_dir/session-a.log"; then
+  if test -f "$tmp_dir/session-a-locked"; then
     break
   fi
   if ! kill -0 "$a_pid" 2>/dev/null; then
