@@ -119,3 +119,40 @@ These are repository CI results only. The Paystack fixture still does not reprod
 Vercel's canonical project remains connected to the correct repository/domain, but the latest READY production deployment remains at b57ae4abf0f287dba918da8f1273fef320277d45, behind current main. The project reports a canceled latest deployment and recent build-rate-limit failures. Current main is not confirmed deployed. No production actions or paid changes were made.
 
 **Readiness decision remains NOT PRODUCTION READY.**
+
+
+## Authoritative continuation — 2 January 2027, 10:45 UTC
+
+This section supersedes earlier repository/PR/production status statements above where they differ. The exact current `main` baseline at refresh is `bbc371c534c8e36ee460d7e78cc168e8a1de314b`.
+
+### Current repository and CI
+
+- PR #347 (verifier trusted-key metadata read boundary fixture) was independently approved and merged as `1aaaf3bffc8f9f8a54a99b4f1fb2917e3f2b0a38`.
+- PR #353 (strict JSON parser candidate evaluation) was independently approved and merged as `9461a1b1955382dd3cace88a0c296c0ed896fb50`. It remains a test-only parser evaluation, not production verifier adoption.
+- PR #354 (raw JSON unpaired-surrogate validation follow-up) was independently approved and merged; its exact-head applicable CI passed, including strict parser, Ed25519, JCS, PostgreSQL 17 permission-boundary, Paystack, Shopify, and CanadaBuys checks.
+- PR #355 (remote-work SQL timeout and production drift evidence) was independently approved and merged as `bbc371c534c8e36ee460d7e78cc168e8a1de314b`.
+- On that exact main commit, source validation run `53286156030` completed successfully; website health run `53286156009` succeeded; GitHub Pages deployment run `53286155965` succeeded. These results verify repository CI, Pages and the health workflow only; they do not prove that current main is deployed to canonical Vercel production.
+- PR #356 (opportunity query plan evidence) is open as a draft. Its source validation succeeded; the public-schema permission-boundary check was still running at the latest poll. Grants.gov staging was skipped. Both Vercel project checks failed due to the account build-rate limit. Independent review is requested.
+- PR #357 (global coverage framework port onto current main) is open as a draft. Source validation was queued and the public-schema permission-boundary check was running at the latest poll. Grants.gov staging was skipped. Both Vercel project checks failed due to the account build-rate limit. Independent review is requested.
+- PR #328 was closed as superseded by #357; do not merge its stale branch.
+- PR #329 is the earlier stale completion-report refresh and is superseded by this current-main report update.
+
+### Current production blockers (read-only evidence)
+
+1. Production `sector_source_runs` still lacks `lease_token` and `heartbeat_at`, although current main's lease/heartbeat/finalizer code requires them.
+2. Production attestation tables and trusted verifier/finalizer boundary are not present. The verifier design and CI fixtures are not production deployment.
+3. Critical deployed Edge Functions remain materially behind main. The 2 January drift inventory records: agent v17; TED importer v10; World Bank importer v10; Paystack webhook v18; referral revenue engine v2; opportunity source verifier v14. The deployed Paystack/referral paths retain legacy direct write/receipt-verification behavior that current main has corrected in source. Do not deploy a partial set or trust user-supplied payment evidence as verified revenue.
+4. A correlated remote-work discovery invocation returned HTTP 502 with PostgreSQL SQLSTATE `57014` (statement timeout). A wider 24-hour log aggregation counted 275 timeout events; the query signatures are shared across callers and are not all attributable to one Edge Function.
+5. A read-only representative opportunity query `EXPLAIN` selected `sector_opportunities_source_provider_idx`, with organization as the index condition, residual filters on verification/status/source URL, and a separate deadline/publication sort. This is planner evidence only; it is not an execution benchmark. A second EXPLAIN request timed out. No index or timeout change is justified without disposable PG17 performance tests.
+6. The canonical Vercel deployment SHA and production deployment readiness are not established by GitHub Pages or HTTP health checks. Recent Vercel project checks are failing with the account build-rate limit. No paid upgrade is authorized.
+
+### Operational status
+
+- Email sending remains disabled; external-message approval is required.
+- Automated application preparation/submission remains gated by verified current-open status, provider authorization, approved adapters and applicant-side receipt evidence.
+- No production migration, Edge Function deployment, secret rotation, schedule activation, live outreach, application submission, real payment, or paid upgrade was performed in this continuation.
+- No revenue or completed application outcome is claimed.
+
+### Release decision
+
+**NOT PRODUCTION READY.** Repository-level validation is improving, but production schema/function drift, importer identity/attestation trust boundaries, payment receipt trust, provider staging, operational query performance, Vercel deployment identity/quota, and backup/rollback rehearsal remain release blockers. Continue safe source-level work and disposable PostgreSQL 17 experiments; do not bypass release gates.
