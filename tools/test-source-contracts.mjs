@@ -75,9 +75,9 @@ check("source fetch endpoints use DNS-pinned HTTPS and reject private destinatio
 });
 
 check("South Africa eTenders uses bounded DNS-pinned HTTPS for publisher pages", () => {
-  assert.match(southAfricaEtenders, /fetchPinnedHttps/);
-  assert.doesNotMatch(southAfricaEtenders, /await fetch\\(url,/);
-  assert.match(southAfricaEtenders, /fetchPinnedHttps\\(url, "application\\/json", \\{\\}, AbortSignal\\.timeout\\(30000\\)\\)/);
+  assert.ok(southAfricaEtenders.includes("fetchPinnedHttps"));
+  assert.ok(southAfricaEtenders.includes('fetchPinnedHttps(url, "application/json", {}, AbortSignal.timeout(30000))'));
+  assert.ok(!southAfricaEtenders.includes("await fetch(url,"));
 });
 
 check("manual browser discovery activity cannot promote source health", () => {
