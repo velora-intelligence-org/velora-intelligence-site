@@ -156,3 +156,20 @@ This section supersedes earlier repository/PR/production status statements above
 ### Release decision
 
 **NOT PRODUCTION READY.** Repository-level validation is improving, but production schema/function drift, importer identity/attestation trust boundaries, payment receipt trust, provider staging, operational query performance, Vercel deployment identity/quota, and backup/rollback rehearsal remain release blockers. Continue safe source-level work and disposable PostgreSQL 17 experiments; do not bypass release gates.
+
+
+## Authoritative continuation — 2 January 2027, 10:53 UTC
+
+This section supersedes the immediately preceding 2 January status where it differs. The current `main` baseline is `75907bf19b997ed7efafe87796a8a8ded91b2d7f`.
+
+### Merged documentation and evidence updates
+
+- PR #356 was independently approved and merged as `75907bf19b997ed7efafe87796a8a8ded91b2d7f`. It records a read-only representative opportunity-verification EXPLAIN plan and defines disposable PostgreSQL 17 performance experiments. The planner estimate is not a runtime benchmark; the evidence-excerpt ILIKE EXPLAIN request timed out.
+- PR #357 was independently approved and merged as `c64aab58992c2c620137bdc0909171cd89d44d1d`. It adds the global coverage contract, UN M49/ISO geography framework, ISIC Rev.4 sector taxonomy, extensible platform/channel families, source lifecycle states, and funding-source directory. This is a directory and coverage standard, not proof of live connectors or global coverage.
+- PR #358 was independently approved and merged as `93d2375c33d0cd8599e7440e347fffa9b748fef7`. It refreshed this completion report against the preceding current-main baseline. This follow-up records the subsequent #356 merge and final current baseline.
+
+### Current release posture
+
+The production blockers and operational constraints in the preceding authoritative section remain in force. In particular, production schema/function drift, absent production source-run attestation infrastructure, legacy deployed Paystack/referral behavior, unresolved provider authorization and applicant-side receipt evidence, SQL timeout/performance investigation, Vercel deployment identity/build quota, and backup/rollback rehearsal remain unresolved. No production migration, function deployment, schedule activation, secret change, live outreach, application submission, real payment, or paid upgrade was performed in this continuation.
+
+**Readiness decision remains NOT PRODUCTION READY.**
