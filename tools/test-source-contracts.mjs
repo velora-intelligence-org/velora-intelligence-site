@@ -78,6 +78,11 @@ check("South Africa eTenders uses bounded DNS-pinned HTTPS for publisher pages",
   assert.ok(southAfricaEtenders.includes("fetchPinnedHttps"));
   assert.ok(southAfricaEtenders.includes('fetchPinnedHttps(url, "application/json", {}, AbortSignal.timeout(30000))'));
   assert.ok(!southAfricaEtenders.includes("await fetch(url,"));
+  assert.match(southAfricaEtenders, /if \(!Array\.isArray\(payload\.releases\)\)/);
+  assert.match(southAfricaEtenders, /pagination exceeded the configured/);
+  assert.match(southAfricaEtenders, /\.eq\("id", runId\)\.eq\("status", "running"\)\.select\("id"\)\.maybeSingle\(\)/);
+  assert.match(southAfricaEtenders, /if \(finalizeError \|\| !finalizedRun\)/);
+  assert.match(southAfricaEtenders, /failure_accounting_error/);
 });
 
 check("manual browser discovery activity cannot promote source health", () => {
