@@ -56,7 +56,7 @@ function money(v: unknown): number | null {
 }
 type DetailFailureCode =
   | "invalid_id" | "timeout" | "network_error" | "http_error"
-  | "invalid_json" | "invalid_payload" | "unknown_error";
+  | "invalid_json" | "invalid_payload" | "concurrent_verification_changed" | "unknown_error";
 
 class DetailFetchError extends Error {
   readonly code: DetailFailureCode;
@@ -230,8 +230,14 @@ export default {
               else update.estimated_value = estimatedFunding;
             }
             await assertLease();
-            const { error: updateError } = await db.from("sector_opportunities").update(update).eq("id", row.id).eq("source_verified", false);
+            const { data: updatedOpportunity, error: updateError } = await db.from("sector_opportunities")
+              .update(update)
+              .eq("id", row.id)
+              .eq("source_verified", false)
+              .select("id")
+              .maybeSingle();
             if (updateError) throw updateError;
+            if (!updatedOpportunity) throw new DetailFetchError("concurrent_verification_changed");
             enriched++;
           } catch (e) {
             if (leaseLost || fatalWorkerError) throw e;
