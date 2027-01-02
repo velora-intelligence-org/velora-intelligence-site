@@ -16,7 +16,7 @@ export async function assertScheduledSourceAllowed(
     p_source_url: sourceUrl,
     p_required_fields: requiredFields,
   });
-  if (error) throw new Error("Scheduled source reservation denied ingestion: " + error.message);
+  if (error) throw new Error("SOURCE_RESERVATION_DENIED");
   if (typeof data !== "string" || !data) {
     throw new Error("Scheduled source reservation returned no registry identity.");
   }
