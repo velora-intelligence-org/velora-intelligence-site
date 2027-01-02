@@ -132,3 +132,41 @@ A release candidate must record the exact repository commit and source tree, det
 ### Merge commit site checks
 
 For merge commit `10e5b8a145f29d2f0704af247d674bcb80e7cc0c`, GitHub Pages deployment and website health check completed successfully. The source-validation workflow and several component tests were still in progress at the last observed check snapshot; do not infer their eventual result from the completed website checks.
+
+
+## Production Edge Function telemetry follow-up — 2027-01-02
+
+Read-only log window: **2027-01-01 10:30:00Z through 2027-01-02 10:30:00Z**. Source: Supabase unified `function_edge_logs` and `function_logs` for project `gecptrxvdjwdtlktmmry`. No function, database, scheduler, or secret was changed.
+
+### Runtime compatibility evidence
+
+Boot events for three deployed functions reported:
+
+`supabase-edge-runtime-1.82.0-patch.1 (compatible with Deno v2.1.4)`
+
+This is the first observed production runtime compatibility string for this project and is why PR #349 pins CI Deno to v2.1.4. The CI pin does not by itself reproduce the Supabase Edge Runtime wrapper; a disposable runtime-container test pinned to the same Edge Runtime patch remains a separate release gate.
+
+### HTTP status observations
+
+The 24-hour request aggregation recorded the following non-2xx outcomes:
+
+| Function | Status | Requests |
+|---|---:|---:|
+| `velora-sector-opportunity-source-verifier` | 500 | 41 |
+| `velora-task-worker` | 500 | 31 |
+| `velora-grantsgov-detail-enrichment` | 502 | 32 |
+| `velora-scheduled-worldbank-discovery` | 409 | 15 |
+| `velora-scheduled-remote-work-discovery` | 502 | 3 |
+| `velora-email-reply-monitor` | 500 | 3 |
+| `velora-task-worker` | 503 | 3 |
+
+These requests used `pg_net/0.20.4` as the user agent in the sampled failure records. Several 500 responses ran for tens of seconds; sampled execution times included approximately 31–136 seconds. The gateway reported generic `EDGE_FUNCTION_ERROR` for the sampled 500/502/503 responses.
+
+### Interpretation and required follow-up
+
+- The logs prove that non-2xx scheduled invocations occurred; they do **not** establish the underlying application exception or whether any specific 409 was an expected lease/concurrency conflict.
+- The corresponding `function_logs` sample showed boot and shutdown events but no structured `level=error` entries for the sampled executions. Root cause is therefore **unresolved**; do not label these as provider failures, timeouts, lease losses, or harmless conflicts without further evidence.
+- Preserve the current fail-closed production posture. Do not activate, disable, redeploy, or retry workers based solely on these HTTP summaries.
+- Next investigation: correlate each request with scheduler/pg_net invocation records and database-side run/job state; add bounded structured error telemetry that excludes credentials, lease tokens, and applicant data; then reproduce each failure against disposable PostgreSQL 17 and the pinned Edge Runtime before proposing a production fix.
+- Reconcile any claimed task completion against persisted job state and immutable artifacts; an HTTP 500 alone does not prove a task was lost or duplicated.
+
