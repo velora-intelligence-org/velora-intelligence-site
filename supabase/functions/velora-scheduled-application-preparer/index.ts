@@ -111,7 +111,6 @@ EVIDENCE: ${String(opp.evidence_excerpt || "").slice(0,1200)}`;
         const usedModel = generated.model;
         const usage: Record<string, unknown> = generated.usage;
         const latencyMs = generated.latency_ms;
-        const providerAttempts = generated.attempts;
         const requiredSections = [
           "Tailored CV",
           "Cover letter",
