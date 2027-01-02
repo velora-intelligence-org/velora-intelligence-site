@@ -17,6 +17,15 @@ REVOKE ALL ON SCHEMA velora_attestation_fixture FROM PUBLIC;
 GRANT USAGE ON SCHEMA velora_attestation_fixture TO fixture_verifier_login;
 
 SET ROLE fixture_finalizer_owner;
+CREATE TABLE velora_attestation_fixture.trusted_key_metadata (
+  key_id text PRIMARY KEY,
+  issuer_id text NOT NULL,
+  active boolean NOT NULL DEFAULT true
+);
+INSERT INTO velora_attestation_fixture.trusted_key_metadata(key_id, issuer_id)
+VALUES ('fixture-key-1', 'fixture-issuer-1');
+REVOKE ALL ON TABLE velora_attestation_fixture.trusted_key_metadata FROM PUBLIC;
+
 CREATE TABLE velora_attestation_fixture.finalized_runs (
   run_id uuid PRIMARY KEY,
   nonce uuid NOT NULL UNIQUE,
@@ -33,6 +42,15 @@ SECURITY DEFINER
 SET search_path = pg_catalog, velora_attestation_fixture
 AS $function$
 BEGIN
+  IF session_user <> 'fixture_verifier_login' THEN
+    RAISE insufficient_privilege USING MESSAGE = 'unexpected database session principal';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM velora_attestation_fixture.trusted_key_metadata
+    WHERE key_id = 'fixture-key-1' AND issuer_id = 'fixture-issuer-1' AND active
+  ) THEN
+    RAISE insufficient_privilege USING MESSAGE = 'trusted public key metadata unavailable';
+  END IF;
   INSERT INTO velora_attestation_fixture.finalized_runs(run_id, nonce)
   VALUES (p_run_id, p_nonce)
   ON CONFLICT DO NOTHING;
@@ -48,6 +66,7 @@ RESET ROLE;
 
 -- The verifier gets only schema lookup and EXECUTE. It gets no table DML,
 -- ownership, role membership, or ability to assume the finalizer owner.
+GRANT SELECT ON TABLE velora_attestation_fixture.trusted_key_metadata TO fixture_verifier_login;
 GRANT EXECUTE ON FUNCTION velora_attestation_fixture.fixture_finalize_run(uuid,uuid)
   TO fixture_verifier_login;
 
@@ -70,6 +89,18 @@ BEGIN
     WHERE p.oid = v_function AND a.grantee = 0 AND a.privilege_type = 'EXECUTE'
   ) THEN
     RAISE EXCEPTION 'PUBLIC can execute the finalizer';
+  END IF;
+  IF NOT has_table_privilege('fixture_verifier_login',
+       'velora_attestation_fixture.trusted_key_metadata', 'SELECT') THEN
+    RAISE EXCEPTION 'verifier login lacks minimum public-key metadata read';
+  END IF;
+  IF has_table_privilege('fixture_verifier_login',
+       'velora_attestation_fixture.trusted_key_metadata', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+    RAISE EXCEPTION 'verifier login has key metadata write privileges';
+  END IF;
+  IF has_table_privilege('service_role',
+       'velora_attestation_fixture.trusted_key_metadata', 'SELECT') THEN
+    RAISE EXCEPTION 'shared service_role can read trusted key metadata';
   END IF;
   IF has_table_privilege('fixture_verifier_login',
        'velora_attestation_fixture.finalized_runs', 'SELECT,INSERT,UPDATE,DELETE') THEN
