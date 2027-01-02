@@ -10,19 +10,20 @@ const leaseMigration = read("supabase/migrations/20261230010000_canadabuys_claim
 const finalizationMigration = read("supabase/migrations/20261230220000_canadabuys_atomic_finalization.sql");
 const config = read("supabase/config.toml");
 
-test("CanadaBuys connector performs one bounded official fetch only after both rights gates and lease claim", () => {
-  assert.equal((connector.match(/await fetch\(/g) || []).length, 1);
+test("CanadaBuys connector uses pinned HTTPS only after both rights gates and lease claim", () => {
+  const fetchDataset = connector.slice(connector.indexOf("async function fetchDataset"), connector.indexOf("export default"));
+  assert.match(connector, /import \{ fetchPinnedHttps \} from "\.\.\/_shared\/pinned-https-transport\.ts"/);
+  assert.equal((fetchDataset.match(/fetchPinnedHttps\(/g) || []).length, 1);
+  assert.doesNotMatch(fetchDataset, /\bfetch\s*\(/);
+  assert.match(connector, /MAX_BYTES=1_000_000/);
+  assert.match(fetchDataset, /status>=300/);
   assert.ok(connector.indexOf("assertSourceRightsAndClaim(db)") < connector.indexOf("externalFetchPerformed=true"));
   assert.ok(connector.indexOf("externalFetchPerformed=true") < connector.indexOf("const dataset=await fetchDataset()"));
   assert.ok(connector.indexOf("revalidateClaimRights(db,claim)") < connector.indexOf("externalFetchPerformed=true"));
   assert.match(connector, /evaluateCanadaBuysSourceRights\(intake,registry,CSV_URL\)/);
-  assert.match(connector, /redirect:"manual"/);
-  assert.match(connector, /20_000/);
-  assert.match(connector, /MAX_BYTES=10_000_000/);
   assert.match(connector, /if\(body\.commit!==true\)/);
   assert.match(connector, /external_fetch_performed:\s*false/);
 });
-
 test("CanadaBuys preflight requires the full action and field scope plus daily refresh", () => {
   assert.match(utils, /"verify_current_status"/);
   assert.match(utils, /"reference_number"/);
