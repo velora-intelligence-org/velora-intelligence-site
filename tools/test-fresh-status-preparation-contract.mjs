@@ -25,8 +25,8 @@ test("scheduled preparation requires the same non-future 24-hour status gate bef
   const download = scheduled.indexOf("db.storage.from(\"velora-private-applications\").download");
   const providerCall = scheduled.indexOf("generateDraft(");
   assert.ok(gate >= 0 && download > gate && providerCall > download);
-  assert.match(providerClient, /api\\.groq\\.com\\/openai\\/v1\\/chat\\/completions/);
-  assert.match(providerClient, /generativelanguage\\.googleapis\\.com/);
+  assert.ok(providerClient.includes("https://api.groq.com/openai/v1/chat/completions"));
+  assert.ok(providerClient.includes("https://generativelanguage.googleapis.com"));
   assert.match(scheduled, /Date\.now\(\) - checkedAt >= 0/);
   assert.match(scheduled, /Date\.now\(\) - checkedAt <= 24 \* 60 \* 60 \* 1000/);
   assert.match(scheduled, /WAITING_FOR_SOURCE_VERIFICATION: listing is not confirmed open within the last 24 hours/);
