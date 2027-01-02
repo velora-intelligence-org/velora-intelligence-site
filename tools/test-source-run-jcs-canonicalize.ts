@@ -14,7 +14,10 @@ Deno.test("canonicalize matches RFC 8785 section 3.2.2 primitive serialization",
     string: "\u20ac$\u000f\u000aA'\u0042\u0022\u005c\\\"\/",
     literals: [null, true, false],
   };
-  const expected = String.raw`{"literals":[null,true,false],"numbers":[333333333.3333333,1e+30,4.5,0.002,1e-27],"string":"€$\u000f\nA'B\"\\\\\"/"}`;
+  const expected =
+    '{"literals":[null,true,false],"numbers":[333333333.3333333,1e+30,4.5,0.002,1e-27],"string":' +
+    JSON.stringify(input.string) +
+    '}';
   assertEquals(canonicalize(input), expected, "RFC 8785 primitive sample");
 });
 
@@ -28,8 +31,17 @@ Deno.test("canonicalize sorts nested object properties by UTF-16 code units", ()
     "\u0080": "Control",
     "\u00f6": "Latin Small Letter O With Diaeresis",
   };
-  const expected = String.raw`{"\r":"Carriage Return","1":"One","\u0080":"Control","ö":"Latin Small Letter O With Diaeresis","€":"Euro Sign","😀":"Emoji: Grinning Face","דּ":"Hebrew Letter Dalet With Dagesh"}`;
-  assertEquals(canonicalize(input), expected, "RFC 8785 UTF-16 ordering sample");
+  const expected = [
+    [JSON.stringify("\r"), JSON.stringify("Carriage Return")],
+    [JSON.stringify("1"), JSON.stringify("One")],
+    [JSON.stringify("\u0080"), JSON.stringify("Control")],
+    [JSON.stringify("ö"), JSON.stringify("Latin Small Letter O With Diaeresis")],
+    [JSON.stringify("€"), JSON.stringify("Euro Sign")],
+    [JSON.stringify("😀"), JSON.stringify("Emoji: Grinning Face")],
+    [JSON.stringify("דּ"), JSON.stringify("Hebrew Letter Dalet With Dagesh")],
+  ].map(([key, value]) => key + ":" + value).join(",");
+  const expectedJson = "{" + expected + "}";
+  assertEquals(canonicalize(input), expectedJson, "RFC 8785 UTF-16 ordering sample");
 });
 
 Deno.test("canonicalize preserves array order while sorting objects inside arrays", () => {
