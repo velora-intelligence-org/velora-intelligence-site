@@ -9,6 +9,7 @@ END
 $roles$;
 
 CREATE SCHEMA auth;
+CREATE SCHEMA private;
 CREATE TABLE auth.users(id uuid PRIMARY KEY);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
@@ -131,6 +132,72 @@ INSERT INTO public.automation_jobs(
 );
 
 \ir ../supabase/migrations/20270102010000_enforce_submission_claim_approval.sql
+
+-- Mirror the production authenticated INSERT grant and verify that the trigger
+-- prevents clients from manufacturing approval stamps or execution task families.
+GRANT INSERT ON public.automation_jobs TO authenticated;
+\ir ../supabase/migrations/20270102020000_guard_automation_job_approval_inserts.sql
+
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+SET ROLE authenticated;
+DO $client_insert_guards$
+BEGIN
+  BEGIN
+    INSERT INTO public.automation_jobs(
+      organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+      requires_human_approval,approved_by,approved_at,idempotency_key,task_family
+    ) VALUES (
+      '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+      'submission_execution','Forged approved task','not trusted','[]'::jsonb,
+      '{"submission_allowed":true}'::jsonb,'queued',65,true,
+      '11111111-1111-4111-8111-111111111111',now(),'forged-approved-submission','submission_execution'
+    );
+    RAISE EXCEPTION 'Authenticated client inserted a pre-approved submission task';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.automation_jobs(
+      organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+      requires_human_approval,idempotency_key,task_family
+    ) VALUES (
+      '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+      'application_draft','Forged browser task','not trusted','[]'::jsonb,
+      '{"submission_allowed":true}'::jsonb,'queued',65,false,
+      'forged-browser-task','application_submission'
+    );
+    RAISE EXCEPTION 'Authenticated client directly created an application execution task';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.automation_jobs(
+      organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+      requires_human_approval,approved_by,approved_at,idempotency_key,task_family
+    ) VALUES (
+      '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+      'internal_task','Forged approval stamp','not trusted','[]'::jsonb,
+      '{}'::jsonb,'queued',50,false,
+      '11111111-1111-4111-8111-111111111111',now(),'forged-normal-approval','internal_task'
+    );
+    RAISE EXCEPTION 'Authenticated client inserted approval stamps on a normal task';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  INSERT INTO public.automation_jobs(
+    organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+    requires_human_approval,idempotency_key,task_family
+  ) VALUES (
+    '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+    'internal_task','Permitted internal task','ordinary task','[]'::jsonb,
+    '{}'::jsonb,'queued',50,false,'ordinary-internal-task','internal_task'
+  );
+END
+$client_insert_guards$;
+RESET ROLE;
 
 DO $migration$
 BEGIN
