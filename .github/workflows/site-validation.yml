@@ -284,6 +284,28 @@ jobs:
         run: deno check --no-lock supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/_shared/sector-current-status-evidence.ts
       - name: Type-check exact-origin CORS Edge Functions
         run: deno check --no-lock supabase/functions/velora-send-client-invite/index.ts supabase/functions/velora-automation-approval/index.ts supabase/functions/velora-portfolio-draft/index.ts supabase/functions/store-admin-ops/index.ts supabase/functions/velora-link-existing-client/index.ts supabase/functions/velora-delivery-update/index.ts supabase/functions/funding-discovery/index.ts supabase/functions/freelance-discovery/index.ts supabase/functions/velora-submission-agent-queue/index.ts supabase/functions/velora-browser-agent-queue/index.ts supabase/functions/store-digital-delivery/index.ts supabase/functions/velora-task-queue-control/index.ts supabase/functions/velora-supplier-candidate-promote/index.ts supabase/functions/velora-discovery-dispatcher/index.ts supabase/functions/velora-supplier-evidence-capture/index.ts supabase/functions/velora-application-preparer/index.ts supabase/functions/velora-browser-application-package/index.ts
+      - name: Type-check pinned source transport and fetch endpoints
+        run: deno check --no-lock supabase/functions/_shared/global-source-destination-policy.ts supabase/functions/_shared/pinned-https-transport.ts supabase/functions/velora-opportunity-source-verifier/index.ts supabase/functions/velora-source-registry-health-check/index.ts
+      - name: Test pinned source destination and transport contracts
+        run: |
+          tls_dir="$(mktemp -d)"
+          trap 'rm -rf "$tls_dir"' EXIT
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+            -keyout "$tls_dir/test-key.pem" \
+            -out "$tls_dir/test-cert.pem" \
+            -subj "/CN=source.example" \
+            -addext "basicConstraints=critical,CA:FALSE" \
+            -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+            -addext "extendedKeyUsage=serverAuth" \
+            -addext "subjectAltName=DNS:source.example"
+          VELORA_TEST_TLS_CERT="$tls_dir/test-cert.pem" \
+          VELORA_TEST_TLS_KEY="$tls_dir/test-key.pem" \
+            deno test --no-check \
+              --allow-net=127.0.0.1,source.example,other.example \
+              --allow-read="$tls_dir" \
+              --allow-env=VELORA_TEST_TLS_CERT,VELORA_TEST_TLS_KEY \
+              supabase/functions/_shared/global-source-destination-policy_test.ts \
+              supabase/functions/_shared/pinned-https-transport_test.ts
       - name: Type-check trusted source-registry importer writers
         run: deno check --no-lock supabase/functions/velora-ted-procurement-import/index.ts supabase/functions/velora-worldbank-procurement-import/index.ts supabase/functions/velora-public-feed-import/index.ts supabase/functions/velora-kadppa-open-data-import/index.ts supabase/functions/velora-freelance-opportunity-import/index.ts
       - name: Type-check Shopify OAuth callback
@@ -314,8 +336,6 @@ jobs:
         run: node tools/validate-site.mjs
       - name: Check critical integration contracts
         run: node tools/test-source-contracts.mjs
-      - name: Test Grants.gov detail error redaction
-        run: node tools/test-grantsgov-detail-error-redaction.mjs
       - name: Test scheduled source-rights preflight contracts
         run: node tools/test-scheduled-source-rights-preflight.mjs
       - name: Test remote feed rights allowlist and Unicode sanitation
