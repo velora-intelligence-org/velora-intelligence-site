@@ -69,22 +69,12 @@ Deno.serve(async(req:Request)=>{
     const {data:profile}=await db.from("application_profiles")
       .select("auto_submit_enabled,require_approval_for_portal")
       .eq("user_id",who.user.id).maybeSingle();
-    const evidence=app.adapter_verification_evidence&&typeof app.adapter_verification_evidence==="object"?app.adapter_verification_evidence:{};
-    const permission=evidence.automation_permission&&typeof evidence.automation_permission==="object"?evidence.automation_permission:{};
-    const permissionIsExplicit=permission.status==="permitted" &&
-      /^https:\/\//i.test(String(permission.terms_url||"")) &&
-      Boolean(permission.checked_at) &&
-      String(permission.permission_basis||"").trim().length>=30 &&
-      (permission.explicit_vendor_approval===true || String(permission.terms_clause||"").trim().length>=20);
-    const adapterPassed=app.adapter_verified===true &&
-      evidence.adapter_test_result==="passed" && Boolean(evidence.adapter_tested_at);
-    applicationPackage.autoSubmitAllowed=Boolean(profile?.auto_submit_enabled===true &&
-      profile?.require_approval_for_portal===false && permissionIsExplicit && adapterPassed);
-    applicationPackage.autoSubmitPermission=applicationPackage.autoSubmitAllowed?{
-      terms_url:permission.terms_url,checked_at:permission.checked_at,
-      permission_basis:permission.permission_basis,adapter_tested_at:evidence.adapter_tested_at
-    }:null;
-    applicationPackage.routeMode=applicationPackage.autoSubmitAllowed?"permitted_auto_submit":"fill_and_human_review";
+    // Fail closed: mutable application JSON is not an authenticated provider attestation.
+    // Until an independently verified, exact-scope issuer is integrated at claim time,
+    // this worker may fill fields for human review but must never authorize auto-submit.
+    applicationPackage.autoSubmitAllowed=false;
+    applicationPackage.autoSubmitPermission=null;
+    applicationPackage.routeMode="fill_and_human_review";
     return json({ok:true,claimed:true,job_id:job.id,worker_id:workerId,application_id:app.id,package:applicationPackage,
       instructions:"Open only the verified official URL. Grant optional site permission when prompted. Velora may fill supported fields; CAPTCHA, MFA, legal declarations, signatures, identity checks, fees and unknown questions remain human checkpoints. Programmatic submission is possible only when the portal explicitly permits automation and its adapter has passed verification; otherwise use the human submission workflow."},200,origin);
   }
