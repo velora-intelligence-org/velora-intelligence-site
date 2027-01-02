@@ -312,6 +312,8 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/commerce-connection-start-audit_test.ts
       - name: Validate HTML links, IDs, inline JavaScript and obvious secret literals
         run: node tools/validate-site.mjs
+      - name: Test Vercel ignored-build-step decisions
+        run: sh tools/test-vercel-ignore-build-step.sh
       - name: Check critical integration contracts
         run: node tools/test-source-contracts.mjs
       - name: Test Grants.gov detail error redaction
