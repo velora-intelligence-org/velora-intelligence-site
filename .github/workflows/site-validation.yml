@@ -76,6 +76,16 @@ jobs:
         run: |
           createdb -h localhost -U postgres source_run_recorder_test
           psql -h localhost -U postgres -d source_run_recorder_test -v ON_ERROR_STOP=1 -f supabase/tests/source_run_recorder_auth_boundary_test.sql
+
+      - name: Test dedicated source-run verifier database trust boundary
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres source_run_verifier_boundary_test
+          psql -h localhost -U postgres -d source_run_verifier_boundary_test -v ON_ERROR_STOP=1 -f tools/test-source-run-verifier-db-boundary.sql
       - name: Test provider access request migration syntax, constraints and RLS
         env:
           PGHOST: localhost
