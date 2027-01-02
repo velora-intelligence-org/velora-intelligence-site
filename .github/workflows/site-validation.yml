@@ -227,6 +227,16 @@ jobs:
           createdb -h localhost -U postgres submission_approval_claim_test
           psql -h localhost -U postgres -d submission_approval_claim_test -v ON_ERROR_STOP=1 -f tools/test-submission-approval-claim-boundary.sql
 
+      - name: Test provider attestation guard on PostgreSQL 17
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres provider_attestation_guard_test
+          psql -h localhost -U postgres -d provider_attestation_guard_test -v ON_ERROR_STOP=1 -f tools/test-provider-attestation-guard.sql
+
   canadabuys-migration-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -415,6 +425,8 @@ jobs:
         run: node --test tools/test-submission-sync-membership.mjs
       - name: Test atomic owner approval and submission claim contract
         run: node --test tools/test-automation-approval-contract.mjs
+      - name: Test provider attestation guard contract
+        run: node --test tools/test-provider-attestation-guard-contract.mjs
       - name: Test safe application message extraction
         run: node --test tools/test-application-package.mjs
       - name: Test referral revenue receipt trust boundary
