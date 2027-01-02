@@ -59,3 +59,26 @@ A release candidate is blocked until all of the following are evidenced:
 ## Explicit non-actions
 
 This assessment did not apply migrations, alter production grants or policies, deploy Edge Functions, modify historical agent-run rows, provision signing keys, change scheduler state, or enable application/email automation.
+
+## Follow-up read-only inventory (2027-01-02)
+
+A subsequent Supabase management inventory succeeded even though direct read-only SQL and advisor-lint queries timed out. This is a metadata-only observation; it does not replace a schema-only dump or prove function bodies/grants.
+
+- Project state: `ACTIVE_HEALTHY`; PostgreSQL `17.12.0.002`.
+- Migration ledger: 154 recorded migrations; latest recorded version remains `20261225002058`.
+- Public table inventory: `public.sector_source_runs` exists, RLS enabled, 9,703 rows. Its live columns include the run counters/status/timestamps but **do not include** `lease_token` or `heartbeat_at`.
+- `public.agent_runs` exists, RLS enabled, 25 rows. Its live columns still include `task` and `output`; this inventory does not inspect or export their values.
+- `public.velora_provider_attestations` and `public.velora_provider_attestation_revocations` are absent from the public table inventory.
+- The repository tree at the inspected main commit contains 62 SQL files under `supabase/migrations/`. A literal filename-version comparison finds 58 versions not present in the production ledger. This is **not** a safe migration plan: the repository includes restored historical migrations, production has legacy migration history, and the current tree is not a one-to-one representation of all 154 applied records. Do not use this count to select, order, or replay migrations.
+- A direct SQL read of `supabase_migrations.schema_migrations` and Supabase advisor lint both timed out. No schema definitions, policies, function bodies, or ACLs were freshly verified by those queries in this follow-up.
+
+### Additional hard blockers
+
+1. The source-run ledger is materially behind current `main`: the 9,703 live rows do not have lease/heartbeat columns, so the merged lease/finalization/reconciliation protections are not live in production.
+2. The two provider-attestation tables are absent. Provider permission/identity attestations must not be treated as implemented in production.
+3. The agent history privacy and creator-scoped RLS changes remain repository-only until a staged upgrade and deployment are completed.
+4. No automatic migration replay, production SQL mutation, Edge Function deployment, secret provisioning, or scheduler change was performed.
+
+### Next evidence required
+
+Obtain a schema-only production export through an approved secure path, reconcile every applied version against migration file checksums and legacy/manual SQL, and build an ordered PostgreSQL 17 upgrade fixture from that exact state. Then independently verify table/function ACLs, RLS policies, function definitions, and Edge Function deployed versions. If the SQL connection remains unavailable, keep the production release blocked rather than infer missing details.
