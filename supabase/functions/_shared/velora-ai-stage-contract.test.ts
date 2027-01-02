@@ -56,6 +56,8 @@ Deno.test("general mode preserves the complete legacy global job-channel policy"
   for (const required of [
     "JOB CHANNEL POLICY: retain and display individual jobs, freelance projects and online work globally",
     "without matching, ranking, filtering or excluding them based on the founder's CV",
+    "nationality or location",
+    "Do not silently suppress listings because candidate profile information is missing",
     "Do not infer eligibility from profile fit",
     "record employer-stated restrictions separately as facts to verify",
     "NO live web search or external browsing",
