@@ -730,7 +730,7 @@ Deno.test("a genuinely absent AAAA record is tolerated when A answers are public
     close: () => {},
     write: async (bytes: Uint8Array) => bytes.length,
     read: async (buffer: Uint8Array) => {
-      const response = encoder.encode("HTTP/1.1 200 OK\\r\\nContent-Length: 0\\r\\n\\r\\n");
+      const response = encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
       buffer.set(response);
       return response.length;
     },
