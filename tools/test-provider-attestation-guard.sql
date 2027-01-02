@@ -92,6 +92,23 @@ BEGIN
 END
 $client_insert$;
 
+DO $case_client_insert$
+BEGIN
+  BEGIN
+    INSERT INTO public.velora_submission_cases(
+      id,organization_id,created_by,title,adapter_verified,adapter_verified_at,adapter_verification_evidence
+    ) VALUES (
+      '66666666-6666-4666-8666-666666666666','22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333','Forged submission adapter',true,now(),
+      '{"adapter_test_result":"passed"}'::jsonb
+    );
+    RAISE EXCEPTION 'Authenticated client inserted submission-case adapter attestation';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$case_client_insert$;
+
 -- Ordinary applicant-owned records with default unverified fields remain insertable.
 INSERT INTO public.job_applications(organization_id,created_by,role_title)
 VALUES ('22222222-2222-4222-8222-222222222222',
@@ -122,6 +139,21 @@ BEGIN
   UPDATE public.job_applications
   SET role_title='Ordinary user edit remains permitted'
   WHERE id='11111111-1111-4111-8111-111111111111';
+
+  BEGIN
+    UPDATE public.velora_submission_cases
+    SET adapter_verified=true,
+        adapter_verified_at=now(),
+        adapter_verification_evidence='{"adapter_test_result":"passed"}'::jsonb
+    WHERE id='55555555-5555-4555-8555-555555555555';
+    RAISE EXCEPTION 'Authenticated client self-attested a submission-case adapter';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  INSERT INTO public.velora_submission_cases(organization_id,created_by,title)
+  VALUES ('22222222-2222-4222-8222-222222222222',
+          '33333333-3333-4333-8333-333333333333','Ordinary unverified submission case');
 END
 $client_update$;
 RESET ROLE;
@@ -142,6 +174,20 @@ BEGIN
   END;
 END
 $service_role$;
+DO $service_role_case$
+BEGIN
+  BEGIN
+    UPDATE public.velora_submission_cases
+    SET adapter_verified=true,
+        adapter_verified_at=now(),
+        adapter_verification_evidence='{"adapter_test_result":"passed"}'::jsonb
+    WHERE id='55555555-5555-4555-8555-555555555555';
+    RAISE EXCEPTION 'Generic service_role self-attested a submission case';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$service_role_case$;
 RESET ROLE;
 
 DO $role_boundary$
@@ -172,12 +218,18 @@ SET adapter_verified=true,
     adapter_verified_at=now(),
     adapter_verification_evidence='{"adapter_test_result":"passed","provider_key":"greenhouse"}'::jsonb
 WHERE id='11111111-1111-4111-8111-111111111111';
+UPDATE public.velora_submission_cases
+SET adapter_verified=true,
+    adapter_verified_at=now(),
+    adapter_verification_evidence='{"adapter_test_result":"passed","provider_key":"greenhouse"}'::jsonb
+WHERE id='55555555-5555-4555-8555-555555555555';
 RESET ROLE;
 
 DO $attestor_content_guard$
 BEGIN
-  IF (SELECT adapter_verified FROM public.job_applications WHERE id='11111111-1111-4111-8111-111111111111') IS NOT TRUE THEN
-    RAISE EXCEPTION 'Dedicated provider attestor could not set adapter evidence';
+  IF (SELECT adapter_verified FROM public.job_applications WHERE id='11111111-1111-4111-8111-111111111111') IS NOT TRUE
+     OR (SELECT adapter_verified FROM public.velora_submission_cases WHERE id='55555555-5555-4555-8555-555555555555') IS NOT TRUE THEN
+    RAISE EXCEPTION 'Dedicated provider attestor could not set adapter evidence on both application record types';
   END IF;
 END
 $attestor_content_guard$;
@@ -185,6 +237,7 @@ $attestor_content_guard$;
 -- Even if an unrelated column grant is accidentally broadened, the trigger
 -- still prevents the attestor from changing applicant content.
 GRANT UPDATE(role_title) ON public.job_applications TO velora_provider_attestor;
+GRANT UPDATE(title) ON public.velora_submission_cases TO velora_provider_attestor;
 SET ROLE velora_provider_attestor;
 DO $attestor_scope$
 BEGIN
@@ -196,10 +249,19 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
+  BEGIN
+    UPDATE public.velora_submission_cases
+    SET adapter_verified=false, title='Attestor must not edit submission case content'
+    WHERE id='55555555-5555-4555-8555-555555555555';
+    RAISE EXCEPTION 'Provider attestor changed submission case content';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 END
 $attestor_scope$;
 RESET ROLE;
 REVOKE UPDATE(role_title) ON public.job_applications FROM velora_provider_attestor;
+REVOKE UPDATE(title) ON public.velora_submission_cases FROM velora_provider_attestor;
 
 -- Authenticated users may safely revoke/clear a stale adapter attestation.
 SET ROLE authenticated;
@@ -208,12 +270,19 @@ SET adapter_verified=false,
     adapter_verified_at=NULL,
     adapter_verification_evidence='{}'::jsonb
 WHERE id='11111111-1111-4111-8111-111111111111';
+UPDATE public.velora_submission_cases
+SET adapter_verified=false,
+    adapter_verified_at=NULL,
+    adapter_verification_evidence='{}'::jsonb
+WHERE id='55555555-5555-4555-8555-555555555555';
 RESET ROLE;
 
 DO $revocation$
 BEGIN
   IF (SELECT adapter_verified FROM public.job_applications WHERE id='11111111-1111-4111-8111-111111111111') IS NOT FALSE
-     OR (SELECT adapter_verification_evidence FROM public.job_applications WHERE id='11111111-1111-4111-8111-111111111111') <> '{}'::jsonb THEN
+     OR (SELECT adapter_verification_evidence FROM public.job_applications WHERE id='11111111-1111-4111-8111-111111111111') <> '{}'::jsonb
+     OR (SELECT adapter_verified FROM public.velora_submission_cases WHERE id='55555555-5555-4555-8555-555555555555') IS NOT FALSE
+     OR (SELECT adapter_verification_evidence FROM public.velora_submission_cases WHERE id='55555555-5555-4555-8555-555555555555') <> '{}'::jsonb THEN
     RAISE EXCEPTION 'Safe user-side adapter attestation revocation did not succeed';
   END IF;
 END
