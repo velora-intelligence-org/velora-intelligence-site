@@ -614,9 +614,9 @@ Deno.test("pinned Grants.gov POST sends bounded JSON only to fixed official endp
     },
   );
   assertEquals(response.status, 200);
-  assertEquals(request.startsWith("POST /v1/api/search2 HTTP/1.1\\r\\n"), true);
-  assertEquals(request.includes("Content-Type: application/json\\r\\n"), true);
-  assertEquals(request.includes(`Content-Length: ${new TextEncoder().encode(requestBody).byteLength}\\r\\n`), true);
+  assertEquals(request.startsWith("POST /v1/api/search2 HTTP/1.1\r\n"), true);
+  assertEquals(request.includes("Content-Type: application/json\r\n"), true);
+  assertEquals(request.includes(`Content-Length: ${new TextEncoder().encode(requestBody).byteLength}\r\n`), true);
   assertEquals(request.endsWith(requestBody), true);
 });
 
