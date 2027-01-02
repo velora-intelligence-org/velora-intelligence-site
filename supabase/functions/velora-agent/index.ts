@@ -135,11 +135,15 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Persist only run metadata. User task text and model output may contain
+  // CVs, contact details, credentials, commercial terms, or other private data.
+  // Return the output to the authenticated caller, but never retain its content
+  // in the shared database history table.
   const { error: saveError } = await supabase.from("agent_runs").insert({
     organization_id: organizationId,
     user_id: userData.user.id,
-    task,
-    output: result.output,
+    task: "Private agent run (content not retained)",
+    output: null,
     status: "completed",
     model: result.provider + ":" + result.model,
   });
