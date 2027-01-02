@@ -165,8 +165,51 @@ These requests used `pg_net/0.20.4` as the user agent in the sampled failure rec
 ### Interpretation and required follow-up
 
 - The logs prove that non-2xx scheduled invocations occurred; they do **not** establish the underlying application exception or whether any specific 409 was an expected lease/concurrency conflict.
-- The corresponding `function_logs` sample showed boot and shutdown events but no structured `level=error` entries for the sampled executions. Root cause is therefore **unresolved**; do not label these as provider failures, timeouts, lease losses, or harmless conflicts without further evidence.
+- For the sampled task-worker, sector-verifier, and Grants.gov enrichment executions, `function_logs` showed boot/shutdown without an application error message; their root causes remain **unresolved**. A separate remote-work discovery execution did emit a structured SQL statement-timeout error, documented below. Do not generalize that timeout to the other functions.
 - Preserve the current fail-closed production posture. Do not activate, disable, redeploy, or retry workers based solely on these HTTP summaries.
 - Next investigation: correlate each request with scheduler/pg_net invocation records and database-side run/job state; add bounded structured error telemetry that excludes credentials, lease tokens, and applicant data; then reproduce each failure against disposable PostgreSQL 17 and the pinned Edge Runtime before proposing a production fix.
 - Reconcile any claimed task completion against persisted job state and immutable artifacts; an HTTP 500 alone does not prove a task was lost or duplicated.
 
+
+
+## Remote-work scheduled discovery: correlated SQL timeout and deployed drift — 2027-01-02
+
+Read-only investigation of the 2027-01-01 10:30Z–2027-01-02 10:30Z window correlated one failing invocation of `velora-scheduled-remote-work-discovery` with its Edge Function console output:
+
+- HTTP response: `502` at `2027-01-02T07:08:51.116Z`.
+- Execution ID: `04bbd892-3157-48fe-a87a-7c935f7973f0`.
+- Function log: `Velora remote-work scheduled discovery failed: canceling statement due to statement timeout | 57014`.
+- PostgreSQL logs contain repeated `canceling statement due to statement timeout` events with SQLSTATE `57014` across the same window, including multiple events around the scheduled invocation times.
+
+This proves that at least one remote-work discovery failure was caused by a database statement timeout. It does not identify which exact SQL statement timed out; the available Postgres error rows did not include query text or process identifiers. Do not infer a single slow query or change global statement timeouts without query-level evidence.
+
+### Deployed function drift
+
+Read-only function retrieval reported deployed `velora-scheduled-remote-work-discovery` version **24**, deployed bundle SHA-256:
+
+`389cbc2656e9c39a48bbd376588690cbede8dfb8213e09c3df3fcb3eb604cfa4`
+
+Current repository `main` source is `supabase/functions/velora-scheduled-remote-work-discovery/index.ts`, Git blob SHA:
+
+`056c54c5946382f0805c5c8fa24bf7c483c99fdd`
+
+The hashes are different representations and must not be compared directly. Source inspection found the deployed v24 bundle does not contain the current main implementation's:
+- source-rights preflight before importer execution;
+- lease token and heartbeat protection;
+- compare-and-set source-run finalization;
+- bounded one-source feed path and corresponding current evidence semantics.
+
+The deployed function instead has a legacy multi-feed path and direct source-run updates. This is a material production drift and trust-boundary gap. It is **not** authorization to deploy the main version: the live `sector_source_runs` schema was separately confirmed to lack `lease_token` and `heartbeat_at`, which the current implementation requires.
+
+### Other sampled HTTP failures
+
+For selected `velora-task-worker` (500), `velora-sector-opportunity-source-verifier` (500), and `velora-grantsgov-detail-enrichment` (502) executions, their correlated function console logs contained boot/shutdown records but no application error message. Their causes remain unresolved; do not attribute the remote-work SQL timeout to these functions.
+
+### Required safe follow-up
+
+1. Correlate each remote-work run ID with its exact SQL operations using staging instrumentation or query-level diagnostics that do not expose applicant data, secrets, or lease tokens.
+2. Reproduce the legacy and current query patterns against a disposable PostgreSQL 17 database with representative row counts, indexes, and statement-timeout settings.
+3. Build a staged migration/deployment plan for the missing lease columns and source-run invariants, including backup/restore and rollback evidence, before any production deployment.
+4. Do not raise database statement timeouts, activate/deactivate schedules, retry jobs, deploy functions, or apply migrations as an unreviewed response to these logs.
+
+No production function, migration, schedule, secret, or database row was changed during this investigation.
