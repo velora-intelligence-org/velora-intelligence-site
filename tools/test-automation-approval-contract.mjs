@@ -44,7 +44,7 @@ test("uncertain and receipt states are excluded from automatic submission-task c
 test("API clients cannot forge approval stamps or directly insert execution task families", () => {
   assert.match(insertGuard, /current_user IN \('anon', 'authenticated', 'service_role'\)/);
   assert.match(insertGuard, /NEW\.approved_by IS NOT NULL OR NEW\.approved_at IS NOT NULL/);
-  assert.match(insertGuard, /NEW\.task_family IN \('application_submission', 'submission_execution'\)/);
+  assert.match(insertGuard, /coalesce\\(NEW\\.task_family, ''\\) IN \\('application_submission', 'submission_execution'\\)/);
   assert.match(insertGuard, /BEFORE INSERT OR UPDATE ON public\.automation_jobs/);
   const pgFixture = readFileSync("tools/test-submission-approval-claim-boundary.sql", "utf8");
   assert.match(pgFixture, /Authenticated client inserted a pre-approved submission task/);
