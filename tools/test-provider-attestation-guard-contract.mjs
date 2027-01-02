@@ -38,7 +38,7 @@ test("API users can revoke stale evidence but cannot forge positive attestation"
 test("normal application content remains editable and provider attestor cannot insert applications", () => {
   assert.match(fixture, /Ordinary user edit remains permitted/);
   assert.match(fixture, /Ordinary unverified application/);
-  assert.match(fixture, /Provider attestor must not be able to create application rows/);
+  assert.match(fixture, /Provider attestor must not be able to create application or submission-case rows/);
   assert.match(fixture, /Provider attestor changed applicant content/);
   assert.match(fixture, /Provider attestor changed submission case content/);
 });
