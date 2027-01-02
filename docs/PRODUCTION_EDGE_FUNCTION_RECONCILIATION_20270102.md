@@ -109,3 +109,30 @@ The project was rechecked and reported `ACTIVE_HEALTHY`. A bounded, read-only `p
 A separate single-name lookup for `velora_finalize_source_run` also returned zero rows. This is a successful catalog query with an empty result, not a connection timeout. Therefore these exact public RPC names are absent from the current production catalog snapshot. This does not rule out differently named legacy functions or RPCs in another schema, and does not by itself prove the migration ledger is complete or incomplete.
 
 **Release consequence:** the main entrypoints that depend on these RPCs cannot safely replace the deployed versions yet. First reconstruct and review the required migrations, verify all dependencies and grants in an isolated PostgreSQL 17/Supabase-equivalent environment, then obtain independent security review and explicit production authorization. No production mutation was performed for this check.
+
+
+## Deployed function inventory refresh — 2027-01-02 (read-only)
+
+A fresh Supabase Management API inventory on project `gecptrxvdjwdtlktmmry` returned **72 deployed Edge Functions**, all reporting `ACTIVE`. This is an inventory snapshot only; ACTIVE does not establish source parity, correct configuration, or safe behavior. The comparison baseline is GitHub `main` at `089b4ab53e05fa8926bcfa3cc7bcfa470a7fab2f`.
+
+The following security- and revenue-sensitive versions were present in that inventory:
+
+| Function | Deployed version | Current disposition |
+|---|---:|---|
+| `velora-sector-opportunity-source-verifier` | 22 | Known stale relative to main's source-rights/current-status and source-run lifecycle changes. Do not use it to promote generic records to verified-open. |
+| `velora-grantsgov-detail-enrichment` | 14 | Older than current main transport/CAS hardening. Keep production execution unchanged pending reviewed baseline and independent transport review. |
+| `velora-application-preparer` | 16 | Deployed, but preparation remains disabled; do not infer readiness from function presence. |
+| `velora-scheduled-application-preparer` | 16 | Deployed scheduled entrypoint; no activation or schedule mutation authorized. |
+| `velora-referral-revenue-engine` | 2 | Known legacy receipt-trust risk: caller-supplied evidence must not be counted as verified Paystack revenue. |
+| `paystack-webhook` | 18 | Known legacy signature/verification implementation; main's newer RPC-backed handler cannot replace it until migration and provider configuration gates pass. |
+| `velora-grantsgov-status-reconciler` | 6 | Deployed recovered implementation; not evidence that the current-main source-specific current-status worker is deployed. |
+
+The inventory did **not** contain `velora-grantsgov-current-status-worker`. Its absence means the current-main source-specific Grants.gov current-status verifier is not deployed under that function slug. The inventory also includes multiple legacy/alternate slugs (including `velora-agent` and `velora-agent-`, `paystack-verify` and `paystack-verify-`); do not assume these are aliases or interchangeable without inspecting their exact deployed source, route, JWT setting, and callers.
+
+### Migration-ledger refresh limitation
+
+A fresh `list_migrations` request timed out before returning a result. This is **not** evidence that the ledger is empty, changed, or healthy. The last successful read-only baseline remains the previously documented 154 production ledger entries versus 62 current-main migration files, with only 8 exact version matches; see the migration-ledger reconciliation document. Re-run the complete ledger comparison when the connector can return the full result. Do not replay selected migrations or infer a safe deployment order from the partial catalog.
+
+### Safety decision
+
+No production function was deployed, updated, disabled, or deleted. No database migration, secret change, cron change, queue mutation, application submission, webhook replay, or external provider request was performed. Keep application execution, preparation, current-status promotion, and claimed-revenue recognition fail-closed until the migration baseline, source parity, independent security review, and exact production authorization gates are satisfied.
