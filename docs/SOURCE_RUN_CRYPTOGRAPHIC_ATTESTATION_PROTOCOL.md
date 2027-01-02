@@ -22,6 +22,10 @@ A database credential embedded in a Supabase Edge Function is not automatically 
 
 Use RFC 8785 JSON Canonicalization Scheme (JCS), with a pinned and reviewed implementation and published conformance vectors. Do not use plain `JSON.stringify` as a canonicalization contract. Reject duplicate JSON member names, non-finite numbers, unsupported values, unexpected fields, and oversized envelopes before verification.
 
+The verifier must validate the original UTF-8 envelope bytes before converting them into an ordinary JavaScript object. A post-parse duplicate check is insufficient: ECMAScript `JSON.parse` collapses repeated names (typically retaining the last value), so the evidence is already lost. Duplicate detection must compare decoded member names, not raw token spellings; for example, `"role"` and `"\\u0072ole"` are the same member name and must be rejected when they occur in one object. Apply this recursively at every object depth.
+
+The raw-input gate must also reject invalid UTF-8, unpaired surrogate escapes, non-JSON extensions, trailing non-whitespace data after the single JSON value, excessive byte length, and excessive nesting. Only after this gate succeeds may the verifier construct the strict JSON/I-JSON value, validate the exact versioned claim schema (including rejecting unknown fields), canonicalize it with JCS, and verify the Ed25519 signature. The same validated value must be used for authorization and finalization; do not parse the same bytes independently through different parsers at different trust boundaries.
+
 The versioned statement has exactly these claims:
 
 - `protocol`: fixed value `velora.source-run-attestation.v1`
