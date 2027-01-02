@@ -124,6 +124,13 @@ SELECT velora_attestation_fixture.fixture_finalize_run(
 DO $verifier_denial$
 BEGIN
   BEGIN
+    UPDATE velora_attestation_fixture.trusted_key_metadata
+    SET active = false WHERE key_id = 'fixture-key-1';
+    RAISE EXCEPTION 'verifier login unexpectedly changed trusted key metadata';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
     INSERT INTO velora_attestation_fixture.finalized_runs(run_id, nonce)
     VALUES ('10000000-0000-4000-8000-000000000002',
             '20000000-0000-4000-8000-000000000002');
