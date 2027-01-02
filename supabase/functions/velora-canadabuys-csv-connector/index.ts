@@ -120,7 +120,7 @@ async function fetchDataset() {
   const bytes=new TextEncoder().encode(text).byteLength;
   if(bytes>MAX_BYTES)throw new Error("CanadaBuys CSV exceeded the pinned transport response cap.");
   if(!text)throw new Error("CanadaBuys response body was empty.");
-  return {status:response.status,contentType,bytes,text:text.replace(/^\\uFEFF/,"")};
+  return {status:response.status,contentType,bytes,text:text.replace(/^\uFEFF/,"")};
 }
 
 export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ctx)=>{
