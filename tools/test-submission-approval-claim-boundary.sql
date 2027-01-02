@@ -162,7 +162,7 @@ DO $member$
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM public.velora_claim_submission_tasks('member-worker-0001',1);
-  IF v_count <> 0 THEN RAISE EXCEPTION 'Workspace member claimed another creator's submission'; END IF;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Workspace member claimed another creator submission'; END IF;
 END
 $member$;
 RESET ROLE;
