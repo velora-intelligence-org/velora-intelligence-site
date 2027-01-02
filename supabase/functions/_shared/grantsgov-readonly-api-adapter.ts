@@ -1,3 +1,4 @@
+import { fetchPinnedHttpsPostJson } from "./pinned-https-transport.ts";
 import {
   normalizeGrantsGovTitle,
   verifyGrantsGovPayloads,
@@ -114,7 +115,12 @@ export async function verifyOneGrantsGovSourceRecord(
   stored: GrantsGovSourceRecord,
   options: { fetcher?: Fetcher; now?: () => Date; baseUrl?: string } = {},
 ): Promise<GrantsGovAdapterResult> {
-  const fetcher = options.fetcher ?? fetch;
+  const fetcher: Fetcher = options.fetcher ?? ((input, init = {}) => {
+    if (init.method !== "POST" || typeof init.body !== "string") {
+      return Promise.reject(new Error("Grants.gov adapter permits JSON POST requests only."));
+    }
+    return fetchPinnedHttpsPostJson(String(input), init.body, {}, init.signal ?? undefined);
+  });
   const now = options.now ?? (() => new Date());
   const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
   if (!ALLOWED_BASE_URLS.has(baseUrl)) return failure("Unsupported Grants.gov API environment.", now);
