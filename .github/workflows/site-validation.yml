@@ -413,6 +413,8 @@ jobs:
         run: node --test tools/test-groq-queue-worker.mjs
       - name: Test bounded provider transport and fallback boundaries
         run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/provider-client.test.ts && deno test --no-check supabase/functions/velora-scheduled-application-preparer/provider-client.test.ts
+      - name: Type-check and test draft persistence reconciliation
+        run: deno check --no-lock supabase/functions/velora-scheduled-application-preparer/draft-persistence.test.ts && deno test --no-check supabase/functions/velora-scheduled-application-preparer/draft-persistence.test.ts
       - name: Test real PDF extraction fixtures
         run: deno test --no-check --allow-net=www.w3.org supabase/functions/velora-scheduled-application-preparer/pdf-extraction.test.ts
       - name: Test CanadaBuys CSV reconciliation matching and closing-date rules
