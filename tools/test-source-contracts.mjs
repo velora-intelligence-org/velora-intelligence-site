@@ -398,16 +398,16 @@ check("sector source verifier refreshes stale verified and unverified rows with 
   assert.match(sectorVerifier, /!updatedOpportunity/);
 });
 
-check("sector current status requires exact title, explicit publisher open signals and fresh date evidence", () => {
+check("generic page text is diagnostic only; source-specific adapters own current status", () => {
   assert.match(sectorVerifier, /classifySectorOpportunityCurrentStatus/);
   assert.match(sectorVerifier, /current_status_checked_at/);
   assert.match(sectorVerifier, /current_status_evidence/);
-  assert.ok(sectorStatusEvidence.includes("verified_open"));
-  assert.ok(sectorStatusEvidence.includes("verified_not_open"));
+  assert.ok(sectorStatusEvidence.includes('verification: "unverified"'));
+  assert.ok(sectorStatusEvidence.includes("isLegacyGenericVerified"));
   assert.ok(sectorStatusEvidence.includes("SECTOR_STATUS_FRESHNESS_MS"));
   assert.ok(sectorStatusEvidence.includes("SECTOR_STATUS_RETRY_BACKOFF_MS"));
-  assert.ok(sectorStatusEvidence.includes("hasFutureDeadline || hasRecentPublication"));
-  assert.ok(sectorStatusEvidence.includes("Reachability/title match alone"));
+  assert.ok(sectorStatusEvidence.includes("source-specific record-level status adapter is required"));
+  assert.ok(sectorVerifier.includes("Generic page text is diagnostic only"));
 });
 check("CanadaBuys is verified only against its official government source domain", () => {
   assert.ok(sectorVerifier.includes('"canadabuys": ["canadabuys.canada.ca"]'));

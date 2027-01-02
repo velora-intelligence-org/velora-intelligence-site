@@ -283,10 +283,9 @@ export async function inspect(row: any, fetcher: typeof fetch = fetch): Promise<
     match_explanation: { ...prior, source_verification: verification },
     updated_at: checkedAt
   };
-  // Current status requires exact title identity plus explicit publisher evidence.
-  // A future deadline or recent publication is also required for positive open status.
-  // Existing source-specific API decisions are preserved; this page verifier only
-  // refreshes its own prior decisions or previously unverified rows.
+  // Generic page text is diagnostic only; only source-specific record-level adapters
+  // may produce verified_open or verified_not_open. Existing source-specific API
+  // decisions are preserved; legacy generic-method claims are rechecked as unverified.
   if (canUpdateCurrentStatus && titleMatch) {
     // The checked-at timestamp is also a retry backoff for inconclusive records;
     // the preparation gate still requires the explicit verified_open status.
@@ -340,7 +339,7 @@ export async function inspect(row: any, fetcher: typeof fetch = fetch): Promise<
     title_match: titleMatch,
     source_verified: !error && Boolean(updatedOpportunity) && verified,
     current_status_classification: statusDecision.verification,
-    current_status_verification: canUpdateCurrentStatus && statusDecision.verification !== "unverified" ? statusDecision.verification : row.current_status_verification,
+    current_status_verification: canUpdateCurrentStatus && titleMatch ? statusDecision.verification : row.current_status_verification,
     current_status_updated: !error && Boolean(updatedOpportunity) && canUpdateCurrentStatus && titleMatch,
     detail: error?.message || (!updatedOpportunity ? "Another process changed this record's source verification state; this stale result was not applied." : runUpdateError instanceof Error ? runUpdateError.message : detail)
   };
@@ -442,7 +441,7 @@ export default {
       remaining_unverified: countError ? null : remainingCount,
       deferred_aggregate_feed_records: deferredAggregateError ? null : deferredAggregateCount,
       results,
-      note: "Aggregate export/list URLs remain in discovery but are deferred from per-listing title verification because they do not identify one record. source_verified still means only approved publisher reachability plus exact stored-title match. current_status_verified_open requires an exact title, an explicit publisher open signal, and a future deadline or recent publication date; closure signals take precedence. Reachability alone never marks an opportunity open. This does not confirm eligibility or commercial legitimacy."
+      note: "Aggregate export/list URLs remain in discovery but are deferred from per-listing title verification because they do not identify one record. source_verified still means only approved publisher reachability plus exact stored-title match. generic page phrases and dates are diagnostic only and never establish verified_open or verified_not_open; only source-specific record-level adapters may write those states. Reachability/title matching is source provenance only. This does not confirm eligibility or commercial legitimacy."
     }, { status: updateErrors ? 500 : 200 });
   })
 };
