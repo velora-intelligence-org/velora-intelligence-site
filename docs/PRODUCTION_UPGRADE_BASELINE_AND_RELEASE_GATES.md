@@ -82,3 +82,30 @@ A subsequent Supabase management inventory succeeded even though direct read-onl
 ### Next evidence required
 
 Obtain a schema-only production export through an approved secure path, reconcile every applied version against migration file checksums and legacy/manual SQL, and build an ordered PostgreSQL 17 upgrade fixture from that exact state. Then independently verify table/function ACLs, RLS policies, function definitions, and Edge Function deployed versions. If the SQL connection remains unavailable, keep the production release blocked rather than infer missing details.
+
+## Follow-up deployed Edge Function inventory (2027-01-02)
+
+The Supabase Edge Function management endpoint returned deployed source bundles for the following active functions. These observations are source-level comparisons against the repository files at the inspected `main` commit; they are not live transaction tests.
+
+| Deployed function | Live version | Observed difference from current repository source | Risk / release treatment |
+|---|---:|---|---|
+| `velora-agent` | 17 | Live writer persists the generated `output` and task content to `public.agent_runs`; current `main` writer is metadata-only and returns generated output only to the caller. | Private-context minimization is not live. Do not assume the merged privacy fix is deployed. |
+| `velora-ted-procurement-import` | 10 | Live source lacks the current `assertScheduledSourceAllowed` preflight and lease heartbeat/finalization calls found in repository `main`. | Source-rights and run-accounting protections are not live in this deployed function. Keep source-run rows telemetry-only and do not activate or rely on this path as attested. |
+| `velora-worldbank-procurement-import` | 10 | Same observed gap: live source lacks the current source-rights preflight and lease heartbeat/finalization calls present in repository `main`. | Same fail-closed treatment; deployment requires the staged migration chain and review. |
+| `paystack-webhook` | 18 | Live source accepts the modern `Paystack-Signature` header but still contains the direct transaction verification and direct order/fulfilment/revenue write path; repository `main` routes verified processing through `velora_process_paystack_webhook`. | Critical payment trust-boundary drift. Do not deploy/rotate webhook secrets or run live payment tests until the staged database writer, signature overlap, reconciliation, and recovery gates pass. |
+| `velora-referral-revenue-engine` | 2 | Live source allows a receipt entry to be marked `verified` based on a supplied payment reference and HTTPS evidence URL, then inserts directly into the revenue ledger. | Critical false-revenue risk. Production verified-receipt totals must not be trusted until the reviewed repository writer is deployed and historical records are reconciled. |
+| `velora-opportunity-source-verifier` | 14 | Live source does not contain the current repository's pinned HTTPS transport/destination enforcement. | Critical source-fetch boundary drift. Do not represent the live verifier as protected by the current-main transport controls. |
+
+The live inventory also returned active versions for these functions, but no function was deployed or modified in this audit. The exact deployed source SHA-256 values were recorded by the Supabase endpoint; they should be captured in a release manifest before any controlled deployment. A function version number alone is not evidence that it matches the repository commit.
+
+### Required deployment reconciliation
+
+1. Build a per-function release manifest mapping repository commit, source-file digest, deployed version, deployed source digest, configuration/JWT setting, and migration prerequisites.
+2. For each function, review the complete live-to-main diff and confirm required database objects and ACLs exist in the staged PostgreSQL 17 upgrade fixture.
+3. Deploy one function at a time only through the approved release process, with a tested rollback artifact and post-deploy read-only verification.
+4. For Paystack, first reconcile existing paid orders and receipts, then verify the modern signature path with isolated test credentials and no real payment or fulfilment side effects.
+5. For the referral ledger, preserve existing rows and produce a separately reviewed reconciliation report; do not silently reclassify or delete receipts.
+6. For agent history, deploy writer and reader together only after creator-scoped RLS is installed and the historical retention decision is approved.
+7. For TED/World Bank and the opportunity verifier, deploy only after source-rights and transport integration tests pass against the exact staged schema.
+
+These findings are release blockers, not authorization to deploy. No production function was updated, no secret was changed, and no live payment, importer, or outreach operation was invoked.
