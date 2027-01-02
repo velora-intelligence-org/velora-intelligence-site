@@ -371,7 +371,7 @@ export async function fetchPinnedHttpsPostJson(
       "Connection: close",
       "",
       "",
-    ].join("\\r\\n");
+    ].join("\r\n");
     await writeAll(tls, new TextEncoder().encode(requestHead), deadline, signal);
     await writeAll(tls, bodyBytes, deadline, signal);
 
