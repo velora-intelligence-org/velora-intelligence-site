@@ -37,7 +37,7 @@ CREATE POLICY job_applications_owner_insert ON public.job_applications
 CREATE POLICY job_applications_owner_select ON public.job_applications
   FOR SELECT TO authenticated USING (created_by=auth.uid());
 CREATE POLICY job_applications_owner_update ON public.job_applications
-  FOR UPDATE TO authenticated USING (created_by=auth.uid()) WITH CHECK (created_by=auth.uid());
+  FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
 
 GRANT SELECT,INSERT,UPDATE ON public.job_applications TO authenticated;
 GRANT SELECT,UPDATE ON public.job_applications TO service_role;
@@ -67,6 +67,11 @@ BEGIN
   END;
 END
 $client_insert$;
+
+-- Ordinary applicant-owned records with default unverified fields remain insertable.
+INSERT INTO public.job_applications(organization_id,created_by,role_title)
+VALUES ('22222222-2222-4222-8222-222222222222',
+        '33333333-3333-4333-8333-333333333333','Ordinary unverified application');
 
 DO $client_update$
 BEGIN
