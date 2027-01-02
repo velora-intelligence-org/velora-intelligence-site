@@ -2,6 +2,7 @@ import { withSupabase } from "npm:@supabase/server@1";
 import { extractCvText } from "./pdf-extraction.ts";
 import { shouldUseGeminiCvFallback } from "./provider-routing.ts";
 import { generateDraft } from "./provider-client.ts";
+import { saveDraftAndTransitionQueue } from "./draft-persistence.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const OWNER_ID = "b07f388c-71a4-42d4-9656-71167f21a8fc";
@@ -128,17 +129,31 @@ EVIDENCE: ${String(opp.evidence_excerpt || "").slice(0,1200)}`;
         }
         const cv = section(output, "Tailored CV"), cover = section(output, "Cover letter");
         if (!cv || !cover) throw new Error("Required CV or cover letter section missing; nothing saved.");
-        const { data: saved, error: saveErr } = await db.from("job_applications").update({
-          tailored_cv_draft: cv, cover_letter_draft: cover, application_draft: output,
-          status: "Ready for review",
-          next_action: "Review the draft, verify the listing is still open and confirm all eligibility facts; submit through the official route only after approval.",
-          updated_at: new Date().toISOString()
-        }).eq("id", app.id).eq("organization_id", ORG_ID).eq("created_by", OWNER_ID).eq("status", "Queued").select("id");
-        if (saveErr || !saved?.length) throw new Error("Draft save failed or application state changed: " + (saveErr?.message || "no row updated"));
-        const { error: queueErr } = await db.from("application_preparation_jobs").update({
-          status: "ready", locked_at: null, locked_by: null, last_error: null, updated_at: new Date().toISOString()
-        }).eq("id", job.job_id).eq("status", "preparing").eq("locked_by", worker);
-        if (queueErr) throw new Error("Draft saved but queue status update failed: " + queueErr.message);
+        const persistence = await saveDraftAndTransitionQueue({
+          saveDraft: async () => {
+            const { data: saved, error: saveErr } = await db.from("job_applications").update({
+              tailored_cv_draft: cv, cover_letter_draft: cover, application_draft: output,
+              status: "Ready for review",
+              next_action: "Review the draft, verify the listing is still open and confirm all eligibility facts; submit through the official route only after approval.",
+              updated_at: new Date().toISOString()
+            }).eq("id", app.id).eq("organization_id", ORG_ID).eq("created_by", OWNER_ID).eq("status", "Queued").select("id");
+            if (saveErr || !saved?.length) throw new Error("Draft save failed or application state changed: " + (saveErr?.message || "no row updated"));
+          },
+          markQueueReady: async () => {
+            const { data: transitioned, error: queueErr } = await db.from("application_preparation_jobs").update({
+              status: "ready", locked_at: null, locked_by: null, last_error: null, updated_at: new Date().toISOString()
+            }).eq("id", job.job_id).eq("status", "preparing").eq("locked_by", worker).select("id");
+            return { error: queueErr?.message || (!transitioned?.length ? "Queue transition matched no active locked job." : null) };
+          },
+        });
+        if (persistence.status === "draft_saved_queue_reconciliation_required") {
+          return {
+            application_id: appId,
+            status: "draft_saved_queue_reconciliation_required",
+            error: persistence.queueError,
+            note: "Draft is saved as Ready for review; provider generation must not be repeated. Queue reconciliation is required.",
+          };
+        }
         try {
           await db.from("application_provider_capacity_events").insert({
             organization_id: ORG_ID, provider, model: usedModel, event_type: "success",
