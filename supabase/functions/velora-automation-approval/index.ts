@@ -47,28 +47,20 @@ Deno.serve(async (req) => {
   if (orgError || !allowed) return reply({ error: "Workspace owner or administrator permission required." }, 403);
   if (!job.requires_human_approval || job.status !== "waiting_human") return reply({ error: "Task is not waiting for human approval." }, 409);
 
-  const newStatus = body.approve ? "queued" : "cancelled";
-  const timestamp = new Date().toISOString();
   const reason = String(body.reason || "").slice(0, 1000);
-  const { data: updated, error: updateError } = await admin.from("automation_jobs").update({
-    status: newStatus,
-    approved_by: body.approve ? authData.user.id : null,
-    approved_at: body.approve ? timestamp : null,
-    approval_reason: body.approve ? job.approval_reason : (reason || "Rejected by workspace approver"),
-    available_at: body.approve ? timestamp : undefined,
-    updated_at: timestamp,
-  }).eq("id", job.id).eq("status", "waiting_human").select("id,status").maybeSingle();
-  if (updateError || !updated) return reply({ error: updateError?.message || "Task state changed; refresh and try again." }, 409);
-
-  const { error: eventError } = await admin.from("automation_job_events").insert({
-    organization_id: job.organization_id,
-    job_id: job.id,
-    actor_id: authData.user.id,
-    event_type: body.approve ? "approved" : "rejected",
-    message: body.approve ? "Human approval granted; task returned to queue" : "Human approval rejected; task cancelled",
-    details: { reason: reason || null },
+  // One database transaction stamps the owner decision and appends its audit event.
+  // The RPC rechecks the approver's owner/admin role while holding the task row lock.
+  const { data: decision, error: decisionError } = await admin.rpc("velora_decide_automation_job_approval", {
+    p_job_id: job.id,
+    p_approver_id: authData.user.id,
+    p_approve: body.approve,
+    p_reason: reason || null,
   });
-  if (eventError) return reply({ error: "Decision saved, but audit event write failed: " + eventError.message }, 500);
+  if (decisionError || !decision?.ok) {
+    return reply({
+      error: decisionError?.message || "Task state changed; refresh and try again.",
+    }, decisionError?.code === "42501" ? 403 : 409);
+  }
 
-  return reply({ ok: true, status: updated.status, decided_at: timestamp });
+  return reply({ ok: true, status: decision.status, decided_at: decision.decided_at });
 });
