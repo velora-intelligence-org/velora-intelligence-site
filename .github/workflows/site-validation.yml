@@ -294,13 +294,14 @@ jobs:
             -keyout "$tls_dir/test-key.pem" \
             -out "$tls_dir/test-cert.pem" \
             -subj "/CN=source.example" \
-            -addext "basicConstraints=critical,CA:TRUE" \
-            -addext "keyUsage=critical,digitalSignature,keyCertSign,cRLSign" \
+            -addext "basicConstraints=critical,CA:FALSE" \
+            -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+            -addext "extendedKeyUsage=serverAuth" \
             -addext "subjectAltName=DNS:source.example"
           VELORA_TEST_TLS_CERT="$tls_dir/test-cert.pem" \
           VELORA_TEST_TLS_KEY="$tls_dir/test-key.pem" \
             deno test --no-check \
-              --allow-net=127.0.0.1 \
+              --allow-net=127.0.0.1,source.example,other.example \
               --allow-read="$tls_dir" \
               --allow-env=VELORA_TEST_TLS_CERT,VELORA_TEST_TLS_KEY \
               supabase/functions/_shared/global-source-destination-policy_test.ts \

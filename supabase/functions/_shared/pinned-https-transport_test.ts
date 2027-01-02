@@ -275,12 +275,15 @@ Deno.test({
       let accepted: Deno.TlsConn | undefined;
       const server = (async () => {
         accepted = await listener.accept();
-        const requestBuffer = new Uint8Array(4096);
-        await accepted.read(requestBuffer);
-        await accepted.write(
-          encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"),
-        );
-        accepted.close();
+        try {
+          const requestBuffer = new Uint8Array(4096);
+          await accepted.read(requestBuffer);
+          await accepted.write(
+            encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"),
+          );
+        } finally {
+          accepted.close();
+        }
       })();
       try {
         return await fetchPinnedHttps(`https://${hostname}/`, "*/*", {
@@ -291,7 +294,6 @@ Deno.test({
             await Deno.startTls(socket, { ...options, caCerts: [cert] }),
         });
       } finally {
-        accepted?.close();
         await server.catch(() => {});
       }
     }
@@ -411,10 +413,7 @@ Deno.test({
     let tlsCloseCount = 0;
     const slowTls = {
       close: () => tlsCloseCount++,
-      write: async (_bytes: Uint8Array) => {
-        await delay(3_050);
-        return 1;
-      },
+      write: () => new Promise<number>(() => {}),
       read: async () => null,
     } as unknown as Deno.TlsConn;
     const response = fetchPinnedHttps("https://8.8.8.8/", "*/*", {
@@ -434,10 +433,7 @@ Deno.test({
     const slowTls = {
       close: () => tlsCloseCount++,
       write: async (bytes: Uint8Array) => bytes.length,
-      read: async (_buffer: Uint8Array) => {
-        await delay(3_050);
-        return null;
-      },
+      read: () => new Promise<number | null>(() => {}),
     } as unknown as Deno.TlsConn;
     const response = fetchPinnedHttps("https://8.8.8.8/", "*/*", {
       connect: async () => fakeSocket(() => {}),
