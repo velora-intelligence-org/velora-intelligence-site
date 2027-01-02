@@ -213,3 +213,29 @@ For selected `velora-task-worker` (500), `velora-sector-opportunity-source-verif
 4. Do not raise database statement timeouts, activate/deactivate schedules, retry jobs, deploy functions, or apply migrations as an unreviewed response to these logs.
 
 No production function, migration, schedule, secret, or database row was changed during this investigation.
+
+
+### PostgreSQL statement-timeout query signatures
+
+A second read-only aggregation of the same 24-hour log window found **275** PostgreSQL events with SQLSTATE `57014`; **272** included a parsed query signature. Grouping by query ID and database role, with string literals redacted, showed these highest-frequency signatures:
+
+| Timeout events | Database role | Redacted statement shape |
+|---:|---|---|
+| 42 | `authenticator` | PostgREST SELECT on `sector_opportunities` filtering organization, `source_verified`, status, non-null source URL, and excluded URLs; returns listing fields and deadline ordering. |
+| 34 | `authenticator` | PostgREST call to `velora_worker_claim_jobs` with organization, worker, limit, and lease duration. |
+| 32 | `supabase_admin` | Read from `extensions.pg_stat_statements` joined to `pg_database`. |
+| 24 | `authenticator` | PostgREST SELECT on `sector_opportunities` filtered by source name, non-null source record ID, and `evidence_excerpt ILIKE`. |
+| 14 | `authenticator` | PostgREST SELECT on `sector_opportunities` filtered by organization and `source_verified`, including a total-count query. |
+| 14 | `authenticator` | INSERT into `sector_source_runs` via PostgREST. |
+| 13 | `postgres` | `SELECT public.velora_refresh_canadabuys_triage_tasks()`. |
+| 11 | `authenticator` | UPDATE of `sector_source_runs` via PostgREST. |
+
+The log aggregation is by normalized query identity, not by Edge Function execution. Some statements are shared across workers and clients; the counts cannot be assigned to a particular scheduled function without request/session correlation. The `supabase_admin` rows also include diagnostic/observability queries and should not be confused with product workload.
+
+### Performance investigation priorities
+
+1. Inspect EXPLAIN plans and index coverage in a disposable PG17 copy for the `sector_opportunities` filtering/count signatures, with representative row counts and RLS enabled.
+2. Reproduce `velora_worker_claim_jobs` under realistic concurrent claim load; measure lock waits, scan rows, and lease-update contention.
+3. Separate application workload from observability/diagnostic SQL when analyzing the `pg_stat_statements` and database-size probes.
+4. Review `sector_source_runs` insert/update patterns and CanadaBuys triage refresh separately; do not infer that all 57014 events share one cause.
+5. Do not add speculative indexes, raise global timeouts, or rewrite live functions until plans, lock evidence, and rollback-safe staging tests support a specific change.
