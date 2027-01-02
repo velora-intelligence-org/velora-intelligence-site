@@ -626,7 +626,17 @@ Deno.test("pinned Grants.gov POST rejects unapproved URL, query, method-shaped p
     }));
     assertEquals(dnsCalls, 0);
   }
-  for (const body of ["not-json", "[]", "null", "x".repeat(32_769)]) {
+  const invalidBodies = [
+    "not-json",
+    "[]",
+    "null",
+    "x".repeat(32_769),
+    JSON.stringify({ opportunityId: 123 }),
+    JSON.stringify({ opportunityId: 1, unexpected: true }),
+    JSON.stringify({ rows: "10", keyword: "", oppNum: "", eligibilities: "", agencies: "", oppStatuses: "posted|forecasted|closed|archived", aln: "", fundingCategories: "" }),
+    JSON.stringify({ rows: "100", keyword: "", oppNum: "ABC-123", eligibilities: "", agencies: "", oppStatuses: "posted|forecasted|closed|archived", aln: "", fundingCategories: "" }),
+  ];
+  for (const body of invalidBodies) {
     let dnsCalls = 0;
     await assertRejects(() => fetchPinnedHttpsPostJson("https://api.grants.gov/v1/api/search2", body, {
       resolveDns: async () => { dnsCalls++; return ["8.8.8.8"]; },
