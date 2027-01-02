@@ -239,3 +239,21 @@ The log aggregation is by normalized query identity, not by Edge Function execut
 3. Separate application workload from observability/diagnostic SQL when analyzing the `pg_stat_statements` and database-size probes.
 4. Review `sector_source_runs` insert/update patterns and CanadaBuys triage refresh separately; do not infer that all 57014 events share one cause.
 5. Do not add speculative indexes, raise global timeouts, or rewrite live functions until plans, lock evidence, and rollback-safe staging tests support a specific change.
+
+
+### Read-only production table/index context
+
+A read-only catalog/statistics snapshot taken during the investigation reported:
+
+| Table | Estimated rows | Total size | Seq scans | Index scans | Estimated dead tuples | Last auto-analyze |
+|---|---:|---:|---:|---:|---:|---|
+| `sector_opportunities` | 68,097 | 313 MB | 8,280 | 5,969,897 | 12,522 | 2026-12-31 03:31Z |
+| `automation_jobs` | 6,327 | 47 MB | 2,288 | 22,907,017 | 462 | 2027-01-02 05:40Z |
+| `sector_source_runs` | 9,444 | 9.6 MB | 331 | 11,761 | 1,434 | 2027-01-01 20:34Z |
+
+These are PostgreSQL estimates/cumulative statistics, not exact live row counts or proof that a particular query used a sequential scan. The `sector_opportunities` index inventory includes:
+- `sector_opportunities_source_verification_probe_idx` on `(organization_id, source_verified, source_url)` including `id`;
+- `sector_opportunities_unverified_handoff_queue_idx` on `(organization_id, deadline_at, created_at)`, partial to unverified rows with a source URL and eligible workflow statuses;
+- no listed trigram/GIN index on `evidence_excerpt`, despite a recurring query signature using `evidence_excerpt ILIKE`.
+
+This inventory suggests concrete plan-review targets but does not justify adding indexes yet. In particular, the existing partial handoff index may already support the `source_verified=false` branch; the actual bound parameter values and EXPLAIN plans are needed before proposing an index or query rewrite. Validate plans in a disposable PG17 clone with RLS and representative data, and measure write amplification/storage cost as well as read latency.
