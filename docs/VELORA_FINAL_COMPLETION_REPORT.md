@@ -122,6 +122,47 @@ At the prior Vercel inspection, a READY deployment at `b57ae4abf0f287dba918da8f1
 
 **Readiness decision remains NOT PRODUCTION READY.**
 
+## Live continuation — 2 January 2027
+
+This section supersedes earlier “current status” statements in this report where they differ. Repository state was refreshed at 2027-01-02T05:38:24Z: default branch `main` remains `eaeacc23e054e28ca915cf0fbb724aa3ceec7c9f`; 23 pull requests are open. No pull request was merged and no production configuration was changed.
+
+### Vercel ignored-build-step blocker
+
+The exact-head Vercel check contexts for PRs #318, #319, #321 and #322 say “Canceled by Ignored Build Step.” Their GitHub check conclusions may appear successful, but the deployments are **CANCELED**, not READY; no preview smoke test can be claimed. Latest inspected heads and deployment records:
+
+| PR | Head SHA | `velora-intelligence-site` | `velora-intelligence-site-org` |
+|---|---|---|---|
+| #318 | `05c01885da96345d418536665ab2c68c09ae77e7` | Canceled: `GTg5JTZm8JCRW2H2fa3bMtvdiYT4` | Canceled: `CuNa7oEjTdFU1ajPPKHecLvNA1Yk` |
+| #319 | `73adb30cce39f92e09a4dc23a9ee4267dc3ab3a1` | Canceled: `32MpcT8GwpeYKjsvKGCrZXZTNhsS` | Canceled: `9U5Mrdnb1mMqTfTqq9mmbQJ2gpDa` |
+| #321 | `399151158b4c6ad25e2e0985ea439c0adde778f2` | Canceled: `5fc6wNPk2zJGVT5TvG6wMnGtEnKk` | Canceled: `ANENLr87YDuPKybEGjm7h71nPZA5` |
+| #322 | `03961bae73be1458168c4b27ceff87449ebb1c4e` | Canceled: `HNvDhGxbyG5a9oYwx1ey9NibqAb8` | Canceled: `5pXddC2brdjnAC9vG5t4Ad5FwnmX` |
+
+PR #322 adds `tools/vercel-ignore-build-step.sh`, its isolated regression test, and CI integration. The shell regression test passed locally. The script skips only verified documentation-only non-production changes and fails open to build when relevant changes, production, or missing Git metadata are present. It is not yet on `main`; neither Vercel project was reconfigured. **Owner action required:** in both project settings, first verify repository binding and root directory, then set Ignored Build Step to `sh tools/vercel-ignore-build-step.sh` for PR #322, whose head contains the script. After it is merged, update other PR branches before relying on that command there. Require READY deployments associated with the exact commit and passing preview smoke tests. Do not treat cancellation as success or transfer/delete either project.
+
+The last recorded Vercel project inventory in `VELORA_FINALISATION_READINESS_REPORT.md` described `velora-intelligence-site` as attached to the requested `velora-intelligence-site.vercel.app` production domain but linked to `odorhenry002/velora-intelligence-site`, and `velora-intelligence-site-org` as linked to this organization repository with its separate `velora-intelligence-site-org.vercel.app` domain. That is historical inventory, **not freshly verified project configuration**. A new Vercel dashboard/production probe was blocked because DNS resolution for both `vercel.com` and the production host failed in this session. Project ownership, current root directories, settings, exact deployed production SHA, and current application health remain unverified. No production deployment was attempted.
+
+### Pull requests, security fix, and validation
+
+All currently listed focus PRs target `main` except the older stacked work noted below. #318, #319, #321 and #322 remain open and blocked from merge. The `velora-security-reviewers` team is requested on #318 and #319, but neither has a submitted review. PR #318's exact-head Actions runs require maintainer approval (`action_required`); its exact-head Vercel deployments are canceled. PR #322's exact-head Actions runs also require maintainer approval, and both previews are canceled. PR #321 has no review request recorded; its refreshed report commit's corresponding source/schema/staging runs remain `action_required`, and both previews are canceled. These are not passing CI or preview evidence.
+
+The current-main security review identified a medium SSRF risk at `supabase/functions/velora-opportunity-source-verifier/index.ts:95`: the previous outbound fetch did not pin the validated DNS destination. PR #318 contains the pinned HTTPS implementation and now includes a follow-up test commit, `05c01885da96345d418536665ab2c68c09ae77e7`, adding redirect non-follow behavior, real local TLS hostname-match/mismatch checks, original-host TLS binding, and IPv4-mapped IPv6 DNS rejection. Its workflow generates an ephemeral self-signed certificate for those local tests. The requested Deno tests have **not run** in this environment because remote dependency DNS resolution is unavailable; exact-head CI remains `action_required`, so test results are pending. The formal independent team review is still outstanding. Do not describe the finding as fully cleared until exact-head CI and that review complete.
+
+Local validation on the PR #318 worktree passed: Node suite 165/165; site validation checked 516 source/document files and 134 HTML pages; `git diff --check` passed. The Deno transport tests did not run. A separate production health request also failed before reaching the site because the production hostname did not resolve; this is a network/DNS limitation, not evidence that production is healthy or unhealthy.
+
+The refreshed list of open PRs still includes the source-rights/importer/attestation work (#90, #117, #122, #124, #142, #199, #206, #240). Several have stale non-`main` bases: #122 is based on `security/past-completion-attestation-vectors`, #124 on `fix/scheduled-source-rights-preflight`, #142 on `security/run-binding-regression-and-ci`, and #199 on `fix/grantsgov-field-scope-on-atomic-reservations`. Their current heads have not been merged wholesale; each needs clean reconstruction against current `main` and its own required checks/review before integration.
+
+### Current release decision and blockers
+
+**Velora is not production-ready.** The directly evidenced blockers in this continuation are:
+
+1. **Vercel owner:** verify both projects' repository/root configuration and update the ignored-build-step command as described above; then obtain READY previews for the exact PR heads and run smoke tests. Evidence required: deployment records with READY state, matching Git SHA, preview URL, and passing health/smoke checks. Current evidence is canceled previews and DNS failures.
+2. **Repository maintainer:** approve the `action_required` workflows on the latest PR heads under repository policy. Evidence required: completed exact-head CI runs, including the Deno TLS and transport tests on #318.
+3. **`velora-security-reviewers` team:** submit the requested independent reviews on #318 and #319 and resolve any findings. Review requests exist; submitted reviews do not.
+4. **Supabase/project owner:** provide authorized read-only production catalog/migration/function inventory and a production-equivalent staging rehearsal. Migration provenance and deployed-function parity remain unverified; do not replay legacy migrations.
+5. **Product/release owner:** preserve human authorization for legal declarations, contracts, signatures, spending, outbound communications, and production release; successful staging and monitoring/recovery evidence remain required.
+
+No paid service, production secret, database migration, production worker, live payment, email, application submission, or deployment was activated or modified in this continuation.
+
 ## Authoritative live refresh — 1 January 2027
 
 ### Repository state
