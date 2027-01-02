@@ -15,9 +15,9 @@ if [ -z "$previous_sha" ] || [ -z "$commit_sha" ] ||
   exit 1
 fi
 
-# Docs-only commits do not need a static-site preview. All code, configuration,
-# workflow, and site-content changes continue through the normal build.
-if git diff --quiet "$previous_sha" "$commit_sha" -- . ':!docs/**' ':!*.md'; then
+# Only the dedicated docs tree is non-deployable documentation.
+# Markdown elsewhere may be a product or site asset and must trigger a build.
+if git diff --quiet "$previous_sha" "$commit_sha" -- . ':!docs/**'; then
   exit 0
 fi
 
