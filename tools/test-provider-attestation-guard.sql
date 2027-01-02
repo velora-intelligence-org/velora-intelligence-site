@@ -30,23 +30,47 @@ CREATE TABLE public.job_applications(
   adapter_verified_at timestamptz,
   adapter_verification_evidence jsonb NOT NULL DEFAULT '{}'::jsonb
 );
+CREATE TABLE public.velora_submission_cases(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL,
+  created_by uuid NOT NULL,
+  title text NOT NULL,
+  portal_provider text,
+  verified_submission_url text,
+  submission_route_verified boolean NOT NULL DEFAULT false,
+  adapter_verified boolean NOT NULL DEFAULT false,
+  adapter_verified_at timestamptz,
+  adapter_verification_evidence jsonb NOT NULL DEFAULT '{}'::jsonb
+);
 
 ALTER TABLE public.job_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.velora_submission_cases ENABLE ROW LEVEL SECURITY;
 CREATE POLICY job_applications_owner_insert ON public.job_applications
   FOR INSERT TO authenticated WITH CHECK (created_by=auth.uid());
 CREATE POLICY job_applications_owner_select ON public.job_applications
   FOR SELECT TO authenticated USING (created_by=auth.uid());
 CREATE POLICY job_applications_owner_update ON public.job_applications
   FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY submission_cases_owner_insert ON public.velora_submission_cases
+  FOR INSERT TO authenticated WITH CHECK (created_by=auth.uid());
+CREATE POLICY submission_cases_owner_select ON public.velora_submission_cases
+  FOR SELECT TO authenticated USING (created_by=auth.uid());
+CREATE POLICY submission_cases_owner_update ON public.velora_submission_cases
+  FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
 
 GRANT SELECT,INSERT,UPDATE ON public.job_applications TO authenticated;
 GRANT SELECT,UPDATE ON public.job_applications TO service_role;
+GRANT SELECT,INSERT,UPDATE ON public.velora_submission_cases TO authenticated;
+GRANT SELECT,UPDATE ON public.velora_submission_cases TO service_role;
 
 \ir ../supabase/migrations/20270102030000_guard_client_provider_attestation.sql
 
 INSERT INTO public.job_applications(id,organization_id,created_by,role_title)
 VALUES ('11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
         '33333333-3333-4333-8333-333333333333','Owner-created application');
+INSERT INTO public.velora_submission_cases(id,organization_id,created_by,title)
+VALUES ('55555555-5555-4555-8555-555555555555','22222222-2222-4222-8222-222222222222',
+        '33333333-3333-4333-8333-333333333333','Owner-created submission case');
 
 SELECT set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
 SET ROLE authenticated;
