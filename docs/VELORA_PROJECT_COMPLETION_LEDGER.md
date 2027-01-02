@@ -913,3 +913,66 @@ The workflow job endpoint was inspected for the latest #176, #187, #192 and #194
 - The regression matrix is now scoped to the intended role boundaries: no API-role DELETE/TRUNCATE/TRIGGER on orders; no API-role TRUNCATE/TRIGGER on revenue; no API-role INSERT/UPDATE/DELETE/TRUNCATE/TRIGGER on fulfilment evidence; and no direct `service_role` INSERT/UPDATE/DELETE on revenue. The static source contract was also corrected to reject the retired Netlify origin in the Paystack initialization/verification functions, which now allow the Vercel production origin.
 - Latest PR #220 head `3ab6f3b84f9aea1ae393f5ef3a33bb0ed81d91c0` has no exact-head workflow result visible yet. Do not reuse earlier runs as proof for this commit.
 - No production grants, migrations, deployments, orders, receipts, Paystack secrets or emails were changed. **PRODUCTION NOT READY**.
+
+
+### Live production runtime drift recheck — 2 January 2027
+
+Read-only Supabase inspection of project `gecptrxvdjwdtlktmmry` (region `eu-west-1`, PostgreSQL 17.12, project status `ACTIVE_HEALTHY`) reconfirmed several deployment gaps:
+
+- The deployed `velora-referral-revenue-engine` is ACTIVE version 2. Its `record_revenue` action still accepts a caller-supplied positive amount, payment reference and arbitrary HTTPS evidence URL, then directly inserts a `global_revenue_ledger` row as `entry_type='receipt'`, `status='verified'`, and stamps `verified_at` / `verified_by`. The request does authenticate the user and restricts it to the configured owner; that does not make the supplied payment evidence independently verified.
+- The current repository `main` implementation for the same function has already removed manual receipt creation, rejects caller-supplied payment references/evidence for manual revenue entries, and routes ordinary forecast/agreement/invoice entries through the narrow owner-authenticated `velora_record_manual_revenue` RPC. The current source also reads verified receipts through the restricted receipt-list RPC. The live Edge Function has not been deployed from that source.
+- The deployed `paystack-webhook` is ACTIVE version 18 and directly queries/verifies Paystack and writes order/fulfilment/revenue records using the shared service-role client. The current repository `main` implementation instead forwards the exact signed request body and Paystack signature to `velora_process_paystack_webhook`; its database migration establishes a dedicated NOLOGIN verifier role, signing-secret registry, signed-payload validation, replay/idempotency controls and protected receipt/order transitions. The production function and schema must be migrated as a coordinated, tested release; deploying the new webhook alone or applying migrations blindly could break payment processing.
+- The deployed `velora-opportunity-source-verifier` is ACTIVE version 14 and still uses a direct `fetch(url)` with manual redirect handling plus an application-level hostname/IP filter. The current repository `main` has the pinned HTTPS transport and destination policy merged via PR #324. This current source is not yet reflected in the live function.
+- The project inventory lists many active Edge Functions, including separate legacy/duplicate agent function slugs. A fresh migration inventory call and direct SQL read both timed out at the Supabase database connection layer during this check; therefore this update does not assert the exact live migration count or current table row counts.
+- Supabase project health issues currently report **Leaked Password Protection Disabled**. Security and performance advisor checks were unavailable, so they provide no clean verdict. No auth setting was changed.
+- Project status is `ACTIVE_HEALTHY`, but that only establishes platform availability, not application release readiness.
+
+### Required controlled release sequence
+
+1. Recover reliable read-only database connectivity and export exact production migration history, relevant schema/function definitions, grants, triggers and RLS state.
+2. Reconcile the production baseline against the repository migration chain; explicitly resolve any historical rows that would cause the signed-webhook migration's fail-closed guard to abort. Do not delete or silently grandfather payment receipts.
+3. Verify Paystack's configured live webhook signing-secret format/key ID and register it through the owner-only Vault RPC only after the database migration is independently reviewed and the provider configuration is confirmed. Never put the secret in source control, logs or chat.
+4. Deploy the current `paystack-webhook`, referral revenue engine, and pinned source-verification functions as a coordinated, versioned release after their database prerequisites exist. Keep the existing payment route monitored and have a tested rollback/forward-recovery plan.
+5. Validate with controlled provider test events and read-only ledger/order reconciliation. Do not create test revenue in the live ledger or trigger customer fulfilment.
+6. Keep automated applications, external email, scheduler activation and other outbound actions disabled until their own provider and authorization gates are independently verified.
+
+No production migration, grant change, Edge Function deployment, secret registration, Auth configuration change, email, payment, application submission, fulfilment, or outreach was performed during this audit. **Release remains NOT PRODUCTION READY.**
+
+### Paystack release sequencing and recovery controls — 2 January 2027
+
+The repository's database-verifier design matches Paystack's current documented modern webhook format: `Paystack-Signature`, a timestamp, one or more `v1=key_id:signature` values, HMAC-SHA512 over timestamp + dot + exact raw body, a 300-second timestamp window, and constant-time comparison. Paystack documents separate test/live signing secrets and continues sending the deprecated `X-Paystack-Signature` while a secret key remains configured. The new repository handler intentionally accepts only the modern header; therefore do not remove or rotate away the existing Paystack secret key until real LIVE deliveries have been observed carrying `Paystack-Signature` and the new handler has verified them. See the [Paystack webhook documentation](https://paystack.com/docs/payments/webhooks/).
+
+**Pre-migration gates (all required):**
+- Export the complete production migration history and capture the live definitions/privileges for every object touched by `20270101030000_paystack_database_verified_webhook.sql`. The database connection currently times out, so this gate is NOT MET.
+- Confirm a recoverable backup/PITR restore point and rehearse recovery against a non-production copy. Do not treat a Git migration rollback as a database rollback.
+- Reconcile every existing `store_orders.status='paid'` row and every `global_revenue_ledger` verified receipt against Paystack's authoritative transaction record. The migration deliberately aborts if either set is non-empty; do not delete, relabel, or silently grandfather rows to force it through.
+- Confirm the live signing-secret feature is enabled in Paystack, record only the non-secret `whk_` key ID, and verify the exact live webhook URL. Never paste the `whsec_` value into chat, Git, CI logs or issue comments.
+- Have an agreed maintenance window and named operator for monitoring webhook deliveries, payment/order reconciliation and provider retry events.
+
+**Deployment sequence (must be rehearsed end-to-end before production):**
+1. Freeze new checkout/order creation for the maintenance window; inventory in-flight payments and pending webhook deliveries.
+2. Apply the migration once, only after its fail-closed guard is proven against the reconciled production snapshot. If it aborts, stop and investigate; do not weaken the guard.
+3. Register the LIVE signing secret directly through the owner-authenticated `velora_register_paystack_webhook_secret` RPC. The secret is stored in Vault; the RPC returns metadata only. Confirm the registered key ID matches the provider's live header.
+4. Deploy the current `paystack-webhook` immediately after the migration, then the corrected referral revenue and pinned-HTTPS source verifier functions. Keep outbound application/email/scheduler actions disabled.
+5. Deliver a controlled, non-customer-impacting provider test event in a separate test-mode environment whose database and secret registry are isolated from production. Verify valid, invalid, stale, duplicate, rotation-overlap and mismatched-order cases; reconcile the resulting order/receipt state read-only.
+6. Re-enable checkout only after the live webhook is returning successful acknowledgements and the provider dashboard plus database reconciliation agree. Confirm no fulfilment occurs without a matching signed, live-mode receipt.
+
+**Rollback / forward-recovery rule:**
+- Before the migration commits: abort the release and leave the current production handler/schema untouched; restore only a pre-release candidate deployment if one was introduced and proven not to be serving the configured live webhook URL.
+- After the migration commits: do NOT roll back the SQL migration, remove the verifier role, restore shared `service_role` Vault access, regrant direct revenue/fulfilment writes, or redeploy the legacy webhook. Those actions would reopen the exact trust-boundary defect this migration closes.
+- If the new webhook deployment or secret registration fails after commit, keep checkout paused, preserve the database guards, correct forward with a tested function/secret-registration patch, and use Paystack's documented retry/resend process plus authoritative transaction reconciliation. Paystack documents live retries over a 72-hour window when it does not receive HTTP 200; monitor this queue and do not manually write a paid status or receipt.
+- A recovery drill is only passed when a failed delivery is retried with a fresh signature, duplicate delivery is idempotent, an already-paid order cannot be paid twice, and the legacy service-role path remains denied. The existing PG17 trust-boundary suite covers the core permission/signature/idempotency cases; a production rollback drill has NOT been run.
+
+### Auth and advisor verification limitation — 2 January 2027
+
+The latest project health check completed, but Supabase's security and performance advisor data sources were unavailable and direct database metadata queries timed out. The current connector exposes no read-only Auth configuration inspection action, so the previously observed **Leaked Password Protection Disabled** setting cannot be rechecked or changed in this pass. Treat that setting as unresolved: an owner must inspect Supabase Dashboard → Authentication → Security and enable leaked-password protection after confirming the supported Auth configuration, then recheck the security advisor. No Auth setting was changed.
+
+### Free-plan recovery and authentication control constraints — 2 January 2027
+
+A fresh project metadata check confirms the Supabase organisation is on the **Free** tier. Supabase's published plan matrix states that leaked-password protection is not included on Free, Point-in-Time Recovery is not included, and daily backups are a Pro feature. The security issue endpoint still reports `auth_leaked_password_protection` as a warning; the broader security/performance advisor checks remain unavailable. This is a known plan limitation, not a configuration change that can be solved by repeatedly retrying the Auth settings endpoint.
+
+Consequences for release:
+- Do not mark leaked-password protection as enabled or Auth security as fully verified. The feature requires a plan that includes it; no upgrade is authorised.
+- Do not assume a provider-managed backup or PITR restore point exists. Before any production schema migration, establish and test an independent recoverable backup/export strategy that covers the database and the associated Vault/secret configuration. If that cannot be demonstrated, the migration remains blocked.
+- Supabase's 1 January 2027 security advisory recommends reviewing account MFA, organisation membership/privileges, project passkeys, CAPTCHA, user MFA, Auth rate limits, email confirmation, RLS and network restrictions. These controls are not all exposed through the current read-only connector, so record them as **not verified**, not as passed.
+- No paid plan change, Auth configuration change, credential rotation, or production setting change was made.
