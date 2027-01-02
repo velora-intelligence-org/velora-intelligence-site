@@ -1,0 +1,55 @@
+name: Source-run recorder authentication boundary
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261224232900_add_secure_sector_source_run_recorder.sql"
+      - "supabase/migrations/20261229100000_revoke_authenticated_source_run_recorder.sql"
+      - "supabase/tests/source_run_recorder_auth_boundary_test.sql"
+      - ".github/workflows/source-run-recorder-auth-boundary.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261224232900_add_secure_sector_source_run_recorder.sql"
+      - "supabase/migrations/20261229100000_revoke_authenticated_source_run_recorder.sql"
+      - "supabase/tests/source_run_recorder_auth_boundary_test.sql"
+      - ".github/workflows/source-run-recorder-auth-boundary.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-17-auth-boundary:
+    name: PostgreSQL 17 source-run recorder boundary
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: velora_source_run_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d velora_source_run_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply historical recorder and forward revocation test
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: velora_source_run_test
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/source_run_recorder_auth_boundary_test.sql
