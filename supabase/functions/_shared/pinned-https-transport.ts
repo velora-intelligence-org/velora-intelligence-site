@@ -297,3 +297,100 @@ export async function fetchPinnedHttps(url: string, accept: string, dependencies
     if (!tls) try { socket?.close(); } catch { /* best effort */ }
   }
 }
+
+
+const GRANTSGOV_POST_PATHS = new Set([
+  "/v1/api/fetchOpportunity",
+  "/v1/api/search2",
+]);
+
+/**
+ * Grants.gov's read-only JSON POST transport. This intentionally accepts only
+ * the two documented, fixed API paths on the official production/staging
+ * hosts; it is not a general-purpose POST client. DNS answers are validated
+ * and the TCP connection is pinned while TLS identity remains the URL host.
+ * Redirects are returned to the caller and are never followed.
+ */
+export async function fetchPinnedHttpsPostJson(
+  url: string,
+  jsonBody: string,
+  dependencies: PinnedHttpsDependencies = {},
+  signal?: AbortSignal,
+): Promise<Response> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
+      (parsed.port !== "" && parsed.port !== "443") || parsed.search || parsed.hash ||
+      !new Set(["api.grants.gov", "api.staging.grants.gov"]).has(parsed.hostname) ||
+      !GRANTSGOV_POST_PATHS.has(parsed.pathname)) {
+    throw new Error("Grants.gov POST destination is not an approved fixed HTTPS endpoint.");
+  }
+  if (typeof jsonBody !== "string" || new TextEncoder().encode(jsonBody).byteLength > 32_768) {
+    throw new Error("Grants.gov JSON request body is missing or exceeds 32 KiB.");
+  }
+  let parsedBody: unknown;
+  try { parsedBody = JSON.parse(jsonBody); } catch {
+    throw new Error("Grants.gov request body must be valid JSON.");
+  }
+  if (parsedBody === null || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+    throw new Error("Grants.gov request body must be a JSON object.");
+  }
+  const bodyBytes = new TextEncoder().encode(jsonBody);
+  const originalHost = parsed.hostname;
+  const deadline = performance.now() + TOTAL_TIMEOUT_MS;
+  const resolveDns = dependencies.resolveDns ?? ((host, type) => Deno.resolveDns(host, type));
+  const connect = dependencies.connect ?? (async (ip, port) =>
+    await Deno.connect({ hostname: ip, port, transport: "tcp" }) as Deno.TcpConn);
+  const startTls = dependencies.startTls ?? ((conn, options) => Deno.startTls(conn, options));
+  const pinnedIp = await resolveAndPin(originalHost, deadline, resolveDns, signal);
+  let socket: Deno.TcpConn | undefined;
+  let tls: Deno.TlsConn | undefined;
+  try {
+    if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
+    const connectPromise = connect(pinnedIp, 443);
+    try {
+      socket = await within(connectPromise, Math.min(CONNECT_TIMEOUT_MS, remaining(deadline, "connect")), "connect", signal) as Deno.TcpConn;
+    } catch (error) {
+      void connectPromise.then((lateSocket) => lateSocket.close()).catch(() => {});
+      throw error;
+    }
+    const tlsPromise = startTls(socket, { hostname: hostForSocket(originalHost), alpnProtocols: ["http/1.1"] });
+    try {
+      tls = await within(tlsPromise, Math.min(TLS_TIMEOUT_MS, remaining(deadline, "TLS")), "TLS handshake", signal);
+    } catch (error) {
+      void tlsPromise.then((lateTls) => lateTls.close()).catch(() => {});
+      throw error;
+    }
+    const requestHead = [
+      `POST ${parsed.pathname} HTTP/1.1`,
+      `Host: ${parsed.host}`,
+      "User-Agent: VeloraReadOnlyGrantsVerifier/1.0",
+      "Accept: application/json",
+      "Content-Type: application/json",
+      "Accept-Encoding: identity",
+      `Content-Length: ${bodyBytes.byteLength}`,
+      "Connection: close",
+      "",
+      "",
+    ].join("\\r\\n");
+    await writeAll(tls, new TextEncoder().encode(requestHead), deadline, signal);
+    await writeAll(tls, bodyBytes, deadline, signal);
+
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const buffer = new Uint8Array(16_384);
+    while (true) {
+      const count = await within(tls.read(buffer), remaining(deadline, "response read"), "response read", signal);
+      if (count === null) break;
+      if (count === 0) continue;
+      total += count;
+      if (total > MAX_RESPONSE_BYTES + MAX_HEADER_BYTES + 4) {
+        throw new Error("HTTP response exceeds the configured byte limit.");
+      }
+      chunks.push(buffer.slice(0, count));
+    }
+    return parseHttpResponse(concat(chunks, total));
+  } finally {
+    try { tls?.close(); } catch { /* best effort */ }
+    if (!tls) try { socket?.close(); } catch { /* best effort */ }
+  }
+}
