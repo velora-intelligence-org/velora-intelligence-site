@@ -17,7 +17,7 @@ test("only the dedicated provider attestor may set or rewrite adapter verificati
   assert.match(migration, /current_user='velora_provider_attestor'/);
   assert.match(migration, /Only the dedicated provider-attestor principal may create adapter verification evidence/);
   assert.match(migration, /Only the dedicated provider-attestor principal may set or change adapter verification evidence/);
-  assert.match(migration, /to_jsonb\(NEW\) - v_adapter_columns/);
+  assert.match(migration, /v_new - v_adapter_columns/);
   assert.match(migration, /The provider attestor cannot change applicant content, ownership, workspace, route or other application fields/);
 });
 
