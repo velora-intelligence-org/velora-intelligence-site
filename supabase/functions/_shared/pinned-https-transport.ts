@@ -334,6 +334,29 @@ export async function fetchPinnedHttpsPostJson(
   if (parsedBody === null || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
     throw new Error("Grants.gov request body must be a JSON object.");
   }
+  const body = parsedBody as Record<string, unknown>;
+  const keys = Object.keys(body).sort();
+  if (parsed.pathname === "/v1/api/fetchOpportunity") {
+    if (keys.length !== 1 || keys[0] !== "opportunityId" ||
+        typeof body.opportunityId !== "number" ||
+        !Number.isSafeInteger(body.opportunityId) || body.opportunityId <= 0) {
+      throw new Error("fetchOpportunity body does not match the fixed read-only request schema.");
+    }
+  } else {
+    const expectedKeys = [
+      "agencies", "aln", "eligibilities", "fundingCategories",
+      "keyword", "oppNum", "oppStatuses", "rows",
+    ];
+    if (keys.length !== expectedKeys.length ||
+        keys.some((key, index) => key !== expectedKeys[index]) ||
+        body.rows !== "10" || body.keyword !== "" || body.eligibilities !== "" ||
+        body.agencies !== "" || body.aln !== "" || body.fundingCategories !== "" ||
+        body.oppStatuses !== "posted|forecasted|closed|archived" ||
+        typeof body.oppNum !== "string" || body.oppNum.length < 1 ||
+        body.oppNum.length > 128 || !/^[A-Za-z0-9._/-]+$/.test(body.oppNum)) {
+      throw new Error("Search2 body does not match the fixed read-only request schema.");
+    }
+  }
   const bodyBytes = new TextEncoder().encode(jsonBody);
   const originalHost = parsed.hostname;
   const deadline = performance.now() + TOTAL_TIMEOUT_MS;
