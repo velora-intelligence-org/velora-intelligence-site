@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { fetchPinnedHttps } from "../_shared/pinned-https-transport.ts";
 import { parseCanadaBuysCsv, parseCanadaBuysDeadline, reconcileExistingRecords, isCanadaBuysClaimDue, evaluateCanadaBuysSourceRights, CANADABUYS_REQUIRED_ACTIONS } from "./csv-utils.ts";
 
 const ORG_ID="fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
@@ -6,7 +7,9 @@ const SOURCE_NAME="CanadaBuys — Open Tender Notices CSV";
 const REGISTRY_NAME="CanadaBuys federal tender opportunities";
 const CSV_URL="https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv";
 const LICENCE="Contains information licensed under the Open Government Licence – Canada.";
-const MAX_BYTES=10_000_000;
+// The shared pinned transport enforces a 1 MB aggregate HTTP response cap.
+// Larger CSV snapshots fail closed until a separately reviewed larger-cap transport exists.
+const MAX_BYTES=1_000_000;
 const BATCH_SIZE=100;
 const json=(body:unknown,status=200)=>Response.json(body,{status});
 
@@ -104,30 +107,20 @@ async function revalidateClaimRights(db:any,claim:any) {
 }
 
 async function fetchDataset() {
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),20_000);
-  try {
-    const response=await fetch(CSV_URL,{redirect:"manual",signal:controller.signal,headers:{
-      "User-Agent":"Velora-CanadaBuys-Connector/1.0","Accept":"text/csv"
-    }});
-    if(response.status>=300&&response.status<400){
-      await response.body?.cancel().catch(()=>{});
-      throw new Error("CanadaBuys redirect blocked; no records were verified.");
-    }
-    if(!response.ok)throw new Error("CanadaBuys returned HTTP "+response.status);
-    const contentType=response.headers.get("content-type")||"unknown";
-    const reader=response.body?.getReader();
-    if(!reader)throw new Error("CanadaBuys response body was empty.");
-    const chunks:Uint8Array[]=[];let total=0;
-    while(true){
-      const part=await reader.read();if(part.done)break;
-      chunks.push(part.value);total+=part.value.length;
-      if(total>MAX_BYTES){await reader.cancel().catch(()=>{});throw new Error("CanadaBuys CSV exceeded the 10 MB safety cap.");}
-    }
-    const bytes=new Uint8Array(total);let offset=0;
-    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
-    return {status:response.status,contentType,bytes:total,text:new TextDecoder("utf-8").decode(bytes).replace(/^\uFEFF/,"")};
-  } finally {clearTimeout(timer);}
+  // Fixed official publisher URL; DNS answers are validated and the TCP socket
+  // is pinned to a validated numeric address while TLS verifies the original host.
+  // Redirects are returned, never followed. The shared transport enforces the
+  // 1 MB aggregate response cap, 10-second total deadline and cancellation.
+  const response=await fetchPinnedHttps(CSV_URL,"text/csv");
+  if(response.status>=300&&response.status<400)
+    throw new Error("CanadaBuys redirect blocked; no records were verified.");
+  if(!response.ok)throw new Error("CanadaBuys returned HTTP "+response.status);
+  const contentType=response.headers.get("content-type")||"unknown";
+  const text=await response.text();
+  const bytes=new TextEncoder().encode(text).byteLength;
+  if(bytes>MAX_BYTES)throw new Error("CanadaBuys CSV exceeded the pinned transport response cap.");
+  if(!text)throw new Error("CanadaBuys response body was empty.");
+  return {status:response.status,contentType,bytes,text:text.replace(/^\\uFEFF/,"")};
 }
 
 export default {fetch:withSupabase({auth:"secret:velora_scheduler"},async(req,ctx)=>{
