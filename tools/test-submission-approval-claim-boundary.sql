@@ -9,6 +9,7 @@ END
 $roles$;
 
 CREATE SCHEMA auth;
+CREATE SCHEMA private;
 CREATE TABLE auth.users(id uuid PRIMARY KEY);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
@@ -132,6 +133,72 @@ INSERT INTO public.automation_jobs(
 
 \ir ../supabase/migrations/20270102010000_enforce_submission_claim_approval.sql
 
+-- Mirror the production authenticated INSERT grant and verify that the trigger
+-- prevents clients from manufacturing approval stamps or execution task families.
+GRANT INSERT ON public.automation_jobs TO authenticated;
+\ir ../supabase/migrations/20270102020000_guard_automation_job_approval_inserts.sql
+
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+SET ROLE authenticated;
+DO $client_insert_guards$
+BEGIN
+  BEGIN
+    INSERT INTO public.automation_jobs(
+      organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+      requires_human_approval,approved_by,approved_at,idempotency_key,task_family
+    ) VALUES (
+      '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+      'submission_execution','Forged approved task','not trusted','[]'::jsonb,
+      '{"submission_allowed":true}'::jsonb,'queued',65,true,
+      '11111111-1111-4111-8111-111111111111',now(),'forged-approved-submission','submission_execution'
+    );
+    RAISE EXCEPTION 'Authenticated client inserted a pre-approved submission task';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.automation_jobs(
+      organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+      requires_human_approval,idempotency_key,task_family
+    ) VALUES (
+      '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+      'application_draft','Forged browser task','not trusted','[]'::jsonb,
+      '{"submission_allowed":true}'::jsonb,'queued',65,false,
+      'forged-browser-task','application_submission'
+    );
+    RAISE EXCEPTION 'Authenticated client directly created an application execution task';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.automation_jobs(
+      organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+      requires_human_approval,approved_by,approved_at,idempotency_key,task_family
+    ) VALUES (
+      '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+      'internal_task','Forged approval stamp','not trusted','[]'::jsonb,
+      '{}'::jsonb,'queued',50,false,
+      '11111111-1111-4111-8111-111111111111',now(),'forged-normal-approval','internal_task'
+    );
+    RAISE EXCEPTION 'Authenticated client inserted approval stamps on a normal task';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  INSERT INTO public.automation_jobs(
+    organization_id,created_by,job_type,title,instructions,input_refs,output,status,priority,
+    requires_human_approval,idempotency_key,task_family
+  ) VALUES (
+    '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+    'internal_task','Permitted internal task','ordinary task','[]'::jsonb,
+    '{}'::jsonb,'queued',50,false,'ordinary-internal-task','internal_task'
+  );
+END
+$client_insert_guards$;
+RESET ROLE;
+
 DO $migration$
 BEGIN
   IF (SELECT status FROM public.automation_jobs WHERE id='66666666-6666-4666-8666-666666666666') <> 'waiting_human' THEN
@@ -162,7 +229,7 @@ DO $member$
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM public.velora_claim_submission_tasks('member-worker-0001',1);
-  IF v_count <> 0 THEN RAISE EXCEPTION 'Workspace member claimed another creator's submission'; END IF;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Workspace member claimed another creator submission'; END IF;
 END
 $member$;
 RESET ROLE;
@@ -259,11 +326,17 @@ $approved$;
 
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
 SET ROLE authenticated;
-DO $after_approval$
+DO $after_approval_claim$
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM public.velora_claim_submission_tasks('owner-worker-0001',1);
   IF v_count <> 1 THEN RAISE EXCEPTION 'Owner-approved submission task was not claimable'; END IF;
+END
+$after_approval_claim$;
+RESET ROLE;
+
+DO $after_approval_state$
+BEGIN
   IF (SELECT status FROM public.automation_jobs WHERE id='66666666-6666-4666-8666-666666666666') <> 'running' THEN
     RAISE EXCEPTION 'Approved task did not acquire a running lease';
   END IF;
@@ -274,8 +347,7 @@ BEGIN
     RAISE EXCEPTION 'Uncertain task was incorrectly claimed or rewritten';
   END IF;
 END
-$after_approval$;
-RESET ROLE;
+$after_approval_state$;
 
 -- The second, not-yet-linked case becomes a waiting_human task, never a claim.
 DO $new_task$
@@ -292,9 +364,13 @@ END
 $new_task$;
 
 -- Rejection is also atomic and leaves the task non-claimable.
+SELECT id AS rejected_job_id
+FROM public.automation_jobs
+WHERE idempotency_key='submission-execution:55555555-5555-4555-8555-555555555555'
+\gset
 SET ROLE service_role;
 SELECT public.velora_decide_automation_job_approval(
-  (SELECT id FROM public.automation_jobs WHERE idempotency_key='submission-execution:55555555-5555-4555-8555-555555555555'),
+  :'rejected_job_id'::uuid,
   '11111111-1111-4111-8111-111111111111',
   false,
   'Rejected in isolated test'

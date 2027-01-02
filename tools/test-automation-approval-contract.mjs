@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const approval = readFileSync("supabase/functions/velora-automation-approval/index.ts", "utf8");
 const migration = readFileSync("supabase/migrations/20270102010000_enforce_submission_claim_approval.sql", "utf8");
+const insertGuard = readFileSync("supabase/migrations/20270102020000_guard_automation_job_approval_inserts.sql", "utf8");
 
 test("approval endpoint delegates state and audit writes to one atomic service-role RPC", () => {
   assert.match(approval, /admin\.rpc\(["']velora_decide_automation_job_approval["']/);
@@ -38,4 +39,15 @@ test("uncertain and receipt states are excluded from automatic submission-task c
   for (const state of ["submitting", "submission_unknown", "receipt_candidate", "receipt_detected", "submitted"]) {
     assert.ok(migration.includes("'" + state + "'"), "missing protected state: " + state);
   }
+});
+
+test("API clients cannot forge approval stamps or directly insert execution task families", () => {
+  assert.match(insertGuard, /current_user IN \('anon', 'authenticated', 'service_role'\)/);
+  assert.match(insertGuard, /NEW\.approved_by IS NOT NULL OR NEW\.approved_at IS NOT NULL/);
+  assert.match(insertGuard, /coalesce\(NEW\.task_family, ''\) IN \('application_submission', 'submission_execution'\)/);
+  assert.match(insertGuard, /BEFORE INSERT OR UPDATE ON public\.automation_jobs/);
+  const pgFixture = readFileSync("tools/test-submission-approval-claim-boundary.sql", "utf8");
+  assert.match(pgFixture, /Authenticated client inserted a pre-approved submission task/);
+  assert.match(pgFixture, /Authenticated client directly created an application execution task/);
+  assert.match(pgFixture, /Permitted internal task/);
 });
