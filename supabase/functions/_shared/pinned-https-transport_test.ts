@@ -594,9 +594,19 @@ Deno.test("pinned Grants.gov POST sends bounded JSON only to fixed official endp
       return bytes.length;
     },
   } as unknown as Deno.TlsConn;
+  const requestBody = JSON.stringify({
+    rows: "10",
+    keyword: "",
+    oppNum: "ABC-123",
+    eligibilities: "",
+    agencies: "",
+    oppStatuses: "posted|forecasted|closed|archived",
+    aln: "",
+    fundingCategories: "",
+  });
   const response = await fetchPinnedHttpsPostJson(
     "https://api.grants.gov/v1/api/search2",
-    JSON.stringify({ oppNum: "ABC-123" }),
+    requestBody,
     {
       resolveDns: async (_host, type) => type === "A" ? ["8.8.8.8"] : [],
       connect: async () => fakeSocket(() => {}),
@@ -604,10 +614,10 @@ Deno.test("pinned Grants.gov POST sends bounded JSON only to fixed official endp
     },
   );
   assertEquals(response.status, 200);
-  assertEquals(request.startsWith("POST /v1/api/search2 HTTP/1.1\r\n"), true);
-  assertEquals(request.includes("Content-Type: application/json\r\n"), true);
-  assertEquals(request.includes("Content-Length: 20\r\n"), true);
-  assertEquals(request.endsWith('{"oppNum":"ABC-123"}'), true);
+  assertEquals(request.startsWith("POST /v1/api/search2 HTTP/1.1\\r\\n"), true);
+  assertEquals(request.includes("Content-Type: application/json\\r\\n"), true);
+  assertEquals(request.includes(`Content-Length: ${new TextEncoder().encode(requestBody).byteLength}\\r\\n`), true);
+  assertEquals(request.endsWith(requestBody), true);
 });
 
 Deno.test("pinned Grants.gov POST rejects unapproved URL, query, method-shaped path and invalid bodies before DNS", async () => {
