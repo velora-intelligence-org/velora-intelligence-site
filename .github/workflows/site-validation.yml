@@ -281,7 +281,7 @@ jobs:
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version: v2.1.4
       - name: Check validator syntax
         run: node --check tools/validate-site.mjs
       - name: Verify Deno Ed25519 WebCrypto runtime against RFC 8032 vectors
@@ -506,7 +506,7 @@ jobs:
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version: v2.1.4
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
