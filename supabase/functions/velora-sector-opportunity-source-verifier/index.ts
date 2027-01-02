@@ -99,7 +99,7 @@ function pageText(raw: string, contentType: string): string {
   return raw.replace(/\s+/g, " ").trim();
 }
 
-export async function inspect(row: any): Promise<Record<string, unknown>> {
+export async function inspect(row: any, fetcher: typeof fetch = fetch): Promise<Record<string, unknown>> {
   const checkedAt = new Date().toISOString();
   const url = (() => {
     try { return new URL(String(row.source_url || "")); } catch { return null; }
@@ -172,7 +172,7 @@ export async function inspect(row: any): Promise<Record<string, unknown>> {
       };
     }
     try {
-      const response = await fetch(url.toString(), {
+      const response = await fetcher(url.toString(), {
         method: "GET",
         redirect: "manual",
         headers: {
