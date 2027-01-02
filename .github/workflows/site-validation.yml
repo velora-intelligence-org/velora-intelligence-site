@@ -306,7 +306,7 @@ jobs:
       - name: Type-check Paystack signed webhook handlers
         run: deno check --no-lock supabase/functions/paystack-webhook/index.ts supabase/functions/paystack-verify/index.ts
       - name: Type-check production Edge Function sources
-        run: deno check --no-lock supabase/functions/velora-grantsgov-readonly-status-verifier/index.ts supabase/functions/velora-grantsgov-current-status-worker/index.ts supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-canadabuys-csv-connector/index.ts supabase/functions/velora-referral-revenue-engine/index.ts
+        run: deno check --no-lock supabase/functions/velora-grantsgov-readonly-status-verifier/index.ts supabase/functions/velora-grantsgov-current-status-worker/index.ts supabase/functions/velora-scheduled-application-preparer/index.ts supabase/functions/velora-scheduled-application-preparer/provider-client.ts supabase/functions/velora-email-auto-sender/index.ts supabase/functions/velora-email-reply-monitor/index.ts supabase/functions/velora-email-reconciliation-review/index.ts supabase/functions/velora-action-dispatcher/index.ts supabase/functions/velora-canadabuys-official-reconcile/index.ts supabase/functions/velora-canadabuys-csv-connector/index.ts supabase/functions/velora-referral-revenue-engine/index.ts
       - name: Type-check sector opportunity current-status verifier
         run: deno check --no-lock supabase/functions/velora-sector-opportunity-source-verifier/index.ts supabase/functions/_shared/sector-current-status-evidence.ts
       - name: Type-check exact-origin CORS Edge Functions
@@ -411,6 +411,8 @@ jobs:
         run: node --test tools/test-email-pause-guard.mjs
       - name: Test Groq queue worker contracts
         run: node --test tools/test-groq-queue-worker.mjs
+      - name: Test bounded provider transport and fallback boundaries
+        run: deno test --no-check supabase/functions/velora-scheduled-application-preparer/provider-client.test.ts
       - name: Test real PDF extraction fixtures
         run: deno test --no-check --allow-net=www.w3.org supabase/functions/velora-scheduled-application-preparer/pdf-extraction.test.ts
       - name: Test CanadaBuys CSV reconciliation matching and closing-date rules
