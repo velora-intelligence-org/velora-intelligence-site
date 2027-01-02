@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import {
   fetchPinnedHttps,
+  fetchPinnedHttpsPostJson,
   parseHttpResponse,
 } from "./pinned-https-transport.ts";
 
@@ -574,4 +575,73 @@ Deno.test("rejects control bytes in HTTP response header and chunk trailer value
     Error,
     "trailers",
   );
+});
+
+
+Deno.test("pinned Grants.gov POST sends bounded JSON only to fixed official endpoints", async () => {
+  let request = "";
+  let reads = 0;
+  const tls = {
+    close: () => {},
+    write: async (bytes: Uint8Array) => {
+      request += new TextDecoder().decode(bytes);
+      return bytes.length;
+    },
+    read: async (buffer: Uint8Array) => {
+      if (reads++) return null;
+      const bytes = encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Type: application/json\r\n\r\n{}");
+      buffer.set(bytes);
+      return bytes.length;
+    },
+  } as unknown as Deno.TlsConn;
+  const response = await fetchPinnedHttpsPostJson(
+    "https://api.grants.gov/v1/api/search2",
+    JSON.stringify({ oppNum: "ABC-123" }),
+    {
+      resolveDns: async (_host, type) => type === "A" ? ["8.8.8.8"] : [],
+      connect: async () => fakeSocket(() => {}),
+      startTls: async () => tls,
+    },
+  );
+  assertEquals(response.status, 200);
+  assertEquals(request.startsWith("POST /v1/api/search2 HTTP/1.1\r\n"), true);
+  assertEquals(request.includes("Content-Type: application/json\r\n"), true);
+  assertEquals(request.includes("Content-Length: 20\r\n"), true);
+  assertEquals(request.endsWith('{"oppNum":"ABC-123"}'), true);
+});
+
+Deno.test("pinned Grants.gov POST rejects unapproved URL, query, method-shaped path and invalid bodies before DNS", async () => {
+  const urls = [
+    "https://attacker.example/v1/api/search2",
+    "https://api.grants.gov/v1/api/search2?next=https://127.0.0.1",
+    "https://api.grants.gov/v1/api/other",
+    "http://api.grants.gov/v1/api/search2",
+    "https://api.grants.gov:444/v1/api/search2",
+  ];
+  for (const url of urls) {
+    let dnsCalls = 0;
+    await assertRejects(() => fetchPinnedHttpsPostJson(url, "{}", {
+      resolveDns: async () => { dnsCalls++; return ["8.8.8.8"]; },
+      connect: async () => fakeSocket(() => {}),
+    }));
+    assertEquals(dnsCalls, 0);
+  }
+  const invalidBodies = [
+    "not-json",
+    "[]",
+    "null",
+    "x".repeat(32_769),
+    JSON.stringify({ opportunityId: 123 }),
+    JSON.stringify({ opportunityId: 1, unexpected: true }),
+    JSON.stringify({ rows: "10", keyword: "", oppNum: "", eligibilities: "", agencies: "", oppStatuses: "posted|forecasted|closed|archived", aln: "", fundingCategories: "" }),
+    JSON.stringify({ rows: "100", keyword: "", oppNum: "ABC-123", eligibilities: "", agencies: "", oppStatuses: "posted|forecasted|closed|archived", aln: "", fundingCategories: "" }),
+  ];
+  for (const body of invalidBodies) {
+    let dnsCalls = 0;
+    await assertRejects(() => fetchPinnedHttpsPostJson("https://api.grants.gov/v1/api/search2", body, {
+      resolveDns: async () => { dnsCalls++; return ["8.8.8.8"]; },
+      connect: async () => fakeSocket(() => {}),
+    }));
+    assertEquals(dnsCalls, 0);
+  }
 });
