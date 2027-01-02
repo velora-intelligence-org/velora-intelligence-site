@@ -40,7 +40,7 @@ Deno.serve(async(req:Request)=>{
     const ref=(job.input_refs||[]).find((x:any)=>x.entity_type==="job_application");
     if(!ref?.entity_id) return json({error:"Claimed task has no application reference; task must be inspected."},500,origin);
     const {data:app,error:appErr}=await db.from("job_applications")
-      .select("id,organization_id,role_title,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,adapter_verified,adapter_verification_evidence")
+      .select("id,organization_id,role_title,verified_submission_url,submission_route_verified,portal_provider,portal_adapter_version,adapter_verified")
       .eq("id",ref.entity_id).eq("created_by",who.user.id).maybeSingle();
     if(appErr||!app) return json({error:"Claimed application is unavailable."},404,origin);
     if(app.submission_route_verified!==true || !String(app.verified_submission_url||"").startsWith("https://")){
