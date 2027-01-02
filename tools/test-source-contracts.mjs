@@ -378,9 +378,18 @@ check("sector source verifier refreshes stale verified and unverified rows with 
   assert.match(sectorVerifier, /genericStatusStillOwns/);
   assert.match(sectorVerifier, /toIsoTimestamp/);
   assert.match(sectorVerifier, /published_at/);
+  // Every optimistic-concurrency predicate must be present on the same update query.
+  // A stale read must not overwrite another verifier's source or current-status decision.
+  assert.match(sectorVerifier, /\.eq\("id", row\.id\)/);
+  assert.match(sectorVerifier, /\.eq\("organization_id", ORG_ID\)/);
   assert.match(sectorVerifier, /\.eq\("source_verified", Boolean\(row\.source_verified\)\)/);
-  assert.match(sectorVerifier, /\.is\("current_status_verification", null\)/);
-  assert.match(sectorVerifier, /\.eq\("current_status_checked_at", row\.current_status_checked_at\)/);
+  assert.match(sectorVerifier, /row\.current_status_verification == null[\s\S]*?\.is\("current_status_verification", null\)[\s\S]*?\.eq\("current_status_verification", row\.current_status_verification\)/);
+  assert.match(sectorVerifier, /row\.current_status_checked_at == null[\s\S]*?\.is\("current_status_checked_at", null\)[\s\S]*?\.eq\("current_status_checked_at", row\.current_status_checked_at\)/);
+  assert.match(sectorVerifier, /\.select\("id"\)\.maybeSingle\(\)/);
+  assert.match(sectorVerifier, /const runStatus = error \|\| httpStatus === null \? "failed" : !updatedOpportunity \? "partial"/);
+  assert.match(sectorVerifier, /p_status: runStatus/);
+  assert.match(sectorVerifier, /outcome: error \? "database_update_failed" : !updatedOpportunity \? "concurrent_verification_changed"/);
+  assert.match(sectorVerifier, /!updatedOpportunity[\s\S]*?this stale result was not applied/);
   assert.match(sectorVerifier, /perSourceRunLimit = 2/);
   assert.match(sectorVerifier, /current_status_verified_open/);
   assert.match(sectorVerifier, /current_status_verified_not_open/);
