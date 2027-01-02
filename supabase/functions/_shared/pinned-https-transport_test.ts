@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import {
   fetchPinnedHttps,
+  fetchPinnedHttpsPostJson,
   parseHttpResponse,
 } from "./pinned-https-transport.ts";
 
@@ -588,7 +589,7 @@ Deno.test("pinned Grants.gov POST sends bounded JSON only to fixed official endp
     },
     read: async (buffer: Uint8Array) => {
       if (reads++) return null;
-      const bytes = encoder.encode("HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nContent-Type: application/json\\r\\n\\r\\n{}");
+      const bytes = encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Type: application/json\r\n\r\n{}");
       buffer.set(bytes);
       return bytes.length;
     },
@@ -603,9 +604,9 @@ Deno.test("pinned Grants.gov POST sends bounded JSON only to fixed official endp
     },
   );
   assertEquals(response.status, 200);
-  assertEquals(request.startsWith("POST /v1/api/search2 HTTP/1.1\\r\\n"), true);
-  assertEquals(request.includes("Content-Type: application/json\\r\\n"), true);
-  assertEquals(request.includes("Content-Length: 20\\r\\n"), true);
+  assertEquals(request.startsWith("POST /v1/api/search2 HTTP/1.1\r\n"), true);
+  assertEquals(request.includes("Content-Type: application/json\r\n"), true);
+  assertEquals(request.includes("Content-Length: 20\r\n"), true);
   assertEquals(request.endsWith('{"oppNum":"ABC-123"}'), true);
 });
 
