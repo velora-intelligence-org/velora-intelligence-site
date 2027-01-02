@@ -1,0 +1,55 @@
+name: Source-run lease and reconciliation integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261231010000_add_source_run_lease_heartbeats.sql"
+      - "supabase/migrations/20261230230000_prevent_reconciled_source_run_overwrite.sql"
+      - "supabase/tests/source_run_lease_reconciliation_test.sql"
+      - ".github/workflows/source-run-lease-reconciliation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261231010000_add_source_run_lease_heartbeats.sql"
+      - "supabase/migrations/20261230230000_prevent_reconciled_source_run_overwrite.sql"
+      - "supabase/tests/source_run_lease_reconciliation_test.sql"
+      - ".github/workflows/source-run-lease-reconciliation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-17-lease-contract:
+    name: PostgreSQL 17 source-run lease contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: velora_source_lease_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d velora_source_lease_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply source-run lease migrations and integration test
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: velora_source_lease_test
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/source_run_lease_reconciliation_test.sql
