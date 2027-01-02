@@ -85,3 +85,24 @@ The GitHub commit history for the `supabase/migrations` path contains 163 commit
 ## Decision
 
 **Production baseline rehearsal remains incomplete and production migrations remain blocked.** This report records a precise inventory and candidate crosswalk only. No production SQL writes, migrations, function deployments, scheduler changes or data mutations were performed.
+
+
+## Live catalog refresh — 2 January 2027, 14:20 WAT
+
+A subsequent read-only Supabase refresh successfully returned the complete migration listing (the earlier timeout was transient):
+
+- Live ledger listing: **154 entries**.
+- Earliest returned version: `20261216024932`.
+- Latest returned version: `20261225002058`.
+
+A bounded `pg_proc` catalog query against `public` returned zero rows for each of these expected functions:
+
+- `velora_heartbeat_source_run`
+- `velora_finalize_source_run`
+- `velora_list_verified_revenue_receipts`
+- `velora_record_manual_revenue`
+- `velora_process_paystack_webhook`
+
+This is a direct observation of the current catalog for those exact names and the `public` schema. It confirms they are not currently present there; it does not establish whether equivalent functionality exists under another name/schema, nor does it prove which migration(s) are responsible. Do not deploy functions or run migrations that depend on these RPCs until the baseline is reconstructed and the exact dependencies are verified.
+
+The live list result confirms the 154-entry count and latest version in the earlier inventory. It does not change the release decision: historical SQL provenance, same-snapshot schema-only dump, ordered PG17.12 rehearsal, object/privilege/RLS comparison, and independent review remain outstanding. No production writes or migrations were performed.
