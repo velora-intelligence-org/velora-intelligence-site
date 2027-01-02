@@ -295,6 +295,10 @@ jobs:
           deno-version: v2.1.4
       - name: Check validator syntax
         run: node --check tools/validate-site.mjs
+      - name: Type-check Velora lifecycle AI agent
+        run: deno check --no-lock supabase/functions/velora-agent/index.ts
+      - name: Test Velora AI lifecycle stage contracts
+        run: deno test --no-check supabase/functions/_shared/velora-ai-stage-contract.test.ts
       - name: Verify Deno Ed25519 WebCrypto runtime against RFC 8032 vectors
         run: deno test tools/test-source-run-ed25519-webcrypto.ts
       - name: Verify RFC 8785 JCS canonicalization vectors
