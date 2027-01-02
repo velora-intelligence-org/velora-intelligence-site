@@ -257,3 +257,28 @@ These are PostgreSQL estimates/cumulative statistics, not exact live row counts 
 - no listed trigram/GIN index on `evidence_excerpt`, despite a recurring query signature using `evidence_excerpt ILIKE`.
 
 This inventory suggests concrete plan-review targets but does not justify adding indexes yet. In particular, the existing partial handoff index may already support the `source_verified=false` branch; the actual bound parameter values and EXPLAIN plans are needed before proposing an index or query rewrite. Validate plans in a disposable PG17 clone with RLS and representative data, and measure write amplification/storage cost as well as read latency.
+
+
+## Opportunity verification query: read-only EXPLAIN evidence — 2027-01-02
+
+A read-only `EXPLAIN (FORMAT JSON)` was obtained for a representative production opportunity-verification query scoped to the Velora organization, unverified rows, active/new workflow statuses, non-empty source URLs, and deadline/publication ordering.
+
+The planner selected `sector_opportunities_source_provider_idx` with:
+- Index condition: `organization_id = <Velora organization UUID>`.
+- Residual filters: `source_verified = false`, `status = ANY ('{new,active}')`, and non-empty trimmed `source_url`.
+- A separate sort on `deadline_at ASC NULLS LAST, published_at DESC NULLS LAST, created_at DESC`.
+- Estimated plan rows: 1; estimated total cost: 1.91.
+
+This is a planner estimate from a representative query, not an execution measurement. It does not establish actual rows scanned, buffer reads, runtime, RLS overhead, or whether the original timed-out query had identical predicates/parameters. A subsequent separate EXPLAIN request for the evidence-excerpt `ILIKE` signature failed at connection timeout; no plan was obtained for that query.
+
+### Next performance experiment
+
+Use a disposable PostgreSQL 17 clone with representative production-scale data and RLS enabled to compare:
+1. Existing plan and index behavior with realistic parameter distributions.
+2. A candidate composite/partial index that aligns organization, source-verification state and workflow status while preserving deadline ordering.
+3. Evidence-text search with and without a suitable trigram index, measuring index build/write overhead and query latency.
+4. Worker claim RPC behavior under concurrent claims, measuring lock waits and rows examined.
+
+Capture `EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS)` only on the disposable clone, not on production. Keep any index proposal as a separately reviewed migration with rollback and storage/write-amplification evidence. No production index, schema, timeout, function, or scheduler change is authorized by this diagnostic.
+
+A separate second EXPLAIN request failed due to connection timeout. This is recorded as an unavailable diagnostic result, not as evidence of a query-level timeout.
