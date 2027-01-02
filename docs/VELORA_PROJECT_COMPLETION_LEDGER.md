@@ -937,3 +937,32 @@ Read-only Supabase inspection of project `gecptrxvdjwdtlktmmry` (region `eu-west
 6. Keep automated applications, external email, scheduler activation and other outbound actions disabled until their own provider and authorization gates are independently verified.
 
 No production migration, grant change, Edge Function deployment, secret registration, Auth configuration change, email, payment, application submission, fulfilment, or outreach was performed during this audit. **Release remains NOT PRODUCTION READY.**
+
+### Paystack release sequencing and recovery controls — 2 January 2027
+
+The repository's database-verifier design matches Paystack's current documented modern webhook format: `Paystack-Signature`, a timestamp, one or more `v1=key_id:signature` values, HMAC-SHA512 over timestamp + dot + exact raw body, a 300-second timestamp window, and constant-time comparison. Paystack documents separate test/live signing secrets and continues sending the deprecated `X-Paystack-Signature` while a secret key remains configured. The new repository handler intentionally accepts only the modern header; therefore do not remove or rotate away the existing Paystack secret key until real LIVE deliveries have been observed carrying `Paystack-Signature` and the new handler has verified them. See the [Paystack webhook documentation](https://paystack.com/docs/payments/webhooks/).
+
+**Pre-migration gates (all required):**
+- Export the complete production migration history and capture the live definitions/privileges for every object touched by `20270101030000_paystack_database_verified_webhook.sql`. The database connection currently times out, so this gate is NOT MET.
+- Confirm a recoverable backup/PITR restore point and rehearse recovery against a non-production copy. Do not treat a Git migration rollback as a database rollback.
+- Reconcile every existing `store_orders.status='paid'` row and every `global_revenue_ledger` verified receipt against Paystack's authoritative transaction record. The migration deliberately aborts if either set is non-empty; do not delete, relabel, or silently grandfather rows to force it through.
+- Confirm the live signing-secret feature is enabled in Paystack, record only the non-secret `whk_` key ID, and verify the exact live webhook URL. Never paste the `whsec_` value into chat, Git, CI logs or issue comments.
+- Have an agreed maintenance window and named operator for monitoring webhook deliveries, payment/order reconciliation and provider retry events.
+
+**Deployment sequence (must be rehearsed end-to-end before production):**
+1. Freeze new checkout/order creation for the maintenance window; inventory in-flight payments and pending webhook deliveries.
+2. Apply the migration once, only after its fail-closed guard is proven against the reconciled production snapshot. If it aborts, stop and investigate; do not weaken the guard.
+3. Register the LIVE signing secret directly through the owner-authenticated `velora_register_paystack_webhook_secret` RPC. The secret is stored in Vault; the RPC returns metadata only. Confirm the registered key ID matches the provider's live header.
+4. Deploy the current `paystack-webhook` immediately after the migration, then the corrected referral revenue and pinned-HTTPS source verifier functions. Keep outbound application/email/scheduler actions disabled.
+5. Deliver a controlled, non-customer-impacting provider test event in a separate test-mode environment whose database and secret registry are isolated from production. Verify valid, invalid, stale, duplicate, rotation-overlap and mismatched-order cases; reconcile the resulting order/receipt state read-only.
+6. Re-enable checkout only after the live webhook is returning successful acknowledgements and the provider dashboard plus database reconciliation agree. Confirm no fulfilment occurs without a matching signed, live-mode receipt.
+
+**Rollback / forward-recovery rule:**
+- Before the migration commits: abort the release and leave the current production handler/schema untouched; restore only a pre-release candidate deployment if one was introduced and proven not to be serving the configured live webhook URL.
+- After the migration commits: do NOT roll back the SQL migration, remove the verifier role, restore shared `service_role` Vault access, regrant direct revenue/fulfilment writes, or redeploy the legacy webhook. Those actions would reopen the exact trust-boundary defect this migration closes.
+- If the new webhook deployment or secret registration fails after commit, keep checkout paused, preserve the database guards, correct forward with a tested function/secret-registration patch, and use Paystack's documented retry/resend process plus authoritative transaction reconciliation. Paystack documents live retries over a 72-hour window when it does not receive HTTP 200; monitor this queue and do not manually write a paid status or receipt.
+- A recovery drill is only passed when a failed delivery is retried with a fresh signature, duplicate delivery is idempotent, an already-paid order cannot be paid twice, and the legacy service-role path remains denied. The existing PG17 trust-boundary suite covers the core permission/signature/idempotency cases; a production rollback drill has NOT been run.
+
+### Auth and advisor verification limitation — 2 January 2027
+
+The latest project health check completed, but Supabase's security and performance advisor data sources were unavailable and direct database metadata queries timed out. The current connector exposes no read-only Auth configuration inspection action, so the previously observed **Leaked Password Protection Disabled** setting cannot be rechecked or changed in this pass. Treat that setting as unresolved: an owner must inspect Supabase Dashboard → Authentication → Security and enable leaked-password protection after confirming the supported Auth configuration, then recheck the security advisor. No Auth setting was changed.
