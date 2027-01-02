@@ -196,6 +196,7 @@ BEGIN
   END;
 END
 $member_approval$;
+RESET ROLE;
 
 -- Inject an audit failure and prove the approval stamp rolls back with the audit insert.
 CREATE FUNCTION public.fail_approval_audit() RETURNS trigger
