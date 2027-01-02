@@ -109,3 +109,26 @@ The live inventory also returned active versions for these functions, but no fun
 7. For TED/World Bank and the opportunity verifier, deploy only after source-rights and transport integration tests pass against the exact staged schema.
 
 These findings are release blockers, not authorization to deploy. No production function was updated, no secret was changed, and no live payment, importer, or outreach operation was invoked.
+
+## Edge Function release manifest snapshot (2027-01-02)
+
+The following identifiers were retrieved directly from Supabase's deployed-function source endpoint and GitHub's `main` file endpoint. GitHub values are Git blob SHA identifiers; Supabase values are deployed bundle SHA-256 identifiers. They are different representations and must not be compared as if they were the same digest algorithm or byte stream.
+
+| Function | Deployed version | Deployed bundle SHA-256 | Live updated (UTC) | `main` source Git blob SHA |
+|---|---:|---|---|---|
+| `velora-agent` | 17 | `fba2e07d7e339877f8e2ba062c872584cc8c494fae8769d635b05db1323f7209` | 2026-12-23 16:04:39 | `2b9599c0421d4c44661c9d8cdc8fc1c382913e43` |
+| `velora-ted-procurement-import` | 10 | `a2e175689ae58a039ce3dcd4871f6cf8eca218867b47a010425527acda0c9f18` | 2026-12-16 21:47:22 | `f6a624dbc17205ca3d9424c92588815862c17336` |
+| `velora-worldbank-procurement-import` | 10 | `de72943567423662d75206cf96bbe184f6ce0c876bb83d5a184354f3263575a0` | 2026-12-18 22:52:11 | `3e3d1e5088ebd55cbebf184d45de29b9a444fd8c` |
+| `paystack-webhook` | 18 | `99b0a24a1d26a9a4164bca5a89f64c0f1e7e88b0ea483a3387481c850642ce1f` | 2026-12-18 03:12:37 | `da073fd072925172958043403451a4e0a04d4c8f` |
+| `velora-referral-revenue-engine` | 2 | `9cb63715c61d2d27bb4a9365c9b7edf69e3e59b14303738597a489286bd6344b` | 2026-12-19 00:27:08 | `c9a5f43d0965763aef6589bf408f0fedd209dac0` |
+| `velora-opportunity-source-verifier` | 14 | `d56c24d266569b6ab2dbe8d0cfe995bc72eea2668d6950588a547f608d4de0cc` | 2026-12-17 13:35:14 | `9e6c499ccfb8721ab212ccffd1ee2bfb89e87be9` |
+
+All six deployed functions were reported `ACTIVE` with JWT verification enabled for the two importer/agent/verifier functions and disabled for the two webhook/revenue functions as configured in Supabase. These metadata values are a dated observation, not a deployment instruction. The live-to-main source differences above remain release blockers.
+
+### Exact release identity required before deployment
+
+A release candidate must record the exact repository commit and source tree, deterministic build inputs, per-function source file list, deployed bundle SHA-256 after deployment, function version, JWT setting, secrets/configuration *names and versions only* (never values), required migration versions, and rollback artifact. A reviewer must compare the deployed bundle to the release candidate's reproducible bundle. Git blob SHA values alone are not proof of the final deployed bundle contents.
+
+### Merge commit site checks
+
+For merge commit `10e5b8a145f29d2f0704af247d674bcb80e7cc0c`, GitHub Pages deployment and website health check completed successfully. The source-validation workflow and several component tests were still in progress at the last observed check snapshot; do not infer their eventual result from the completed website checks.
