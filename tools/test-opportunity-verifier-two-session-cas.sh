@@ -43,7 +43,7 @@ where id = 'opportunity-1'
   and source_verified = false
   and current_status_verification = 'unverified'
   and current_status_checked_at is null;
-\\! touch "$tmp_dir/session-a-locked"
+\! touch "$tmp_dir/session-a-locked"
 select pg_sleep(5);
 commit;
 SQL
@@ -61,7 +61,7 @@ for attempt in $(seq 1 100); do
   sleep 0.1
 done
 
-if ! grep -q 'CAS_SESSION_A_LOCKED' "$tmp_dir/session-a.log"; then
+if ! test -f "$tmp_dir/session-a-locked"; then
   cat "$tmp_dir/session-a.log"
   echo "Timed out waiting for Session A to hold the opportunity row lock"
   exit 1
