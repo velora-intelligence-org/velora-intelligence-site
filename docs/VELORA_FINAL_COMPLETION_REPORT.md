@@ -151,6 +151,8 @@ Local validation on the PR #318 worktree passed: Node suite 165/165; site valida
 
 The refreshed list of open PRs still includes the source-rights/importer/attestation work (#90, #117, #122, #124, #142, #199, #206, #240). Several have stale non-`main` bases: #122 is based on `security/past-completion-attestation-vectors`, #124 on `fix/scheduled-source-rights-preflight`, #142 on `security/run-binding-regression-and-ci`, and #199 on `fix/grantsgov-field-scope-on-atomic-reservations`. Their current heads have not been merged wholesale; each needs clean reconstruction against current `main` and its own required checks/review before integration.
 
+PR #206 was reconstructed without wholesale stale-branch replay. Its head is now `4e1f5b2eccaaeccb17cddce0be9b661e36f48dbc`, based on current `main`; GitHub reports it mergeable rather than conflicting. The reconstruction preserves current source-rights and lease behavior and adds only the missing array-shaped payload rejection and redacted failure summaries. Targeted reconstruction validation passed: **166 Node tests**, site validation, and Deno type-check; exact-head GitHub workflows and an independent review of the rebuilt head still need completion before merge.
+
 ### Current release decision and blockers
 
 **Velora is not production-ready.** The directly evidenced blockers in this continuation are:
