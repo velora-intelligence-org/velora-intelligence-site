@@ -109,15 +109,16 @@ Deno.test("stale compare-and-set is reported as concurrent change and finalizes 
   assertEquals(db.finalizations[0].p_status, "partial");
 });
 
-Deno.test("successful publisher evidence writes current status and finalizes source run", async () => {
+Deno.test("generic publisher reachability writes source provenance but never a verified-open status", async () => {
   const db = new FakeDb();
   const { result } = await withPublisherPage((fetcher) => inspect({ ...row, db }, fetcher));
   assertEquals(result.outcome, "reachable_title_match");
   assertEquals(result.source_verified, true);
-  assertEquals(result.current_status_verification, "verified_open");
+  assertEquals(result.current_status_verification, "unverified");
   assertEquals(db.updates.length, 1);
-  assertEquals(db.updates[0].current_status_verification, "verified_open");
+  assertEquals(db.updates[0].current_status_verification, "unverified");
   assertEquals(db.finalizations.length, 1);
   assertEquals(db.finalizations[0].p_status, "succeeded");
   assertStringIncludes(String(db.updates[0].match_explanation.source_verification.detail), "reachable");
+  assertEquals(db.updates[0].match_explanation.source_verification.current_status_evidence.classification, "unverified");
 });
