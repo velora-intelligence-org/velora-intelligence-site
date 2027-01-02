@@ -71,11 +71,23 @@ export default {
         const raw = await response.text();
         if (!response.ok) throw new Error("South Africa eTenders API HTTP " + response.status + " page " + page + ": " + raw.slice(0, 500));
         const payload = JSON.parse(raw) as Record<string, unknown>;
-        const pageReleases = Array.isArray(payload.releases) ? payload.releases as Record<string, unknown>[] : [];
+        if (!Array.isArray(payload.releases)) {
+          throw new Error("South Africa eTenders response omitted the releases array on page " + page + ".");
+        }
+        const pageReleases = payload.releases as Record<string, unknown>[];
         pagesFetched++;
         releases.push(...pageReleases);
         const links = (payload.links ?? {}) as Record<string, unknown>;
-        if (!links.next || pageReleases.length === 0) break;
+        if (!links || typeof links !== "object" || Array.isArray(links)) {
+          throw new Error("South Africa eTenders response contained invalid pagination metadata on page " + page + ".");
+        }
+        if (!links.next) break;
+        if (pageReleases.length === 0) {
+          throw new Error("South Africa eTenders pagination advertised a next page after an empty page.");
+        }
+        if (page === maxPages) {
+          throw new Error("South Africa eTenders pagination exceeded the configured " + maxPages + "-page import bound; run marked failed to prevent partial success.");
+        }
       }
 
       const rows: Record<string, unknown>[] = [];
@@ -160,12 +172,15 @@ export default {
       }
 
 
-      await db.from("sector_source_runs").update({
+      const { data: finalizedRun, error: finalizeError } = await db.from("sector_source_runs").update({
         status: "succeeded", fetched_count: releases.length, candidate_count: rows.length,
         inserted_count: inserted, duplicate_count: Math.max(0, rows.length - inserted),
         rejected_count: rejected, completed_at: new Date().toISOString(),
         result_summary: { date, page_size: pageSize, pages_fetched: pagesFetched, releases_fetched: releases.length, future_tender_candidates: rows.length, rejected_non_tender_or_expired: rejected }
-      }).eq("id", runId);
+      }).eq("id", runId).eq("status", "running").select("id").maybeSingle();
+      if (finalizeError || !finalizedRun) {
+        throw new Error("South Africa eTenders source-run success finalization failed; the importer will not report success.");
+      }
 
       return Response.json({
         ok: true, importer: "south_africa_etenders", run_id: runId,
@@ -176,12 +191,21 @@ export default {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "South Africa eTenders import failed.";
-      if (runId) await db.from("sector_source_runs").update({
-        status: "failed", error_count: 1, error_summary: message.slice(0, 1000),
-        completed_at: new Date().toISOString(),
-        next_retry_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString()
-      }).eq("id", runId);
-      return Response.json({ ok: false, importer: "south_africa_etenders", error: message }, { status: 502 });
+      let failureAccountingError: string | null = null;
+      if (runId) {
+        const { data: failedRun, error: failureWriteError } = await db.from("sector_source_runs").update({
+          status: "failed", error_count: 1, error_summary: message.slice(0, 1000),
+          completed_at: new Date().toISOString(),
+          next_retry_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString()
+        }).eq("id", runId).eq("status", "running").select("id").maybeSingle();
+        if (failureWriteError || !failedRun) {
+          failureAccountingError = "Source-run failure accounting could not be confirmed; operator reconciliation is required.";
+        }
+      }
+      return Response.json({
+        ok: false, importer: "south_africa_etenders", error: message,
+        ...(failureAccountingError ? { failure_accounting_error: failureAccountingError } : {})
+      }, { status: 502 });
     }
   })
 };
