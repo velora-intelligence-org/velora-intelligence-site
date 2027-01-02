@@ -91,7 +91,7 @@ test("only verified database authority can mark orders paid or verify provider r
   assert.match(migration, /BEFORE DELETE ON public\.global_revenue_ledger/);
   assert.match(migration, /Verified revenue entries are immutable/);
   assert.match(migration, /Receipt verification must be performed by the trusted Paystack webhook verifier/);
-  assert.match(migration, /REVOKE INSERT,UPDATE,DELETE ON public\.global_revenue_ledger FROM service_role/);
+  assert.match(migration, /REVOKE INSERT,UPDATE,DELETE ON public\.global_revenue_ledger FROM PUBLIC, anon, authenticated, service_role/);
   assert.match(migration, /REVOKE DELETE,TRUNCATE,TRIGGER ON public\.store_orders FROM PUBLIC, anon, authenticated, service_role/);
   assert.match(migration, /REVOKE TRUNCATE,TRIGGER ON public\.global_revenue_ledger FROM PUBLIC, anon, authenticated, service_role/);
   assert.match(migration, /REVOKE INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER ON public\.store_order_fulfilments FROM PUBLIC, anon, authenticated, service_role/);
