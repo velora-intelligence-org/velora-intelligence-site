@@ -71,3 +71,24 @@ A fresh bounded production aggregate query returned:
 These counts are a point-in-time result, not a guarantee about future writes. Do not count any receipt produced by the deployed version 2 path as independently verified cash. Keep the function unreconciled and do not deploy or change its configuration until the database migration provenance, reviewed current-main source, function secret/configuration dependencies, and staged rollback plan are established.
 
 This focused retrieval was read-only. No function configuration, production data, secrets, schedules, or payment state was changed.
+
+
+## Focused Paystack webhook source reconciliation — 2 January 2027
+
+A direct read-only retrieval of the deployed `paystack-webhook` Edge Function and the current `main` source was completed after the initial runtime inventory. This records the exact behavior observed in the retrieved source; it does not establish that a live Paystack delivery exercised either path.
+
+| Field | Deployed runtime | Current `main` |
+|---|---|---|
+| Function version | `18` | Repository source; not deployed by this comparison |
+| Deployed source SHA-256 | `99b0a24a1d26a9a4164bca5a89f64c0f1e7e88b0ea483a3387481c850642ce1f` | Not directly comparable to the Supabase runtime digest |
+| Gateway `verify_jwt` | `false` | N/A |
+| Signature header handling | Accepts timestamped `Paystack-Signature` and also falls back to legacy `X-Paystack-Signature` | Requires `Paystack-Signature`; explicitly refuses legacy fallback |
+| Body handling | Reads raw bytes before verification; no explicit body-size bound in retrieved source | Preserves exact raw bytes and rejects empty bodies or bodies over 100,000 bytes |
+| Verification path | HMAC verification in the function; then calls Paystack transaction verification endpoint server-to-server | Sends base64 raw body and signature to `velora_process_paystack_webhook` database RPC |
+| Order / receipt writes | Direct service-role table reads, updates, fulfilment upsert and revenue-ledger upsert | RPC owns verification and database processing; function validates the RPC response |
+
+The deployed v18 source does **not** simply accept an unsigned or unverified webhook: it verifies a signature, and for a matched order it independently calls Paystack's transaction verification endpoint and checks success, live domain, reference, amount, and currency before writing. However, the legacy `X-Paystack-Signature` fallback uses the shared Paystack API key, and the function writes directly through the service-role client rather than the current-main database verifier. The current-main implementation intentionally rejects that fallback and centralizes verification/idempotency in the database RPC.
+
+The exact production migration state for `velora_process_paystack_webhook`, its verifier roles/permissions, and signing-key registry could not be re-established in this pass: the bounded Supabase migration/SQL requests timed out. The function's current-main source is therefore not safe to deploy merely because it exists in Git. Confirm the complete dependency migration set, live signing-secret configuration and webhook provider configuration, and staged rollback before any runtime switch. Do not remove legacy compatibility or rotate secrets without a coordinated provider configuration plan.
+
+This source comparison was read-only. No webhook test delivery, payment request, database write, function deployment, secret read/change, or provider configuration change was performed.
