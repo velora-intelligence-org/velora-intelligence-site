@@ -110,6 +110,7 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON public.global_revenue_ledger TO service_rol
 GRANT SELECT ON public.store_orders TO authenticated;
 GRANT SELECT ON public.global_revenue_ledger TO authenticated;
 GRANT DELETE,TRUNCATE,TRIGGER ON public.store_orders TO PUBLIC,anon,authenticated,service_role;
+GRANT INSERT,UPDATE,DELETE ON public.global_revenue_ledger TO PUBLIC,anon,authenticated,service_role;
 GRANT INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER ON public.store_order_fulfilments
   TO PUBLIC,anon,authenticated,service_role;
 GRANT TRUNCATE,TRIGGER ON public.global_revenue_ledger TO PUBLIC,anon,authenticated,service_role;

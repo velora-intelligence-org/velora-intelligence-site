@@ -306,7 +306,7 @@ FOR EACH ROW EXECUTE FUNCTION public.guard_verified_revenue_delete();
 REVOKE ALL ON FUNCTION public.velora_record_verified_paystack_receipt(
   uuid,text,bigint,bigint,text,timestamptz,text,text,text,timestamptz
 ) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM service_role;
+REVOKE INSERT,UPDATE,DELETE ON public.global_revenue_ledger FROM PUBLIC, anon, authenticated, service_role;
 -- TRUNCATE bypasses row triggers; shared Edge Functions must not be able to erase payment history.
 REVOKE DELETE,TRUNCATE,TRIGGER ON public.store_orders FROM PUBLIC, anon, authenticated, service_role;
 REVOKE TRUNCATE,TRIGGER ON public.global_revenue_ledger FROM PUBLIC, anon, authenticated, service_role;
