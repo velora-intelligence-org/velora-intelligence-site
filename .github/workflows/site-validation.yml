@@ -106,6 +106,17 @@ jobs:
           createdb -h localhost -U postgres opportunity_verification_test
           psql -h localhost -U postgres -d opportunity_verification_test -v ON_ERROR_STOP=1 -f supabase/tests/opportunity_verification_write_guards_test.sql
 
+      - name: Test opportunity verifier compare-and-set with two real PostgreSQL sessions
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: opportunity_cas_test
+        run: |
+          createdb -h localhost -U postgres opportunity_cas_test
+          bash tools/test-opportunity-verifier-two-session-cas.sh
+
       - name: Test independent application route verification against PostgreSQL 17
         env:
           PGHOST: localhost
