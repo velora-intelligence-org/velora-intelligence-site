@@ -60,9 +60,16 @@ BEGIN
   END IF;
   IF has_function_privilege('service_role', v_function, 'EXECUTE')
      OR has_function_privilege('anon', v_function, 'EXECUTE')
-     OR has_function_privilege('authenticated', v_function, 'EXECUTE')
-     OR has_function_privilege('PUBLIC', v_function, 'EXECUTE') THEN
-    RAISE EXCEPTION 'shared/API roles or PUBLIC can execute the finalizer';
+     OR has_function_privilege('authenticated', v_function, 'EXECUTE') THEN
+    RAISE EXCEPTION 'shared/API roles can execute the finalizer';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    WHERE p.oid = v_function AND a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC can execute the finalizer';
   END IF;
   IF has_table_privilege('fixture_verifier_login',
        'velora_attestation_fixture.finalized_runs', 'SELECT,INSERT,UPDATE,DELETE') THEN
