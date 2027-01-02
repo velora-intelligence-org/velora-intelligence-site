@@ -1,37 +1,93 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
-import { fetchPinnedHttps, parseHttpResponse } from "./pinned-https-transport.ts";
+import {
+  fetchPinnedHttps,
+  parseHttpResponse,
+} from "./pinned-https-transport.ts";
 
 const encoder = new TextEncoder();
 const parse = (wire: string) => parseHttpResponse(encoder.encode(wire));
 
 Deno.test("parses bounded Content-Length HTTP responses", async () => {
-  const response = parse("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Type: application/json\r\n\r\nhello");
+  const response = parse(
+    "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Type: application/json\r\n\r\nhello",
+  );
   assertEquals(response.status, 200);
   assertEquals(await response.text(), "hello");
 });
 
 Deno.test("parses chunked HTTP responses and valid trailers", async () => {
-  const response = parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\nX-Trace: ok\r\n\r\n");
+  const response = parse(
+    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\nX-Trace: ok\r\n\r\n",
+  );
   assertEquals(await response.text(), "hello");
 });
 
 Deno.test("accepts empty final chunk without trailers", async () => {
-  const response = parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
+  const response = parse(
+    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+  );
   assertEquals(await response.text(), "");
 });
 
 Deno.test("rejects ambiguous, duplicate, malformed and truncated framing", () => {
-  assertThrows(() => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n0\r\n\r\n"), Error, "Ambiguous");
-  assertThrows(() => parse("HTTP/1.1 200 OK\r\nContent-Length: 1\r\ncontent-length: 1\r\n\r\nx"), Error, "Duplicate");
-  assertThrows(() => parse("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhi"), Error, "mismatch");
-  assertThrows(() => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nZ\r\n"), Error, "chunk size");
-  assertThrows(() => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n"), Error, "Unsupported");
+  assertThrows(
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n0\r\n\r\n",
+      ),
+    Error,
+    "Ambiguous",
+  );
+  assertThrows(
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nContent-Length: 1\r\ncontent-length: 1\r\n\r\nx",
+      ),
+    Error,
+    "Duplicate",
+  );
+  assertThrows(
+    () => parse("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhi"),
+    Error,
+    "mismatch",
+  );
+  assertThrows(
+    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nZ\r\n"),
+    Error,
+    "chunk size",
+  );
+  assertThrows(
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n",
+      ),
+    Error,
+    "Unsupported",
+  );
 });
 
 Deno.test("rejects obsolete folded headers, compressed bodies and informational responses", () => {
-  assertThrows(() => parse("HTTP/1.1 200 OK\r\nX-Test: one\r\n two\r\nContent-Length: 0\r\n\r\n"), Error, "folded");
-  assertThrows(() => parse("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 0\r\n\r\n"), Error, "Compressed");
-  assertThrows(() => parse("HTTP/1.1 100 Continue\r\nContent-Length: 0\r\n\r\n"), Error, "Informational");
+  assertThrows(
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nX-Test: one\r\n two\r\nContent-Length: 0\r\n\r\n",
+      ),
+    Error,
+    "folded",
+  );
+  assertThrows(
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 0\r\n\r\n",
+      ),
+    Error,
+    "Compressed",
+  );
+  assertThrows(
+    () => parse("HTTP/1.1 100 Continue\r\nContent-Length: 0\r\n\r\n"),
+    Error,
+    "Informational",
+  );
 });
 
 Deno.test("handles bodyless status codes without creating a body", async () => {
@@ -40,11 +96,38 @@ Deno.test("handles bodyless status codes without creating a body", async () => {
   assertEquals(await response.text(), "");
 });
 
-
 Deno.test("rejects malformed status lines and header syntax", () => {
-  assertThrows(() => parse("NOTHTTP 200 OK\r\nContent-Length: 0\r\n\r\n"), Error, "status");
-  assertThrows(() => parse("HTTP/1.1 200 OK\r\n: empty-name\r\nContent-Length: 0\r\n\r\n"), Error, "header");
-  assertThrows(() => parse("HTTP/1.1 200 OK\r\nBad Header: x\r\nContent-Length: 0\r\n\r\n"), Error, "header");
+  assertThrows(
+    () => parse("NOTHTTP 200 OK\r\nContent-Length: 0\r\n\r\n"),
+    Error,
+    "status",
+  );
+  assertThrows(
+    () => parse("HTTP/2 200 OK\r\nContent-Length: 0\r\n\r\n"),
+    Error,
+    "status",
+  );
+  assertThrows(
+    () => parse("HTTP/1.1 600 Invalid\r\nContent-Length: 0\r\n\r\n"),
+    Error,
+    "status",
+  );
+  assertThrows(
+    () => parse("HTTP/1.1 200 OK\r\n: empty-name\r\nContent-Length: 0\r\n\r\n"),
+    Error,
+    "header",
+  );
+  assertThrows(
+    () =>
+      parse("HTTP/1.1 200 OK\r\nBad Header: x\r\nContent-Length: 0\r\n\r\n"),
+    Error,
+    "header",
+  );
+  assertThrows(
+    () => parse("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nX-Bad\r\n\r\n"),
+    Error,
+    "header",
+  );
 });
 
 Deno.test("rejects invalid Content-Length values and unsupported body encodings", () => {
@@ -55,7 +138,10 @@ Deno.test("rejects invalid Content-Length values and unsupported body encodings"
     );
   }
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nContent-Length: 0\r\n\r\n"),
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nContent-Length: 0\r\n\r\n",
+      ),
     Error,
     "Compressed",
   );
@@ -63,33 +149,165 @@ Deno.test("rejects invalid Content-Length values and unsupported body encodings"
 
 Deno.test("rejects malformed chunk terminators, trailers and bytes after final chunk", () => {
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nxXX0\r\n\r\n"),
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nxXX0\r\n\r\n",
+      ),
     Error,
     "chunk data",
   );
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nnot-a-header\r\n\r\n"),
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nnot-a-header\r\n\r\n",
+      ),
     Error,
     "trailers",
   );
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nextra"),
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nextra",
+      ),
     Error,
     "Unexpected bytes",
   );
 });
 
 Deno.test("enforces the response header and body byte limits", () => {
-  const oversizedHeaders = "HTTP/1.1 200 OK\r\nX-Fill: " + "a".repeat(32_770) + "\r\n\r\n";
+  const oversizedHeaders = "HTTP/1.1 200 OK\r\nX-Fill: " + "a".repeat(32_770) +
+    "\r\n\r\n";
   assertThrows(() => parse(oversizedHeaders), Error, "headers");
   const oversizedBody = new Uint8Array(1_000_001);
-  const header = encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 1000001\r\n\r\n");
+  const header = encoder.encode(
+    "HTTP/1.1 200 OK\r\nContent-Length: 1000001\r\n\r\n",
+  );
   const wire = new Uint8Array(header.length + oversizedBody.length);
   wire.set(header);
   wire.set(oversizedBody, header.length);
   assertThrows(() => parseHttpResponse(wire), Error, "size limit");
 });
 
+Deno.test("returns redirects to the caller without following their Location", async () => {
+  let connectCount = 0;
+  let readCount = 0;
+  const tls = {
+    close: () => {},
+    write: async (bytes: Uint8Array) => bytes.length,
+    read: async (buffer: Uint8Array) => {
+      if (readCount++) return null;
+      const response = encoder.encode(
+        "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1/admin\r\nContent-Length: 0\r\n\r\n",
+      );
+      buffer.set(response);
+      return response.length;
+    },
+  } as unknown as Deno.TlsConn;
+  const response = await fetchPinnedHttps(
+    "https://source.example/opportunity",
+    "*/*",
+    {
+      resolveDns: async (_hostname, type) => type === "A" ? ["8.8.8.8"] : [],
+      connect: async () => {
+        connectCount++;
+        return fakeSocket(() => {});
+      },
+      startTls: async () => tls,
+    },
+  );
+  assertEquals(response.status, 302);
+  assertEquals(response.headers.get("location"), "http://127.0.0.1/admin");
+  assertEquals(connectCount, 1);
+});
+
+Deno.test("passes the original URL hostname to TLS after connecting to a pinned IP", async () => {
+  let connectedIp = "";
+  let tlsHostname = "";
+  let readCount = 0;
+  const tls = {
+    close: () => {},
+    write: async (bytes: Uint8Array) => bytes.length,
+    read: async (buffer: Uint8Array) => {
+      if (readCount++) return null;
+      const response = encoder.encode(
+        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",
+      );
+      buffer.set(response);
+      return response.length;
+    },
+  } as unknown as Deno.TlsConn;
+  await fetchPinnedHttps("https://source.example/path", "*/*", {
+    resolveDns: async (_hostname, type) => type === "A" ? ["8.8.8.8"] : [],
+    connect: async (ip) => {
+      connectedIp = ip;
+      return fakeSocket(() => {});
+    },
+    startTls: async (_socket, options) => {
+      tlsHostname = options.hostname;
+      return tls;
+    },
+  });
+  assertEquals(connectedIp, "8.8.8.8");
+  assertEquals(tlsHostname, "source.example");
+});
+
+Deno.test({
+  name: "TLS validates the certificate hostname against the original URL host",
+  fn: async () => {
+    const certPath = Deno.env.get("VELORA_TEST_TLS_CERT");
+    const keyPath = Deno.env.get("VELORA_TEST_TLS_KEY");
+    if (!certPath || !keyPath) {
+      throw new Error(
+        "Local TLS fixture certificate and key paths are required.",
+      );
+    }
+    const cert = await Deno.readTextFile(certPath);
+    const key = await Deno.readTextFile(keyPath);
+    const listener = Deno.listenTls({
+      hostname: "127.0.0.1",
+      port: 0,
+      cert,
+      key,
+    });
+    const port = (listener.addr as Deno.NetAddr).port;
+
+    async function request(hostname: string): Promise<Response> {
+      let accepted: Deno.TlsConn | undefined;
+      const server = (async () => {
+        accepted = await listener.accept();
+        const requestBuffer = new Uint8Array(4096);
+        await accepted.read(requestBuffer);
+        await accepted.write(
+          encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"),
+        );
+        accepted.close();
+      })();
+      try {
+        return await fetchPinnedHttps(`https://${hostname}/`, "*/*", {
+          resolveDns: async (_host, type) => type === "A" ? ["8.8.8.8"] : [],
+          connect: async () =>
+            await Deno.connect({ hostname: "127.0.0.1", port }),
+          startTls: async (socket, options) =>
+            await Deno.startTls(socket, { ...options, caCerts: [cert] }),
+        });
+      } finally {
+        accepted?.close();
+        await server.catch(() => {});
+      }
+    }
+
+    try {
+      const valid = await request("source.example");
+      assertEquals(valid.status, 200);
+      await assertRejects(
+        () => request("other.example"),
+        Error,
+      );
+    } finally {
+      listener.close();
+    }
+  },
+});
 
 function fakeSocket(onClose: () => void): Deno.TcpConn {
   return {
@@ -166,7 +384,6 @@ Deno.test("TLS setup failure closes the established raw socket", async () => {
   assertEquals(rawCloseCount, 1);
 });
 
-
 Deno.test({
   name: "TLS handshake timeout closes the raw socket and late TLS connection",
   timeout: 5_000,
@@ -231,22 +448,25 @@ Deno.test({
   },
 });
 
-
 Deno.test("rejects control characters in Accept before DNS or socket activity", async () => {
   let connectCount = 0;
   await assertRejects(
-    () => fetchPinnedHttps("https://8.8.8.8/", "application/json\r\nX-Injected: yes", {
-      connect: async () => {
-        connectCount++;
-        return fakeSocket(() => {});
-      },
-    }),
+    () =>
+      fetchPinnedHttps(
+        "https://8.8.8.8/",
+        "application/json\r\nX-Injected: yes",
+        {
+          connect: async () => {
+            connectCount++;
+            return fakeSocket(() => {});
+          },
+        },
+      ),
     Error,
     "Invalid Accept header",
   );
   assertEquals(connectCount, 0);
 });
-
 
 Deno.test("rejects non-HTTPS, credentialed, and non-standard-port URLs before DNS", async () => {
   const urls = [
@@ -259,16 +479,17 @@ Deno.test("rejects non-HTTPS, credentialed, and non-standard-port URLs before DN
     let resolverCount = 0;
     let connectCount = 0;
     await assertRejects(
-      () => fetchPinnedHttps(url, "*/*", {
-        resolveDns: async () => {
-          resolverCount++;
-          return [];
-        },
-        connect: async () => {
-          connectCount++;
-          return fakeSocket(() => {});
-        },
-      }),
+      () =>
+        fetchPinnedHttps(url, "*/*", {
+          resolveDns: async () => {
+            resolverCount++;
+            return [];
+          },
+          connect: async () => {
+            connectCount++;
+            return fakeSocket(() => {});
+          },
+        }),
       Error,
       "Only credential-free standard HTTPS",
     );
@@ -278,26 +499,32 @@ Deno.test("rejects non-HTTPS, credentialed, and non-standard-port URLs before DN
 });
 
 Deno.test("rejects malformed and non-global numeric IP literals without DNS fallback", async () => {
-  for (const url of ["https://127.0.0.1/", "https://0177.0.0.1/", "https://0x7f000001/"]) {
+  for (
+    const url of [
+      "https://127.0.0.1/",
+      "https://0177.0.0.1/",
+      "https://0x7f000001/",
+    ]
+  ) {
     let resolverCount = 0;
     let connectCount = 0;
     await assertRejects(
-      () => fetchPinnedHttps(url, "*/*", {
-        resolveDns: async () => {
-          resolverCount++;
-          return ["8.8.8.8"];
-        },
-        connect: async () => {
-          connectCount++;
-          return fakeSocket(() => {});
-        },
-      }),
+      () =>
+        fetchPinnedHttps(url, "*/*", {
+          resolveDns: async () => {
+            resolverCount++;
+            return ["8.8.8.8"];
+          },
+          connect: async () => {
+            connectCount++;
+            return fakeSocket(() => {});
+          },
+        }),
     );
     assertEquals(resolverCount, 0);
     assertEquals(connectCount, 0);
   }
 });
-
 
 Deno.test("keeps encoded path delimiters inside the request target", async () => {
   let request = "";
@@ -311,29 +538,43 @@ Deno.test("keeps encoded path delimiters inside the request target", async () =>
     read: async (buffer: Uint8Array) => {
       if (responseSent) return null;
       responseSent = true;
-      const bytes = encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+      const bytes = encoder.encode(
+        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",
+      );
       buffer.set(bytes);
       return bytes.length;
     },
   } as unknown as Deno.TlsConn;
-  await fetchPinnedHttps("https://8.8.8.8/safe%0d%0aInjected:%20yes?x=%0d%0a", "*/*", {
-    connect: async () => fakeSocket(() => {}),
-    startTls: async () => tls,
-  });
-  assertEquals(request.startsWith("GET /safe%0d%0aInjected:%20yes?x=%0d%0a HTTP/1.1\r\n"), true);
+  await fetchPinnedHttps(
+    "https://8.8.8.8/safe%0d%0aInjected:%20yes?x=%0d%0a",
+    "*/*",
+    {
+      connect: async () => fakeSocket(() => {}),
+      startTls: async () => tls,
+    },
+  );
+  assertEquals(
+    request.startsWith("GET /safe%0d%0aInjected:%20yes?x=%0d%0a HTTP/1.1\r\n"),
+    true,
+  );
   assertEquals(request.includes("\r\nInjected:"), false);
   assertEquals((request.match(/\r\nHost:/g) || []).length, 1);
 });
 
-
 Deno.test("rejects control bytes in HTTP response header and chunk trailer values", () => {
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\r\nX-Test: safe\x01unsafe\r\nContent-Length: 0\r\n\r\n"),
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nX-Test: safe\x01unsafe\r\nContent-Length: 0\r\n\r\n",
+      ),
     Error,
     "header syntax",
   );
   assertThrows(
-    () => parse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Test: safe\x7funsafe\r\n\r\n"),
+    () =>
+      parse(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Test: safe\x7funsafe\r\n\r\n",
+      ),
     Error,
     "trailers",
   );

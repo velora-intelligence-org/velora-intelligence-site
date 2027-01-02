@@ -190,6 +190,11 @@ Deno.test("fails closed for empty, malformed and mixed DNS answer sets", () => {
     Error,
     "non-global",
   );
+  assertThrows(
+    () => assertAllDnsAnswersGloballyRoutable(["8.8.8.8", "::ffff:8.8.8.8"]),
+    Error,
+    "non-global",
+  );
   assertEquals(
     assertAllDnsAnswersGloballyRoutable(["8.8.8.8", "2606:4700:4700::1111"]),
     ["8.8.8.8", "2606:4700:4700::1111"],

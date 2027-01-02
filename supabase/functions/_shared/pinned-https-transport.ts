@@ -15,7 +15,7 @@ export interface PinnedHttpsDependencies {
   connect?: (validatedIp: string, port: number) => Promise<Deno.TcpConn>;
   startTls?: (
     socket: Deno.TcpConn,
-    options: { hostname: string; alpnProtocols: string[] },
+    options: { hostname: string; alpnProtocols: string[]; caCerts?: string[] },
   ) => Promise<Deno.TlsConn>;
 }
 
