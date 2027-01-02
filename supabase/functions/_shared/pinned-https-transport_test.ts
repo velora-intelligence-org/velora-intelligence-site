@@ -655,3 +655,49 @@ Deno.test("pinned Grants.gov POST rejects unapproved URL, query, method-shaped p
     assertEquals(dnsCalls, 0);
   }
 });
+
+
+Deno.test("rejects mixed public and private DNS answer sets before opening a socket", async () => {
+  const answerSets = [
+    { A: ["8.8.8.8"], AAAA: ["::1"] },
+    { A: ["8.8.8.8", "192.168.1.10"], AAAA: [] },
+    { A: [], AAAA: ["2606:4700:4700::1111", "fe80::1"] },
+  ];
+  for (const answers of answerSets) {
+    let connectCount = 0;
+    await assertRejects(
+      () => fetchPinnedHttps("https://source.example/feed", "*/*", {
+        resolveDns: async (_hostname, type) => answers[type],
+        connect: async () => {
+          connectCount++;
+          return fakeSocket(() => {});
+        },
+      }),
+      Error,
+      "non-global",
+    );
+    assertEquals(connectCount, 0);
+  }
+});
+
+Deno.test("rejects empty and malformed DNS answer sets before opening a socket", async () => {
+  const answerSets = [
+    { A: [], AAAA: [] },
+    { A: ["not-an-ip-address"], AAAA: [] },
+    { A: ["8.8.8.8"], AAAA: ["2001:db8::1"] },
+  ];
+  for (const answers of answerSets) {
+    let connectCount = 0;
+    await assertRejects(
+      () => fetchPinnedHttps("https://source.example/feed", "*/*", {
+        resolveDns: async (_hostname, type) => answers[type],
+        connect: async () => {
+          connectCount++;
+          return fakeSocket(() => {});
+        },
+      }),
+      Error,
+    );
+    assertEquals(connectCount, 0);
+  }
+});
