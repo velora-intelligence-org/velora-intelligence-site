@@ -143,7 +143,17 @@ EVIDENCE: ${String(opp.evidence_excerpt || "").slice(0,1200)}`;
             const { data: transitioned, error: queueErr } = await db.from("application_preparation_jobs").update({
               status: "ready", locked_at: null, locked_by: null, last_error: null, updated_at: new Date().toISOString()
             }).eq("id", job.job_id).eq("status", "preparing").eq("locked_by", worker).select("id");
-            return { error: queueErr?.message || (!transitioned?.length ? "Queue transition matched no active locked job." : null) };
+            return {
+              updated: !queueErr && Boolean(transitioned?.length),
+              error: queueErr?.message || (!transitioned?.length ? "Queue transition matched no active locked job." : null),
+            };
+          },
+          verifyQueueReady: async () => {
+            const { data: current, error: verifyErr } = await db.from("application_preparation_jobs")
+              .select("status,locked_at,locked_by")
+              .eq("id", job.job_id).eq("application_id", appId).eq("organization_id", ORG_ID).maybeSingle();
+            if (verifyErr || !current) return false;
+            return current.status === "ready" && current.locked_at === null && current.locked_by === null;
           },
         });
         if (persistence.status === "draft_saved_queue_reconciliation_required") {
