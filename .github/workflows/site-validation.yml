@@ -348,6 +348,8 @@ jobs:
         run: deno test --no-check supabase/functions/_shared/grantsgov-status-verifier.test.ts supabase/functions/_shared/grantsgov-readonly-api-adapter.test.ts supabase/functions/_shared/grantsgov-current-status-persistence.test.ts
       - name: Test sector opportunity current-status evidence classification
         run: deno test --no-check supabase/functions/_shared/sector-current-status-evidence.test.ts
+      - name: Test sector source verifier handler rights, lease and CAS boundaries
+        run: deno test --no-check supabase/functions/_shared/sector-source-verifier-handler.test.ts
       - name: Test Grants.gov verifier and writer safety contracts
         run: node --test tools/test-grantsgov-verifier-contract.mjs tools/test-grantsgov-current-status-worker-contract.mjs
       - name: Test truthful submission operations metrics
