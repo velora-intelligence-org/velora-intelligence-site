@@ -259,11 +259,17 @@ $approved$;
 
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
 SET ROLE authenticated;
-DO $after_approval$
+DO $after_approval_claim$
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM public.velora_claim_submission_tasks('owner-worker-0001',1);
   IF v_count <> 1 THEN RAISE EXCEPTION 'Owner-approved submission task was not claimable'; END IF;
+END
+$after_approval_claim$;
+RESET ROLE;
+
+DO $after_approval_state$
+BEGIN
   IF (SELECT status FROM public.automation_jobs WHERE id='66666666-6666-4666-8666-666666666666') <> 'running' THEN
     RAISE EXCEPTION 'Approved task did not acquire a running lease';
   END IF;
@@ -274,8 +280,7 @@ BEGIN
     RAISE EXCEPTION 'Uncertain task was incorrectly claimed or rewritten';
   END IF;
 END
-$after_approval$;
-RESET ROLE;
+$after_approval_state$;
 
 -- The second, not-yet-linked case becomes a waiting_human task, never a claim.
 DO $new_task$
