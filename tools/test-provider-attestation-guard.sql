@@ -200,12 +200,16 @@ BEGIN
      OR pg_has_role('anon','velora_provider_attestor','MEMBER') THEN
     RAISE EXCEPTION 'An API role can assume the provider attestor role';
   END IF;
-  IF has_table_privilege('velora_provider_attestor','public.job_applications','INSERT') THEN
-    RAISE EXCEPTION 'Provider attestor must not be able to create application rows';
+  IF has_table_privilege('velora_provider_attestor','public.job_applications','INSERT')
+     OR has_table_privilege('velora_provider_attestor','public.velora_submission_cases','INSERT') THEN
+    RAISE EXCEPTION 'Provider attestor must not be able to create application or submission-case rows';
   END IF;
   IF NOT has_column_privilege('velora_provider_attestor','public.job_applications','adapter_verified','UPDATE')
      OR NOT has_column_privilege('velora_provider_attestor','public.job_applications','adapter_verification_evidence','UPDATE')
-     OR has_column_privilege('velora_provider_attestor','public.job_applications','role_title','UPDATE') THEN
+     OR has_column_privilege('velora_provider_attestor','public.job_applications','role_title','UPDATE')
+     OR NOT has_column_privilege('velora_provider_attestor','public.velora_submission_cases','adapter_verified','UPDATE')
+     OR NOT has_column_privilege('velora_provider_attestor','public.velora_submission_cases','adapter_verification_evidence','UPDATE')
+     OR has_column_privilege('velora_provider_attestor','public.velora_submission_cases','title','UPDATE') THEN
     RAISE EXCEPTION 'Provider attestor column grants are not narrow';
   END IF;
 END
