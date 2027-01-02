@@ -57,9 +57,40 @@ function inspectTree(node: any): void {
   }
   for (const child of node.children ?? []) inspectTree(child);
 }
+
+function assertRawSurrogateEscapes(text: string): void {
+  // Inspect original JSON string tokens before AST decoding can normalize escapes.
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '"') continue;
+    i++;
+    while (i < text.length && text[i] !== '"') {
+      if (text[i] !== "\\") { i++; continue; }
+      if (text[i + 1] !== "u") { i += 2; continue; }
+      const hex = text.slice(i + 2, i + 6);
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) { i += 6; continue; }
+      const code = Number.parseInt(hex, 16);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        const nextEscape = text.slice(i + 6, i + 8);
+        const lowHex = text.slice(i + 8, i + 12);
+        if (nextEscape !== "\\u" || !/^[0-9a-fA-F]{4}$/.test(lowHex)) {
+          throw new Error("unpaired high surrogate escape");
+        }
+        const low = Number.parseInt(lowHex, 16);
+        if (low < 0xdc00 || low > 0xdfff) throw new Error("invalid surrogate pair");
+        i += 12;
+      } else if (code >= 0xdc00 && code <= 0xdfff) {
+        throw new Error("unpaired low surrogate escape");
+      } else {
+        i += 6;
+      }
+    }
+  }
+}
+
 function parseStrict(bytes: Uint8Array): any {
   const text = decodeUtf8(bytes);
   assertDepth(text);
+  assertRawSurrogateEscapes(text);
   const errors: any[] = [];
   const root = parseTree(text, errors, { disallowComments: true, allowTrailingComma: false, allowEmptyContent: false });
   if (!root || errors.length) throw new SyntaxError("invalid strict JSON");
