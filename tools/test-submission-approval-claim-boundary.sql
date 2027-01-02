@@ -235,6 +235,7 @@ DROP TRIGGER fail_approval_audit ON public.automation_job_events;
 DROP FUNCTION public.fail_approval_audit();
 
 -- Owner approval atomically stamps the task and appends its audit event.
+SET ROLE service_role;
 SELECT public.velora_decide_automation_job_approval(
   '66666666-6666-4666-8666-666666666666',
   '11111111-1111-4111-8111-111111111111',
