@@ -9,7 +9,7 @@ import {
 
 const now = Date.parse("2027-01-01T12:00:00.000Z");
 
-Deno.test("reachability and exact title without an explicit open signal never establish verified_open", () => {
+Deno.test("reachability and title match alone remain unverified", () => {
   const result = classifySectorOpportunityCurrentStatus({
     titleMatch: true, pageText: "Senior Analyst Role. The page is available.",
     deadlineAt: "2027-02-01T00:00:00.000Z", nowMs: now,
@@ -17,26 +17,26 @@ Deno.test("reachability and exact title without an explicit open signal never es
   assertEquals(result.verification, "unverified");
 });
 
-Deno.test("explicit open signal plus future deadline establishes verified_open", () => {
+Deno.test("generic open phrases plus future deadlines are diagnostic, not record-level status", () => {
   const result = classifySectorOpportunityCurrentStatus({
     titleMatch: true, pageText: "Senior Analyst Role. Applications are open. Apply now.",
     deadlineAt: "2027-02-01T00:00:00.000Z", nowMs: now,
   });
-  assertEquals(result.verification, "verified_open");
+  assertEquals(result.verification, "unverified");
   assertEquals(result.openSignals.includes("applications are open"), true);
   assertEquals(result.hasFutureDeadline, true);
 });
 
-Deno.test("explicit open signal plus recent publication can verify a job without a deadline", () => {
+Deno.test("generic call-to-action plus recent publication cannot verify an undated listing", () => {
   const result = classifySectorOpportunityCurrentStatus({
     titleMatch: true, pageText: "Senior Analyst Role. Apply now.",
     publishedAt: "2026-12-20T00:00:00.000Z", nowMs: now,
   });
-  assertEquals(result.verification, "verified_open");
+  assertEquals(result.verification, "unverified");
   assertEquals(result.hasRecentPublication, true);
 });
 
-Deno.test("a past or malformed deadline cannot be rescued by a recent publication date", () => {
+Deno.test("a past or malformed deadline remains unverified", () => {
   const result = classifySectorOpportunityCurrentStatus({
     titleMatch: true, pageText: "Senior Analyst Role. Apply now.",
     deadlineAt: "2026-12-31T00:00:00.000Z",
@@ -45,12 +45,12 @@ Deno.test("a past or malformed deadline cannot be rescued by a recent publicatio
   assertEquals(result.verification, "unverified");
 });
 
-Deno.test("closure signals override positive open signals", () => {
+Deno.test("generic closure phrases are diagnostic and do not close an individual record", () => {
   const result = classifySectorOpportunityCurrentStatus({
     titleMatch: true, pageText: "Applications are open. This position has been filled.",
     deadlineAt: "2027-02-01T00:00:00.000Z", nowMs: now,
   });
-  assertEquals(result.verification, "verified_not_open");
+  assertEquals(result.verification, "unverified");
   assertEquals(result.closureSignals.includes("position has been filled"), true);
 });
 
@@ -62,7 +62,7 @@ Deno.test("title mismatch never establishes current status", () => {
   assertEquals(result.verification, "unverified");
 });
 
-Deno.test("unverified records use a 15-minute retry backoff and generic verified status refreshes after 24 hours", () => {
+Deno.test("unverified records use a 15-minute retry backoff", () => {
   const attempt = "2027-01-01T11:55:00.000Z";
   assertEquals(shouldRefreshSectorOpportunityStatus({
     sourceCheckedAt: attempt, currentStatus: "unverified", currentStatusCheckedAt: null,
@@ -76,25 +76,37 @@ Deno.test("unverified records use a 15-minute retry backoff and generic verified
   assertEquals(shouldRefreshSectorOpportunityStatus({
     sourceCheckedAt: attempt, currentStatus: "unverified", currentStatusCheckedAt: attempt,
   }, now + SECTOR_STATUS_RETRY_BACKOFF_MS + 1), true);
+});
+
+Deno.test("legacy generic verified statuses are immediately rechecked and downgraded", () => {
   assertEquals(shouldRefreshSectorOpportunityStatus({
     sourceCheckedAt: "2027-01-01T11:00:00.000Z",
     currentStatus: "verified_open",
-    currentStatusCheckedAt: "2027-01-01T00:00:00.000Z",
+    currentStatusCheckedAt: "2027-01-01T11:00:00.000Z",
     currentStatusMethod: SECTOR_CURRENT_STATUS_METHOD,
-  }, now), false);
+  }, now), true);
   assertEquals(shouldRefreshSectorOpportunityStatus({
     sourceCheckedAt: "2027-01-01T11:00:00.000Z",
-    currentStatus: "verified_open",
-    currentStatusCheckedAt: new Date(now - SECTOR_STATUS_FRESHNESS_MS - 1).toISOString(),
+    currentStatus: "verified_not_open",
+    currentStatusCheckedAt: "2027-01-01T11:00:00.000Z",
     currentStatusMethod: SECTOR_CURRENT_STATUS_METHOD,
   }, now), true);
 });
 
-Deno.test("source-specific verifier decisions are not overwritten by the generic page verifier", () => {
+Deno.test("source-specific verifier decisions are never overwritten by generic page checks", () => {
   assertEquals(shouldRefreshSectorOpportunityStatus({
     sourceCheckedAt: "2027-01-01T11:00:00.000Z",
     currentStatus: "verified_open",
     currentStatusCheckedAt: "2026-12-30T00:00:00.000Z",
     currentStatusMethod: "Grants.gov official Search2 + fetchOpportunity",
+  }, now), false);
+});
+
+Deno.test("source-specific decisions are preserved even when their timestamps are old", () => {
+  assertEquals(shouldRefreshSectorOpportunityStatus({
+    sourceCheckedAt: "2027-01-01T11:00:00.000Z",
+    currentStatus: "verified_open",
+    currentStatusCheckedAt: new Date(now - SECTOR_STATUS_FRESHNESS_MS - 1).toISOString(),
+    currentStatusMethod: "CanadaBuys official tender status",
   }, now), false);
 });
