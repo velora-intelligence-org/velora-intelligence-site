@@ -1,3 +1,4 @@
+import { fetchPinnedHttpsPostJson } from "../_shared/pinned-https-transport.ts";
 import { withSupabase } from "npm:@supabase/server@1";
 import { assertScheduledSourceAllowed } from "../_shared/source-rights-preflight.ts";
 
@@ -79,12 +80,12 @@ function safeErrorSummary(e: unknown): string {
 async function fetchDetail(id: string) {
   let response: Response;
   try {
-    response = await fetch(DETAIL_API, {
-      method: "POST",
-      headers: { "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "VeloraGlobalDiscovery/1.0" },
-      body: JSON.stringify({ opportunityId: Number(id) }),
-      signal: AbortSignal.timeout(20000)
-    });
+    response = await fetchPinnedHttpsPostJson(
+      DETAIL_API,
+      JSON.stringify({ opportunityId: Number(id) }),
+      {},
+      AbortSignal.timeout(10_000),
+    );
   } catch (e) {
     if (e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError")) throw new DetailFetchError("timeout");
     throw new DetailFetchError("network_error");
