@@ -491,3 +491,31 @@ The associated GitHub status contexts report `success` while their descriptions 
 - PR #206: source validation and public-schema permission tests passed on the current head; Grants.gov staging was skipped; current-head independent review and READY previews remain outstanding.
 
 No PR was merged, no workflow approval gate was bypassed, and no production migration, deployment, email, payment, application submission, or outreach was performed. **Release decision remains NOT PRODUCTION READY.**
+
+
+## Post-merge production deployment refresh — 2 January 2027, 06:14 UTC
+
+PR #206 was merged by the repository's review/merge process. The resulting current `main` head is `8c481b015703add43af010df05dec58b583ff28b` (merge commit for PR #206). The Grants.gov detail importer on `main` now rejects array-shaped payloads, emits bounded redacted error categories, and omits source-record identifiers from error samples. Its focused regression test is present in the main branch.
+
+### Exact-main Vercel production deployments
+
+Both Vercel projects have now produced **READY production deployments** from the exact current-main SHA above:
+
+| Project | Deployment | State | Production aliases |
+|---|---|---|---|
+| `velora-intelligence-site` | `dpl_BDCeHQpo2Mpa6xJyJbZhZNFkyn8b` | READY / production | `velora-intelligence-site.vercel.app` |
+| `velora-intelligence-site-org` | `dpl_oeYEgVpxjYnMRue3tNuGCNVin7VR` | READY / production | `velora-intelligence-site-org.vercel.app` |
+
+The Vercel status contexts on this exact main SHA both say “Deployment has completed.” This supersedes earlier statements that no current-main Vercel deployment was available. It does **not** make the earlier PR previews READY: the separate preview deployments for #318, #319, #321 and #322 remain canceled by Ignored Build Step. The deployment record proves Vercel marked these production deployments READY and assigned the listed aliases; it does not by itself prove all authenticated application journeys or backend workflows.
+
+### Exact-main GitHub checks
+
+- Website health check run `53258693551`: success. Its job completed HTML validation, checked Vercel production pages, and verified Gmail OAuth and Paystack browser-origin/authentication gates.
+- GitHub Pages deploy run `53258693507`: success.
+- Velora source validation run `53258693619`: still in progress at the time of this refresh. Its source-validation job had completed the static checks, Deno type-checks and regression contracts; the Shopify Vault, PostgreSQL migration, Shopify OAuth E2E and remaining container jobs were still running. Do not report the full source-validation workflow as passed until the run concludes successfully.
+
+### Remaining release blockers
+
+The production frontend deployment is now current on the exact main SHA, but Velora is not fully production-ready. Production Supabase schema/function/migration parity and runtime authorization remain unverified; provider staging and end-to-end application submission/receipt evidence remain incomplete; email and automated submission remain disabled; independent security review and exact-head gates remain outstanding on other security-sensitive PRs. PRs #318, #319 and #322 became non-mergeable after main advanced and need clean current-main reconstruction/rebase before further review. PR #321 remains open as a documentation-only report branch and should be refreshed against the new main before merge.
+
+No production database migration, Edge Function rollout, scheduler activation, email send, payment, application submission or outreach was performed. **Release decision remains NOT PRODUCTION READY**, notwithstanding the now-confirmed READY frontend deployments.
