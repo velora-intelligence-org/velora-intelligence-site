@@ -99,7 +99,7 @@ Deno.test("lost source-run lease prevents the opportunity compare-and-set write"
 Deno.test("stale compare-and-set is reported as concurrent change and finalizes partial", async () => {
   const db = new FakeDb();
   db.casMatches = false;
-  const result = await withPublisherPage(() => inspect({ ...row, db }));
+  const { result } = await withPublisherPage((fetcher) => inspect({ ...row, db }, fetcher));
   assertEquals(result.outcome, "concurrent_verification_changed");
   assertEquals(result.source_verified, false);
   assertEquals(db.finalizations.length, 1);
@@ -108,7 +108,7 @@ Deno.test("stale compare-and-set is reported as concurrent change and finalizes 
 
 Deno.test("successful publisher evidence writes current status and finalizes source run", async () => {
   const db = new FakeDb();
-  const result = await withPublisherPage(() => inspect({ ...row, db }));
+  const { result } = await withPublisherPage((fetcher) => inspect({ ...row, db }, fetcher));
   assertEquals(result.outcome, "reachable_title_match");
   assertEquals(result.source_verified, true);
   assertEquals(result.current_status_verification, "verified_open");
