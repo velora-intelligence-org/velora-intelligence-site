@@ -1,0 +1,52 @@
+name: Agent run history live RLS integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20270102090000_agent_runs_creator_rls.sql"
+      - "supabase/tests/agent_runs_creator_rls_integration_test.sql"
+      - ".github/workflows/agent-runs-rls-integration.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20270102090000_agent_runs_creator_rls.sql"
+      - "supabase/tests/agent_runs_creator_rls_integration_test.sql"
+      - ".github/workflows/agent-runs-rls-integration.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-rls:
+    name: PostgreSQL 17 two-user RLS integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: velora_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d velora_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Execute real migration and RLS assertions
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host 127.0.0.1 --username postgres --dbname velora_test \
+            --set ON_ERROR_STOP=1 \
+            --file supabase/tests/agent_runs_creator_rls_integration_test.sql
