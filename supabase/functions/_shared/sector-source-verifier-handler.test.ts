@@ -119,6 +119,40 @@ Deno.test("generic publisher reachability writes source provenance but never a v
   assertEquals(db.updates[0].current_status_verification, "unverified");
   assertEquals(db.finalizations.length, 1);
   assertEquals(db.finalizations[0].p_status, "succeeded");
-  assertStringIncludes(String(db.updates[0].match_explanation.source_verification.detail), "reachable");
-  assertEquals(db.updates[0].match_explanation.source_verification.current_status_evidence.classification, "unverified");
+  assertStringIncludes(String(db.updates[0].match_explanation.source_page_verification.detail), "reachable");
+  assertEquals(db.updates[0].match_explanation.source_page_verification.current_status_evidence.classification, "unverified");
+});
+
+Deno.test("generic page verification preserves source-specific current-status provenance", async () => {
+  const db = new FakeDb();
+  const sourceSpecificEvidence = {
+    method: "official_canadabuys_csv_reference_and_title_match",
+    outcome: "verified_open",
+    reference_match: true,
+    title_match: true,
+  };
+  const sourceSpecificRow = {
+    ...row,
+    source_name: "CanadaBuys — Open Tender Notices CSV",
+    source_url: "https://canadabuys.canada.ca/en/tender-opportunities",
+    source_verified: true,
+    current_status_verification: "verified_open",
+    current_status_checked_at: "2027-01-02T10:00:00.000Z",
+    match_explanation: { source_verification: sourceSpecificEvidence },
+    db,
+  };
+  const { result } = await withPublisherPage((fetcher) => inspect(sourceSpecificRow, fetcher));
+  assertEquals(result.source_verified, true);
+  assertEquals(result.current_status_verification, "verified_open");
+  assertEquals(db.updates.length, 1);
+  assertEquals(db.updates[0].current_status_verification, undefined);
+  assertEquals(db.updates[0].current_status_checked_at, undefined);
+  assertEquals(
+    db.updates[0].match_explanation.source_verification,
+    sourceSpecificEvidence,
+  );
+  assertEquals(
+    db.updates[0].match_explanation.source_page_verification.current_status_evidence.classification,
+    "unverified",
+  );
 });

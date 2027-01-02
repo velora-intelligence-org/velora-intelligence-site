@@ -232,7 +232,11 @@ export async function inspect(row: any, fetcher: typeof fetch = fetch): Promise<
 
   const prior = row.match_explanation && typeof row.match_explanation === "object" &&
     !Array.isArray(row.match_explanation) ? row.match_explanation : {};
-  const priorSourceVerification = prior.source_verification && typeof prior.source_verification === "object"
+  // Source-specific adapters (for example CanadaBuys) own source_verification.
+  // Generic page checks use a separate namespace and must never erase that evidence.
+  const priorSourceVerification = prior.source_page_verification && typeof prior.source_page_verification === "object"
+    ? prior.source_page_verification
+    : prior.source_verification && typeof prior.source_verification === "object"
     ? prior.source_verification : {};
   const priorCurrentStatusMethod = String(priorSourceVerification.current_status_method || "");
   const priorGenericStatusCheckedAt = toIsoTimestamp(priorSourceVerification.current_status_checked_at);
@@ -280,7 +284,7 @@ export async function inspect(row: any, fetcher: typeof fetch = fetch): Promise<
   };
   const opportunityPatch: Record<string, unknown> = {
     source_verified: verified,
-    match_explanation: { ...prior, source_verification: verification },
+    match_explanation: { ...prior, source_page_verification: verification },
     updated_at: checkedAt
   };
   // Generic page text is diagnostic only; only source-specific record-level adapters
@@ -373,7 +377,8 @@ export default {
       if (queryError) return Response.json({ error: queryError.message }, { status: 500 });
       if (!page?.length) break;
       for (const row of page) {
-        const sourceVerification = row.match_explanation?.source_verification;
+        const sourceVerification = row.match_explanation?.source_page_verification ??
+          row.match_explanation?.source_verification;
         const checkedAt = sourceVerification?.checked_at;
         const parsed = checkedAt ? Date.parse(String(checkedAt)) : Number.NaN;
         const shouldRefresh = shouldRefreshSectorOpportunityStatus({
