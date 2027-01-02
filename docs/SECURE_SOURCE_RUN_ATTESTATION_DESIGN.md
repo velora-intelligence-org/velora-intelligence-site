@@ -79,3 +79,36 @@ All steps must occur in one transaction. A failed check must leave no nonce, att
 ## Explicit non-goals
 
 This design does not authorize production migrations, key provisioning, secret rotation, importer activation, scheduler changes, provider submissions, or any claim that existing source-run rows are verified. It does not establish that a source is currently open, that an opportunity is eligible, or that a provider authorized automated access.
+
+## Pre-implementation architecture decision: verifier boundary
+
+**Decision status:** unresolved pending an isolated PostgreSQL 17 proof and independent security review. Do not implement an assumption that PostgreSQL `pgcrypto` can verify the selected asymmetric signature algorithm. Extension availability and supported verification primitives must be demonstrated on the exact hosted PostgreSQL runtime before choosing a database-native verifier.
+
+### Preferred candidate: isolated verifier service plus dedicated database login
+
+A dedicated attestation-verifier Edge Function would:
+
+1. Load the issuer's public-key metadata and scope from the private registry using a read-only path.
+2. Verify the signed, deterministic statement using a standard runtime cryptographic API (candidate: Ed25519 via WebCrypto, subject to a Deno/Supabase runtime compatibility test).
+3. Connect to PostgreSQL using a dedicated, least-privilege database login credential that is provisioned out-of-band and is unavailable to the TED/World Bank importer functions and ordinary service-role callers.
+4. Invoke one finalization function. That function locks the exact run, rechecks issuer/key activation and scope, lease ownership, current run context, and exact signed fields; inserts the nonce and immutable attestation; and transitions the run to terminal state in one transaction.
+
+The database must grant finalization only to the dedicated verifier login role. It must explicitly revoke execution from `anon`, `authenticated`, and the shared `service_role`; importer functions must not possess the verifier database credential. The dedicated login role must have no direct table write privileges and must be limited to the narrowly scoped finalizer. The function must verify the caller identity with a role check that cannot be satisfied by a caller-controlled `SET ROLE` path.
+
+This separates cryptographic signature verification from the database transaction. Atomicity is preserved for nonce consumption, attestation persistence, run-state comparison, and terminal finalization; the finalizer trusts the verifier only because the database credential is isolated and uniquely held by the verifier service. Key activation/revocation and exact run fields are rechecked inside the transaction to close time-of-check/time-of-use gaps. If the isolated credential cannot be securely provisioned and restricted, this candidate is rejected.
+
+### Alternative: database-native signature verification
+
+A database-native verifier may be preferred only if the exact hosted PostgreSQL runtime has a supported, maintained cryptographic primitive for the selected signature scheme, with a narrow security-definer wrapper and no issuer private key in the database. Prove extension availability, function semantics, key parsing, constant-time behavior where relevant, and privilege isolation in CI and staging. Do not assume an extension is installed merely because it exists in upstream PostgreSQL documentation.
+
+### Required proof before implementation
+
+- Demonstrate that importer-held shared service-role credentials cannot invoke the finalizer, directly mutate attestation tables, or assume the dedicated verifier role.
+- Demonstrate that the dedicated verifier credential is absent from importer function configuration and unavailable to ordinary application clients.
+- Prove that a forged statement, revoked key, wrong source/importer/org, altered run field, expired timestamp, invalid lease, duplicate nonce, and concurrent finalization are rejected.
+- Prove that failure leaves no nonce/attestation row and does not change terminal status; success creates exactly one attestation and one terminal transition.
+- Test verifier outage, database outage, key rotation overlap, emergency revocation, and credential rotation/recovery.
+- Enumerate all role memberships, table privileges, function EXECUTE grants, default privileges, and SECURITY DEFINER search paths on a clean install and upgrade fixture.
+- Verify the hosted Deno runtime's chosen signature API against known-good and known-bad test vectors before using it in production code.
+
+No key, login credential, secret, role membership, or production object is created by this design note. No historical telemetry is promoted to attested evidence.
