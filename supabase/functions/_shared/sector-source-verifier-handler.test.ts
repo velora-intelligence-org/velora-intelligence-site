@@ -32,6 +32,7 @@ class FakeDb {
   heartbeatOwned = true;
   casMatches = true;
   updates: any[] = [];
+  sourceRunInserts = 0;
   finalizations: any[] = [];
   rpcCalls: string[] = [];
   from(table: string) { return new Query(this, table); }
@@ -54,6 +55,7 @@ class FakeDb {
       return { data: { source_url: "https://jobicy.com/api/jobs", permitted_fields: ["title"] }, error: null };
     }
     if (query.table === "sector_source_runs" && query.operation === "insert") {
+      this.sourceRunInserts++;
       return { data: { id: "source-run-test" }, error: null };
     }
     if (query.table === "sector_opportunities" && query.operation === "update") {
@@ -84,6 +86,7 @@ Deno.test("source-rights denial prevents publisher fetch and source-run creation
   assertEquals(result.source_verified, false);
   assertEquals(db.rpcCalls.includes("velora_heartbeat_source_run"), false);
   assertEquals(db.updates.length, 0);
+  assertEquals(db.sourceRunInserts, 0);
   assertEquals(calls, 0);
 });
 
