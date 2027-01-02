@@ -282,3 +282,53 @@ Use a disposable PostgreSQL 17 clone with representative production-scale data a
 Capture `EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS)` only on the disposable clone, not on production. Keep any index proposal as a separately reviewed migration with rollback and storage/write-amplification evidence. No production index, schema, timeout, function, or scheduler change is authorized by this diagnostic.
 
 A separate second EXPLAIN request failed due to connection timeout. This is recorded as an unavailable diagnostic result, not as evidence of a query-level timeout.
+
+
+## Confirmed production migration and RPC gap — 2027-01-02
+
+A fresh Supabase Management API migration inventory succeeded. It returned 154 recorded migrations, with the newest applied version still `20261225002058`. The project reports `ACTIVE_HEALTHY` on PostgreSQL `17.12.0.002`. This is a successful migration-ledger read, not an inference from a timeout.
+
+A successful read-only `pg_proc` query scoped to `public` returned zero rows for all five current-main RPC dependencies:
+
+- `velora_heartbeat_source_run`
+- `velora_finalize_source_run`
+- `velora_list_verified_revenue_receipts`
+- `velora_record_manual_revenue`
+- `velora_process_paystack_webhook`
+
+The repository contains these later migration files, none of whose versions appears in the production ledger returned by the inventory:
+
+| Migration version | File | Dependency / purpose |
+|---|---|---|
+| `20261227233000` | `restrict_source_run_recorder` | Restricts source-run recorder access. |
+| `20261229100000` | `revoke_authenticated_source_run_recorder` | Removes authenticated execution from the legacy recorder. |
+| `20261229210000` | `manual_revenue_owner_rpc` | Creates the narrow manual-revenue executor role and owner-scoped RPCs. |
+| `20261229220000` | `verified_receipt_read_completeness` | Restricts collected-revenue reads to provider-verified receipts. |
+| `20261230210000` | `reconcile_stale_source_runs` | Adds bounded stale-run reconciliation. |
+| `20261230230000` | `prevent_reconciled_source_run_overwrite` | Makes reconciled source runs terminal. |
+| `20261231010000` | `add_source_run_lease_heartbeats` | Adds lease columns and source-run heartbeat/finalizer RPCs. |
+| `20270101023510` | `verified_paystack_receipt_read` | Tightens verified Paystack receipt read criteria. |
+| `20270101030000` | `paystack_database_verified_webhook` | Adds the isolated database Paystack signature verifier and protected payment transition. |
+
+The list above is a bounded set of directly relevant, currently absent migration versions; it is not the complete set of post-baseline repository migrations. Do not replay these files individually or out of order. The exact ordered chain, dependencies, roles, grants, and any later corrective migrations must be reviewed as a whole.
+
+### Paystack migration precondition check
+
+The `20270101030000_paystack_database_verified_webhook.sql` migration deliberately aborts if legacy verified receipt rows or paid store orders exist. A successful read-only production aggregate returned:
+
+- `store_orders` with `status='paid'`: **0**
+- `global_revenue_ledger` receipt rows with `status='verified'`: **0**
+
+This means the migration's two explicit legacy-state guards would not currently reject the observed data snapshot. It is not a complete migration-readiness verdict: other schema, role, Vault, trigger, extension, grant, lock, backup, and rollback preconditions remain to be tested. Recheck these counts immediately before any future approved staging/production window; do not treat this observation as authorization to apply the migration.
+
+### Current disposition
+
+1. The five required public RPC names are absent in production; the main entrypoints depending on them remain non-deployable.
+2. The source-run lease migration and security restrictions are not applied; do not activate or deploy importers that require them.
+3. The narrow manual-revenue role and receipt-read controls are not present; keep production revenue reporting conservative and do not trust caller-submitted receipt evidence.
+4. The Paystack database verifier migration is absent. Keep the currently deployed payment path unchanged until an isolated migration rehearsal, exact signature tests, security review, and rollback/replay plan pass.
+5. No production writes, migrations, Edge Function deployments, secret changes, or schedule changes were performed during this follow-up.
+
+### Required next engineering work
+
+Build a disposable PostgreSQL 17 upgrade fixture from the exact production baseline, apply the full ordered migration chain in the fixture, and run the repository's SQL trust-boundary tests. Include the Paystack guard with explicit tests for zero and non-zero legacy states. Verify all five RPC signatures, owners, grants, `SECURITY DEFINER` settings, trigger behavior, and role memberships. Only after successful independent review should a separate production change proposal be prepared; production remains unchanged without explicit authorization.
