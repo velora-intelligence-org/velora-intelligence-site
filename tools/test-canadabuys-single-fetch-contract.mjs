@@ -11,7 +11,11 @@ const finalizationMigration = read("supabase/migrations/20261230220000_canadabuy
 const config = read("supabase/config.toml");
 
 test("CanadaBuys connector performs one bounded official fetch only after both rights gates and lease claim", () => {
-  assert.equal((connector.match(/await fetch\(/g) || []).length, 1);
+  const fetchDataset = connector.slice(connector.indexOf("async function fetchDataset"), connector.indexOf("export default"));
+  assert.match(connector, /import \\{ fetchPinnedHttps \\} from "\.\\.\\/_shared\\/pinned-https-transport\\.ts"/);
+  assert.equal((fetchDataset.match(/fetchPinnedHttps\\(/g) || []).length, 1);
+  assert.doesNotMatch(fetchDataset, /\\bfetch\\s*\\(/);
+  assert.match(connector, /MAX_BYTES=1_000_000/);
   assert.ok(connector.indexOf("assertSourceRightsAndClaim(db)") < connector.indexOf("externalFetchPerformed=true"));
   assert.ok(connector.indexOf("externalFetchPerformed=true") < connector.indexOf("const dataset=await fetchDataset()"));
   assert.ok(connector.indexOf("revalidateClaimRights(db,claim)") < connector.indexOf("externalFetchPerformed=true"));
