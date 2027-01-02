@@ -42,3 +42,32 @@ The five key deployed sources were retrieved successfully except `velora-grantsg
 ## Explicit non-actions
 
 No production database writes, migrations, Edge Function deployments, secret changes, scheduler changes, queue activations, provider submissions, customer outreach, or revenue writes were performed during this inventory.
+
+
+## Focused revenue-function evidence refresh — 2 January 2027
+
+A second read-only retrieval was performed after the original inventory. The exact deployed metadata and source digest are:
+
+| Field | Observed value |
+|---|---|
+| Function | `velora-referral-revenue-engine` |
+| Deployed version | `2` |
+| Runtime status | `ACTIVE` |
+| Gateway `verify_jwt` | `false` |
+| Deployed source SHA-256 | `9cb63715c61d2d27bb4a9365c9b7edf69e3e59b14303738597a489286bd6344b` |
+| Deployed source origin allowlist | `https://odorhenry002.github.io` |
+| Current canonical site | `https://velora-intelligence-site.vercel.app` |
+
+Important authentication distinction: gateway JWT verification is disabled, but the function itself requires a Bearer token, calls Supabase Auth `getUser(token)`, and compares the resulting actor to a hard-coded workspace owner ID. The source also checks the organization owner before processing actions. Therefore, this is not evidence of anonymous receipt-writing access. The old origin allowlist is a browser CORS restriction, not a substitute for authentication or a server-side authorization boundary.
+
+The deployed `record_revenue` action still accepts `receipt` as an entry type, checks only that a payment reference is non-empty and the evidence URL uses HTTPS, then inserts the ledger row with `status = 'verified'`, `verified_at`, and `verified_by`. It does not call Paystack's transaction verification endpoint or a trusted Paystack receipt-writer RPC before making that classification. This is an owner-authenticated data-integrity and revenue-truthfulness risk: an owner session (or compromised owner credential) can cause an unverified reference to be represented as collected revenue. It is not proof that an outsider can do so without the owner credential.
+
+Current-main source has the contrary guard: its manual revenue action permits only forecasts, agreements, and invoices; it rejects payment references and evidence URLs; and it routes verified receipt reads through the owner-authenticated verified-receipt RPC. Existing regression coverage is present in `tools/test-referral-revenue-engine.mjs` and `supabase/tests/paystack_verified_receipt_writer_test.sql`.
+
+A fresh bounded production aggregate query returned:
+- `global_revenue_ledger` rows where `entry_type='receipt'` and `status='verified'`: **0**
+- `store_orders` rows where `status='paid'`: **0**
+
+These counts are a point-in-time result, not a guarantee about future writes. Do not count any receipt produced by the deployed version 2 path as independently verified cash. Keep the function unreconciled and do not deploy or change its configuration until the database migration provenance, reviewed current-main source, function secret/configuration dependencies, and staged rollback plan are established.
+
+This focused retrieval was read-only. No function configuration, production data, secrets, schedules, or payment state was changed.
