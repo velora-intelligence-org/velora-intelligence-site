@@ -8,7 +8,7 @@ const source = readFileSync(
 );
 
 test("Grants.gov detail enrichment uses the fixed-endpoint pinned HTTPS POST transport", () => {
-  assert.match(source, /import \{ fetchPinnedHttpsPostJson \} from "\.\.\/\.\.\/\.\.\/functions\/\.\.\/\_shared\/pinned-https-transport\.ts"/);
+  assert.match(source, /import \\{ fetchPinnedHttpsPostJson \\} from "\.\.\\/_shared\\/pinned-https-transport\\.ts"/);
   assert.match(source, /fetchPinnedHttpsPostJson\(\s*DETAIL_API,\s*JSON\.stringify\(\{ opportunityId: Number\(id\) \}\)/);
   assert.doesNotMatch(source, /response = await fetch\(DETAIL_API/);
   assert.match(source, /AbortSignal\.timeout\(10_000\)/);
