@@ -165,8 +165,95 @@ These requests used `pg_net/0.20.4` as the user agent in the sampled failure rec
 ### Interpretation and required follow-up
 
 - The logs prove that non-2xx scheduled invocations occurred; they do **not** establish the underlying application exception or whether any specific 409 was an expected lease/concurrency conflict.
-- The corresponding `function_logs` sample showed boot and shutdown events but no structured `level=error` entries for the sampled executions. Root cause is therefore **unresolved**; do not label these as provider failures, timeouts, lease losses, or harmless conflicts without further evidence.
+- For the sampled task-worker, sector-verifier, and Grants.gov enrichment executions, `function_logs` showed boot/shutdown without an application error message; their root causes remain **unresolved**. A separate remote-work discovery execution did emit a structured SQL statement-timeout error, documented below. Do not generalize that timeout to the other functions.
 - Preserve the current fail-closed production posture. Do not activate, disable, redeploy, or retry workers based solely on these HTTP summaries.
 - Next investigation: correlate each request with scheduler/pg_net invocation records and database-side run/job state; add bounded structured error telemetry that excludes credentials, lease tokens, and applicant data; then reproduce each failure against disposable PostgreSQL 17 and the pinned Edge Runtime before proposing a production fix.
 - Reconcile any claimed task completion against persisted job state and immutable artifacts; an HTTP 500 alone does not prove a task was lost or duplicated.
 
+
+
+## Remote-work scheduled discovery: correlated SQL timeout and deployed drift — 2027-01-02
+
+Read-only investigation of the 2027-01-01 10:30Z–2027-01-02 10:30Z window correlated one failing invocation of `velora-scheduled-remote-work-discovery` with its Edge Function console output:
+
+- HTTP response: `502` at `2027-01-02T07:08:51.116Z`.
+- Execution ID: `04bbd892-3157-48fe-a87a-7c935f7973f0`.
+- Function log: `Velora remote-work scheduled discovery failed: canceling statement due to statement timeout | 57014`.
+- PostgreSQL logs contain repeated `canceling statement due to statement timeout` events with SQLSTATE `57014` across the same window, including multiple events around the scheduled invocation times.
+
+This proves that at least one remote-work discovery failure was caused by a database statement timeout. It does not identify which exact SQL statement timed out; the available Postgres error rows did not include query text or process identifiers. Do not infer a single slow query or change global statement timeouts without query-level evidence.
+
+### Deployed function drift
+
+Read-only function retrieval reported deployed `velora-scheduled-remote-work-discovery` version **24**, deployed bundle SHA-256:
+
+`389cbc2656e9c39a48bbd376588690cbede8dfb8213e09c3df3fcb3eb604cfa4`
+
+Current repository `main` source is `supabase/functions/velora-scheduled-remote-work-discovery/index.ts`, Git blob SHA:
+
+`056c54c5946382f0805c5c8fa24bf7c483c99fdd`
+
+The hashes are different representations and must not be compared directly. Source inspection found the deployed v24 bundle does not contain the current main implementation's:
+- source-rights preflight before importer execution;
+- lease token and heartbeat protection;
+- compare-and-set source-run finalization;
+- bounded one-source feed path and corresponding current evidence semantics.
+
+The deployed function instead has a legacy multi-feed path and direct source-run updates. This is a material production drift and trust-boundary gap. It is **not** authorization to deploy the main version: the live `sector_source_runs` schema was separately confirmed to lack `lease_token` and `heartbeat_at`, which the current implementation requires.
+
+### Other sampled HTTP failures
+
+For selected `velora-task-worker` (500), `velora-sector-opportunity-source-verifier` (500), and `velora-grantsgov-detail-enrichment` (502) executions, their correlated function console logs contained boot/shutdown records but no application error message. Their causes remain unresolved; do not attribute the remote-work SQL timeout to these functions.
+
+### Required safe follow-up
+
+1. Correlate each remote-work run ID with its exact SQL operations using staging instrumentation or query-level diagnostics that do not expose applicant data, secrets, or lease tokens.
+2. Reproduce the legacy and current query patterns against a disposable PostgreSQL 17 database with representative row counts, indexes, and statement-timeout settings.
+3. Build a staged migration/deployment plan for the missing lease columns and source-run invariants, including backup/restore and rollback evidence, before any production deployment.
+4. Do not raise database statement timeouts, activate/deactivate schedules, retry jobs, deploy functions, or apply migrations as an unreviewed response to these logs.
+
+No production function, migration, schedule, secret, or database row was changed during this investigation.
+
+
+### PostgreSQL statement-timeout query signatures
+
+A second read-only aggregation of the same 24-hour log window found **275** PostgreSQL events with SQLSTATE `57014`; **272** included a parsed query signature. Grouping by query ID and database role, with string literals redacted, showed these highest-frequency signatures:
+
+| Timeout events | Database role | Redacted statement shape |
+|---:|---|---|
+| 42 | `authenticator` | PostgREST SELECT on `sector_opportunities` filtering organization, `source_verified`, status, non-null source URL, and excluded URLs; returns listing fields and deadline ordering. |
+| 34 | `authenticator` | PostgREST call to `velora_worker_claim_jobs` with organization, worker, limit, and lease duration. |
+| 32 | `supabase_admin` | Read from `extensions.pg_stat_statements` joined to `pg_database`. |
+| 24 | `authenticator` | PostgREST SELECT on `sector_opportunities` filtered by source name, non-null source record ID, and `evidence_excerpt ILIKE`. |
+| 14 | `authenticator` | PostgREST SELECT on `sector_opportunities` filtered by organization and `source_verified`, including a total-count query. |
+| 14 | `authenticator` | INSERT into `sector_source_runs` via PostgREST. |
+| 13 | `postgres` | `SELECT public.velora_refresh_canadabuys_triage_tasks()`. |
+| 11 | `authenticator` | UPDATE of `sector_source_runs` via PostgREST. |
+
+The log aggregation is by normalized query identity, not by Edge Function execution. Some statements are shared across workers and clients; the counts cannot be assigned to a particular scheduled function without request/session correlation. The `supabase_admin` rows also include diagnostic/observability queries and should not be confused with product workload.
+
+### Performance investigation priorities
+
+1. Inspect EXPLAIN plans and index coverage in a disposable PG17 copy for the `sector_opportunities` filtering/count signatures, with representative row counts and RLS enabled.
+2. Reproduce `velora_worker_claim_jobs` under realistic concurrent claim load; measure lock waits, scan rows, and lease-update contention.
+3. Separate application workload from observability/diagnostic SQL when analyzing the `pg_stat_statements` and database-size probes.
+4. Review `sector_source_runs` insert/update patterns and CanadaBuys triage refresh separately; do not infer that all 57014 events share one cause.
+5. Do not add speculative indexes, raise global timeouts, or rewrite live functions until plans, lock evidence, and rollback-safe staging tests support a specific change.
+
+
+### Read-only production table/index context
+
+A read-only catalog/statistics snapshot taken during the investigation reported:
+
+| Table | Estimated rows | Total size | Seq scans | Index scans | Estimated dead tuples | Last auto-analyze |
+|---|---:|---:|---:|---:|---:|---|
+| `sector_opportunities` | 68,097 | 313 MB | 8,280 | 5,969,897 | 12,522 | 2026-12-31 03:31Z |
+| `automation_jobs` | 6,327 | 47 MB | 2,288 | 22,907,017 | 462 | 2027-01-02 05:40Z |
+| `sector_source_runs` | 9,444 | 9.6 MB | 331 | 11,761 | 1,434 | 2027-01-01 20:34Z |
+
+These are PostgreSQL estimates/cumulative statistics, not exact live row counts or proof that a particular query used a sequential scan. The `sector_opportunities` index inventory includes:
+- `sector_opportunities_source_verification_probe_idx` on `(organization_id, source_verified, source_url)` including `id`;
+- `sector_opportunities_unverified_handoff_queue_idx` on `(organization_id, deadline_at, created_at)`, partial to unverified rows with a source URL and eligible workflow statuses;
+- no listed trigram/GIN index on `evidence_excerpt`, despite a recurring query signature using `evidence_excerpt ILIKE`.
+
+This inventory suggests concrete plan-review targets but does not justify adding indexes yet. In particular, the existing partial handoff index may already support the `source_verified=false` branch; the actual bound parameter values and EXPLAIN plans are needed before proposing an index or query rewrite. Validate plans in a disposable PG17 clone with RLS and representative data, and measure write amplification/storage cost as well as read latency.
