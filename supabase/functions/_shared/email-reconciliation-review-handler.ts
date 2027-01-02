@@ -23,11 +23,17 @@ function jsonResponse(req: Request, status: number, body: Record<string, unknown
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers });
 }
 
-function decode64(value: string): Uint8Array<ArrayBuffer> {
+function decode64(value: string): Uint8Array {
   const binary = atob(value);
   const bytes = new Uint8Array(new ArrayBuffer(binary.length));
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
   return bytes;
+}
+
+// Keep byte inputs compatible with Deno 2.1's non-generic Uint8Array types.
+// decode64 allocates ordinary ArrayBuffers, so this bridge is limited to these bytes.
+function asBufferSource(bytes: Uint8Array): BufferSource {
+  return bytes as unknown as BufferSource;
 }
 
 async function gmailAccessToken(db: any, organizationId: string, ownerId: string, deps: Dependencies) {
@@ -44,11 +50,11 @@ async function gmailAccessToken(db: any, organizationId: string, ownerId: string
     throw new Error("The connected Gmail account does not have the required read-only scope.");
   const keyBytes = decode64(encryptionKey);
   if (keyBytes.length !== 32) throw new Error("Gmail encryption key is invalid.");
-  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "AES-GCM" }, false, ["decrypt"]);
+  const key = await crypto.subtle.importKey("raw", asBufferSource(keyBytes), { name: "AES-GCM" }, false, ["decrypt"]);
   const clear = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: decode64(connection.refresh_token_iv) },
+    { name: "AES-GCM", iv: asBufferSource(decode64(connection.refresh_token_iv)) },
     key,
-    decode64(connection.refresh_token_ciphertext)
+    asBufferSource(decode64(connection.refresh_token_ciphertext))
   );
   const refreshToken = new TextDecoder().decode(clear);
   const tokenResponse = await deps.fetch("https://oauth2.googleapis.com/token", {
