@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { fetchPinnedHttps } from "../_shared/pinned-https-transport.ts";
 
 const ALLOWED_ORIGINS = new Set([
   "https://velora-intelligence-site.vercel.app",
@@ -20,11 +21,11 @@ function isPublicHttps(raw: string): URL | null {
   try {
     const u = new URL(raw);
     if (u.protocol !== "https:" || u.username || u.password) return null;
+    if (u.port && u.port !== "443") return null;
     const h = u.hostname.toLowerCase();
     if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") ||
-        h === "127.0.0.1" || h === "::1" || /^10\./.test(h) ||
-        /^192\.168\./.test(h) || /^169\.254\./.test(h) ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return null;
+        h.endsWith(".internal") || h.endsWith(".test")) return null;
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) return null;
     return u;
   } catch { return null; }
 }
@@ -92,12 +93,12 @@ Deno.serve(async (req) => {
       let deadlineEvidence: string[] = [];
       let eligibilityEvidence: string[] = [];
       try {
-        const response = await fetch(url.toString(), {
-          method: "GET",
-          redirect: "manual",
-          headers: { "User-Agent": "VeloraSourceEvidenceBot/1.0 (+https://odorhenry002.github.io/velora-intelligence-site/)", "Accept": "text/html,application/xhtml+xml,application/pdf,*/*", "Range": "bytes=0-65535" },
-          signal: AbortSignal.timeout(12000)
-        });
+        const response = await fetchPinnedHttps(
+          url.toString(),
+          "text/html,application/xhtml+xml,application/pdf,*/*",
+          {},
+          AbortSignal.timeout(12000)
+        );
         httpStatus = response.status;
         contentType = response.headers.get("content-type") ?? "";
         if (httpStatus >= 200 && httpStatus < 300 && (contentType.includes("text/html") || contentType.includes("application/xhtml+xml"))) {

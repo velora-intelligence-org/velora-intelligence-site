@@ -1,4 +1,5 @@
 import { withSupabase } from "npm:@supabase/server@1";
+import { fetchPinnedHttps } from "../_shared/pinned-https-transport.ts";
 
 const ORG_ID = "fe577b61-ce5a-4a47-9663-32cf9a19b2d7";
 const TIMEOUT_MS = 10000;
@@ -11,7 +12,8 @@ async function probe(urlValue: string, sourceName: string, accessMode: string) {
   try { url = new URL(urlValue); } catch { return { status: "degraded", error: "Invalid source URL." }; }
   if (url.protocol !== "https:" || url.username || url.password ||
       /^(localhost|.*\.localhost|.*\.local)$/i.test(url.hostname) ||
-      /^\d{1,3}(\.\d{1,3}){3}$/.test(url.hostname)) {
+      /^\d{1,3}(\.\d{1,3}){3}$/.test(url.hostname) ||
+      (url.port !== "" && url.port !== "443")) {
     return { status: "degraded", error: "Unsafe or unsupported source URL; no request made." };
   }
   const headers = {
@@ -22,52 +24,13 @@ async function probe(urlValue: string, sourceName: string, accessMode: string) {
     let response: Response;
     let method = "GET";
     if (/Grants.gov Applicant Search API/i.test(sourceName)) {
-      method = "POST";
-      response = await fetch(url.toString(), {
-        method,
-        redirect: "manual",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ rows: 1, oppStatuses: "posted" }),
-        signal: AbortSignal.timeout(TIMEOUT_MS)
-      });
+      return { status: "degraded", error: "POST probes are blocked by the pinned HTTPS fail-closed boundary; no request made." };
     } else if (/TED Europe public procurement API/i.test(sourceName)) {
-      method = "POST";
-      response = await fetch(url.toString(), {
-        method,
-        redirect: "manual",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: "PD>=2026-12-01",
-          limit: 1,
-          fields: ["publication-number", "publication-date", "title"]
-        }),
-        signal: AbortSignal.timeout(TIMEOUT_MS)
-      });
+      return { status: "degraded", error: "POST probes are blocked by the pinned HTTPS fail-closed boundary; no request made." };
     } else if (accessMode === "manual") {
-      method = "HEAD";
-      response = await fetch(url.toString(), {
-        method,
-        redirect: "manual",
-        headers,
-        signal: AbortSignal.timeout(TIMEOUT_MS)
-      });
-      if (response.status === 405 || response.status === 501) {
-        await response.body?.cancel().catch(() => {});
-        method = "GET_RANGE_PROBE";
-        response = await fetch(url.toString(), {
-          method: "GET",
-          redirect: "manual",
-          headers: { ...headers, "Range": "bytes=0-0" },
-          signal: AbortSignal.timeout(TIMEOUT_MS)
-        });
-      }
+      return { status: "degraded", error: "Manual sources require human review; no request made." };
     } else {
-      response = await fetch(url.toString(), {
-        method: "GET",
-        redirect: "manual",
-        headers,
-        signal: AbortSignal.timeout(TIMEOUT_MS)
-      });
+      response = await fetchPinnedHttps(url.toString(), headers.Accept, {}, AbortSignal.timeout(TIMEOUT_MS));
     }
     const contentType = (response.headers.get("content-type") || "").toLowerCase();
     const statusCode = response.status;

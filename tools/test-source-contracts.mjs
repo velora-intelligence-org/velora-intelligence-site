@@ -55,6 +55,23 @@ const workerLeaseMigration = read("supabase/migrations/20261220180000_worker_hea
 const workerRollback = read("docs/rollback/20261220180000_worker_heartbeat_and_retry_jitter.sql");
 const replyMonitor = read("supabase/functions/velora-email-reply-monitor/index.ts");
 const discoveryReliability = read("global-opportunity-discovery-source-reliability-engine.html");
+const opportunitySourceVerifier = read("supabase/functions/velora-opportunity-source-verifier/index.ts");
+const sourceRegistryHealthCheck = read("supabase/functions/velora-source-registry-health-check/index.ts");
+const pinnedTransport = read("supabase/functions/_shared/pinned-https-transport.ts");
+const destinationPolicy = read("supabase/functions/_shared/global-source-destination-policy.ts");
+
+check("source fetch endpoints use DNS-pinned HTTPS and reject private destinations", () => {
+  assert.match(opportunitySourceVerifier, /fetchPinnedHttps/);
+  assert.doesNotMatch(opportunitySourceVerifier, /await fetch\(url\.toString/);
+  assert.match(sourceRegistryHealthCheck, /fetchPinnedHttps/);
+  assert.doesNotMatch(sourceRegistryHealthCheck, /await fetch\(url\.toString/);
+  assert.match(pinnedTransport, /Deno\.resolveDns/);
+  assert.match(pinnedTransport, /Deno\.connect/);
+  assert.match(pinnedTransport, /alpnProtocols:\s*\["http\/1\.1"\]/);
+  assert.match(destinationPolicy, /192\.168\.0\.0\/16/);
+  assert.match(destinationPolicy, /169\.254\.0\.0\/16/);
+  assert.match(destinationPolicy, /fc00::\/7/);
+});
 
 check("manual browser discovery activity cannot promote source health", () => {
   const start = discoveryReliability.indexOf("async function logRun(");
