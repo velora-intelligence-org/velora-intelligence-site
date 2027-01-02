@@ -87,3 +87,39 @@ No production grants, RLS flags, functions, tables, migrations, data, secrets, E
 ## Release decision
 
 **Not production-ready.** The authenticated SECURITY DEFINER source-run recorder remains executable in production; private worker function ACLs are broader than the intended postgres-only design; and the migration provenance mismatch remains unresolved. CI success on current main is evidence about the isolated test environment, not production schema convergence.
+
+
+### Supplemental Git-history/name reconciliation
+
+A repository-history check found a historical tree at commit `f151cc7bd40ae28aa0263a0a882a204b6d165d11` (2026-12-26) containing 28 timestamped migration files. Twelve of those historical filenames have migration names that exactly match entries in the live 154-entry ledger. This is useful recovery evidence, but it does not prove that the checked-in SQL bytes are identical to the SQL body applied in production.
+
+Across the current-main 62 migration filenames:
+- 13 migration names exactly match a live ledger `name`.
+- Only 4 filenames have an exact timestamp/version match.
+- Therefore 9 name matches have a different repository filename timestamp from the live ledger version.
+- 49 current-main filenames have no exact migration-name match in the live ledger.
+- Conversely, 141 live ledger names do not exactly match a current-main migration filename.
+
+The 13 exact name matches and their version comparison are:
+
+| Current-main migration filename | Live ledger version | Exact version match |
+|---|---:|---:|
+| `20261217133000_add_structured_opportunity_evidence_states` | `20261217130542` | no |
+| `20261218035445_founder_action_approval_queue` | `20261218035445` | yes |
+| `20261218210000_commercial_application_contract_lifecycle` | `20261218182626` | no |
+| `20261220150000_submission_operations_observability` | `20261220211658` | no |
+| `20261220160000_evidence_backed_portal_submission_confirmation` | `20261220212025` | no |
+| `20261220170000_require_completed_handoff_for_submitted` | `20261220212125` | no |
+| `20261220180000_worker_heartbeat_and_retry_jitter` | `20261220212303` | no |
+| `20261221005900_unified_submission_case_execution` | `20261220222651` | no |
+| `20261221010000_submission_case_documents_and_heartbeat` | `20261220222711` | no |
+| `20261223201500_reconcile_canadabuys_official_csv_records` | `20261223201753` | no |
+| `20261223202503_refresh_canadabuys_triage_tasks_from_verified_open_source` | `20261223202503` | yes |
+| `20261224124000_application_preparation_enablement_rpc` | `20261224123741` | no |
+| `20261224232900_add_secure_sector_source_run_recorder` | `20261224232900` | yes |
+
+The fourth exact version match is `20261217203533_fix_opportunity_review_queue_deadline_priority.sql`; its filename timestamp matches the ledger version, but its filename migration name does not match a live ledger name.
+
+This demonstrates why a version-only comparison is insufficient and why a name-only comparison is also insufficient. A matching name is a recovery lead, not a checksum. A matching version with a different name requires original artifact inspection. A nonmatching name/version may represent an unapplied migration, renamed migration, generated migration, or missing artifact; the current evidence does not distinguish those cases.
+
+Do not mark any of these artifacts as production-equivalent until the original applied SQL bodies/checksums or a consistent owner-authorized schema-only export establish the mapping.
