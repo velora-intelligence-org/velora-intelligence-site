@@ -314,6 +314,8 @@ jobs:
         run: node tools/validate-site.mjs
       - name: Check critical integration contracts
         run: node tools/test-source-contracts.mjs
+      - name: Test Grants.gov detail error redaction
+        run: node tools/test-grantsgov-detail-error-redaction.mjs
       - name: Test scheduled source-rights preflight contracts
         run: node tools/test-scheduled-source-rights-preflight.mjs
       - name: Test remote feed rights allowlist and Unicode sanitation
