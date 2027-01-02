@@ -966,3 +966,13 @@ The repository's database-verifier design matches Paystack's current documented 
 ### Auth and advisor verification limitation — 2 January 2027
 
 The latest project health check completed, but Supabase's security and performance advisor data sources were unavailable and direct database metadata queries timed out. The current connector exposes no read-only Auth configuration inspection action, so the previously observed **Leaked Password Protection Disabled** setting cannot be rechecked or changed in this pass. Treat that setting as unresolved: an owner must inspect Supabase Dashboard → Authentication → Security and enable leaked-password protection after confirming the supported Auth configuration, then recheck the security advisor. No Auth setting was changed.
+
+### Free-plan recovery and authentication control constraints — 2 January 2027
+
+A fresh project metadata check confirms the Supabase organisation is on the **Free** tier. Supabase's published plan matrix states that leaked-password protection is not included on Free, Point-in-Time Recovery is not included, and daily backups are a Pro feature. The security issue endpoint still reports `auth_leaked_password_protection` as a warning; the broader security/performance advisor checks remain unavailable. This is a known plan limitation, not a configuration change that can be solved by repeatedly retrying the Auth settings endpoint.
+
+Consequences for release:
+- Do not mark leaked-password protection as enabled or Auth security as fully verified. The feature requires a plan that includes it; no upgrade is authorised.
+- Do not assume a provider-managed backup or PITR restore point exists. Before any production schema migration, establish and test an independent recoverable backup/export strategy that covers the database and the associated Vault/secret configuration. If that cannot be demonstrated, the migration remains blocked.
+- Supabase's 1 January 2027 security advisory recommends reviewing account MFA, organisation membership/privileges, project passkeys, CAPTCHA, user MFA, Auth rate limits, email confirmation, RLS and network restrictions. These controls are not all exposed through the current read-only connector, so record them as **not verified**, not as passed.
+- No paid plan change, Auth configuration change, credential rotation, or production setting change was made.
