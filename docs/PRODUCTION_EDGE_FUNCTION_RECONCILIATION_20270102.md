@@ -136,3 +136,19 @@ A fresh `list_migrations` request timed out before returning a result. This is *
 ### Safety decision
 
 No production function was deployed, updated, disabled, or deleted. No database migration, secret change, cron change, queue mutation, application submission, webhook replay, or external provider request was performed. Keep application execution, preparation, current-status promotion, and claimed-revenue recognition fail-closed until the migration baseline, source parity, independent security review, and exact production authorization gates are satisfied.
+
+
+### Direct deployed-entrypoint comparison against current main — 2027-01-02
+
+A second read-only pass retrieved each deployed function's `index.ts` through the Supabase Management API and the corresponding current-main entrypoint through GitHub. The exact strings were compared in-memory. All four entrypoints differ; deployed SHA-256 values are Supabase-provided deployment metadata, while the main values below are Git blob identifiers and are not directly comparable hashes.
+
+| Function | Deployed version | Deployed source SHA-256 | Main blob | Exact source match |
+|---|---:|---|---|---|
+| `velora-sector-opportunity-source-verifier` | 22 | `da85ce30040b43bcdf8be99ece631b72f93dcee27e80081727f05149b8a50dab` | `713ab56ad703505ae4ceb0361d5a443b690d06c2` | No |
+| `velora-referral-revenue-engine` | 2 | `9cb63715c61d2d27bb4a9365c9b7edf69e3e59b14303738597a489286bd6344b` | `c9a5f43d0965763aef6589bf408f0fedd209dac0` | No |
+| `paystack-webhook` | 18 | `99b0a24a1d26a9a4164bca5a89f64c0f1e7e88b0ea483a3387481c850642ce1f` | `da073fd072925172958043403451a4e0a04d4c8f` | No |
+| `velora-grantsgov-detail-enrichment` | 14 | `9cfe6b07a7428769a77c45d1e36cbf92f03aabc0f1cf2faf21784086224cc39b` | `657ebb09bfc7f7bb1e980bc4f95b4670597e0c75` | No |
+
+This confirms source drift for these four specific functions at the time of retrieval. It does not, by itself, prove the exact behavioral differences in every path or authorize a deployment. The earlier function-by-function review remains the basis for the identified material risks. The direct source comparison was limited to these four entrypoints; it is not a claim that all 72 functions have been individually reconciled.
+
+The source comparison used main commit `089b4ab53e05fa8926bcfa3cc7bcfa470a7fab2f`. No deployed source was changed.
