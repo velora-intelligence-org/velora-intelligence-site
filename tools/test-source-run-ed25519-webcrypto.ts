@@ -1,12 +1,17 @@
 // Runtime-only compatibility proof. This does not define or authorize the
 // production source-run attestation protocol.
-const hex = (value: string): Uint8Array<ArrayBuffer> => {
+const hex = (value: string): Uint8Array => {
   const bytes = new Uint8Array(new ArrayBuffer(value.length / 2));
   value.match(/.{2}/g)!.forEach((byte, index) => {
     bytes[index] = Number.parseInt(byte, 16);
   });
   return bytes;
 };
+
+// The backing buffers are allocated above as ordinary ArrayBuffers. This cast
+// bridges Deno 2.1's non-generic Uint8Array types and newer TS BufferSource types.
+const asBufferSource = (bytes: Uint8Array): BufferSource =>
+  bytes as unknown as BufferSource;
 
 const publicKey = hex(
   "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
@@ -19,7 +24,7 @@ const signature = hex(
 Deno.test("Deno WebCrypto verifies the RFC 8032 Ed25519 known-answer vector", async () => {
   const key = await crypto.subtle.importKey(
     "raw",
-    publicKey,
+    asBufferSource(publicKey),
     { name: "Ed25519" } as Algorithm,
     false,
     ["verify"],
@@ -27,8 +32,8 @@ Deno.test("Deno WebCrypto verifies the RFC 8032 Ed25519 known-answer vector", as
   const valid = await crypto.subtle.verify(
     { name: "Ed25519" } as Algorithm,
     key,
-    signature,
-    new Uint8Array(),
+    asBufferSource(signature),
+    asBufferSource(new Uint8Array()),
   );
   if (!valid) throw new Error("Ed25519 known-answer signature was rejected");
 });
@@ -36,7 +41,7 @@ Deno.test("Deno WebCrypto verifies the RFC 8032 Ed25519 known-answer vector", as
 Deno.test("Ed25519 verification rejects altered messages and signatures", async () => {
   const key = await crypto.subtle.importKey(
     "raw",
-    publicKey,
+    asBufferSource(publicKey),
     { name: "Ed25519" } as Algorithm,
     false,
     ["verify"],
@@ -48,14 +53,14 @@ Deno.test("Ed25519 verification rejects altered messages and signatures", async 
   const messageAccepted = await crypto.subtle.verify(
     { name: "Ed25519" } as Algorithm,
     key,
-    signature,
-    alteredMessage,
+    asBufferSource(signature),
+    asBufferSource(alteredMessage),
   );
   const signatureAccepted = await crypto.subtle.verify(
     { name: "Ed25519" } as Algorithm,
     key,
-    alteredSignature,
-    new Uint8Array(),
+    asBufferSource(alteredSignature),
+    asBufferSource(new Uint8Array()),
   );
   if (messageAccepted) throw new Error("Altered message was accepted");
   if (signatureAccepted) throw new Error("Altered signature was accepted");
@@ -85,7 +90,7 @@ Deno.test("Deno WebCrypto verifies RFC 8032 Ed25519 non-empty-message vectors", 
   for (const [index, vector] of vectors.entries()) {
     const key = await crypto.subtle.importKey(
       "raw",
-      hex(vector.publicKey),
+      asBufferSource(hex(vector.publicKey)),
       { name: "Ed25519" } as Algorithm,
       false,
       ["verify"],
@@ -93,8 +98,8 @@ Deno.test("Deno WebCrypto verifies RFC 8032 Ed25519 non-empty-message vectors", 
     const valid = await crypto.subtle.verify(
       { name: "Ed25519" } as Algorithm,
       key,
-      hex(vector.signature),
-      hex(vector.message),
+      asBufferSource(hex(vector.signature)),
+      asBufferSource(hex(vector.message)),
     );
     if (!valid) throw new Error(`RFC 8032 non-empty vector ${index + 2} was rejected`);
   }
