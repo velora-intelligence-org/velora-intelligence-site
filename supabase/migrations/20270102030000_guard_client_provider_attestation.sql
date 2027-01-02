@@ -1,5 +1,5 @@
 -- Mutable application JSON is not provider permission.
--- Only a dedicated, unprovisioned NOLOGIN attestor may set adapter verification.
+-- Only a dedicated, unprovisioned NOLOGIN attestor may set adapter verification on job applications and submission cases.
 -- API roles may revoke/clear stale adapter evidence, but cannot create or rewrite it.
 
 BEGIN;
@@ -22,6 +22,10 @@ GRANT SELECT(id,organization_id,created_by,verified_submission_url,submission_ro
   ON public.job_applications TO velora_provider_attestor;
 GRANT UPDATE(adapter_verified,adapter_verified_at,adapter_verification_evidence)
   ON public.job_applications TO velora_provider_attestor;
+GRANT SELECT(id,organization_id,created_by,verified_submission_url,submission_route_verified,portal_provider)
+  ON public.velora_submission_cases TO velora_provider_attestor;
+GRANT UPDATE(adapter_verified,adapter_verified_at,adapter_verification_evidence)
+  ON public.velora_submission_cases TO velora_provider_attestor;
 
 DROP POLICY IF EXISTS job_applications_provider_attestor_select ON public.job_applications;
 CREATE POLICY job_applications_provider_attestor_select
@@ -29,6 +33,14 @@ CREATE POLICY job_applications_provider_attestor_select
 DROP POLICY IF EXISTS job_applications_provider_attestor_update ON public.job_applications;
 CREATE POLICY job_applications_provider_attestor_update
   ON public.job_applications FOR UPDATE TO velora_provider_attestor
+  USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS velora_submission_cases_provider_attestor_select ON public.velora_submission_cases;
+CREATE POLICY velora_submission_cases_provider_attestor_select
+  ON public.velora_submission_cases FOR SELECT TO velora_provider_attestor USING (true);
+DROP POLICY IF EXISTS velora_submission_cases_provider_attestor_update ON public.velora_submission_cases;
+CREATE POLICY velora_submission_cases_provider_attestor_update
+  ON public.velora_submission_cases FOR UPDATE TO velora_provider_attestor
   USING (true) WITH CHECK (true);
 
 CREATE OR REPLACE FUNCTION private.guard_application_provider_attestation_fields()
@@ -102,9 +114,16 @@ BEFORE INSERT OR UPDATE ON public.job_applications
 FOR EACH ROW
 EXECUTE FUNCTION private.guard_application_provider_attestation_fields();
 
+DROP TRIGGER IF EXISTS guard_submission_case_provider_attestation_fields
+  ON public.velora_submission_cases;
+CREATE TRIGGER guard_submission_case_provider_attestation_fields
+BEFORE INSERT OR UPDATE ON public.velora_submission_cases
+FOR EACH ROW
+EXECUTE FUNCTION private.guard_application_provider_attestation_fields();
+
 COMMENT ON ROLE velora_provider_attestor IS
   'NOLOGIN isolated provider-attestation identity. No login, membership, credential or runtime is provisioned by this migration.';
 COMMENT ON FUNCTION private.guard_application_provider_attestation_fields() IS
-  'Prevents API-role self-attestation. The dedicated NOLOGIN provider-attestor may update only adapter verification columns and cannot mutate applicant or tenant data.';
+  'Prevents API-role self-attestation. The dedicated NOLOGIN provider-attestor may update only adapter verification columns on job applications and submission cases; it cannot mutate applicant or tenant data.';
 
 COMMIT;
