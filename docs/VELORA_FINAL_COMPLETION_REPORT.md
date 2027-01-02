@@ -606,3 +606,21 @@ The last bounded production audit recorded that the live Paystack webhook and re
 No production migration, Edge Function deployment, scheduler activation, email send, external outreach, application submission, payment, domain change, Vercel project setting change, or paid upgrade was performed.
 
 **Readiness decision: NOT PRODUCTION READY.** The canonical Vercel hostname's latest deployment is canceled, backend production parity and provider trust boundaries remain unresolved, and external application/receipt and revenue workflows are not proven end to end.
+
+
+### Additional open-branch dispositions — 2 January 2027
+
+| PR | Current finding | Safe disposition |
+|---|---|---|
+| #240 | 243 ahead / 850 behind and non-mergeable. Its Grants.gov detail changes were superseded by merged #206; many other files overlap later current-main changes. | No wholesale merge. Path-by-path inventory only for any remaining unique code. |
+| #199 | 38 ahead / 750 behind and non-mergeable. Current main already has the source-rights reservation helper and most restored regional importers. Its Grants.gov status worker duplicates the current bounded three-record status worker; its eligibility worker calls a queue RPC not defined in current migrations. | Preserve fail-closed behavior; reconstruct the missing queue RPC and port only genuinely missing functionality after tests. |
+| #178 | 98 ahead / 858 behind. Its evidence-backed accepted-scope predicate is useful, but the branch is stacked on AI lifecycle changes and must incorporate #167's private-context history fix. Merged #177 deliberately keeps receipts reported-only. | Port the accepted-scope predicate only after privacy/RLS remediation and independent review. |
+| #142 / #122 | Run-bound source-attestation migrations, shared HMAC helper, atomic finalizers and matching fixtures are absent from current main. These are one dependent stack, not independently mergeable migrations. | Select one cumulative chain and validate clean install, upgrade, rollback, importer ordering and cryptographic vectors before review. |
+| #124 | 31 ahead / 841 behind. Most named restored workers are already in main; its unique generic connector has DNS-check/fetch TOCTOU, does not call its exact source-intake preflight, and ignores durable accounting errors. | Do not port as-is; redesign on pinned HTTPS transport and exact row revalidation. |
+| #91 | 44 ahead / 1,052 behind. Routine auto-submit still lacks a proven provider-attestation issuer, verified adapters, and applicant-side receipt verification. | Keep human-review and all exception checkpoints; no activation. |
+| #88 | 13 ahead / 1,052 behind. Provider client and draft/queue reconciliation modules are useful, but only historical exact-head CI exists. | Selective current-main port after provider retry, redirect, fallback and duplicate-draft reconciliation tests; keep preparer disabled. |
+| #7 | 49 ahead / 1,316 behind. Windows desktop agent is not on main; its exact-head source-validation and desktop-agent workflows both failed. | Preserve branch history; rebuild against current queue/auth contract and pass Windows CI/security review before use. |
+
+PR #98 was closed as superseded, not merged: its shared-service-role receipt trust model conflicts with the later fail-closed Paystack decision in #177 and ledger privilege revocation in #325. PRs #90, #101, #102, #117, #321 and #326 were also closed as superseded after their durable changes were either already on main or ported to current-main replacement PRs. Closing these branches did not delete their Git history.
+
+These dispositions are code/repository comparisons only. They do not establish production deployment or provider permission. No scheduled worker, source connector, preparer, desktop agent or auto-submit path was activated.
